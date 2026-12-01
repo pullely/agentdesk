@@ -83,3 +83,24 @@ test (AD4) measures it.
   listing prepared in AD4.
 - Free-tier Workers AI budget — measured from AD1 runs before AD3 sets it.
 - Hosted custom MCP (Workers for Platforms) — out of this epic.
+
+## AD-M — An external client posting as the agent (RISK, mitigated)
+
+A connected MCP client can speak in Slack under the agent's name. Mitigation:
+OAuth or a key bound to one agent and one person; `slack.post` defaults to
+ask first; posts only to channels the agent is in; a visible "via <client> ·
+on behalf of <person>" line; per-client rate limits; every call a run;
+revoke on the MCP tab.
+
+## AD-N — MCP reads widening what the agent can see (RISK, mitigated)
+
+Reads are bounded to the agent's presence (mentions, DMs, its threads, bound
+channels). The inbox stores metadata only; text is fetched on demand with
+the agent's own token, so Slack's own permissions still apply.
+
+## AD-O — Environments dropped from the product (RESOLVED)
+
+Agents are projects with draft and published versions, no stage/prod.
+Reason: users test in a test chat and a test channel, not in a second
+deployment; two environments doubled every setting for no isolation the
+version model does not already give. Supersedes AD-H's wording.

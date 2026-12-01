@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-13
+  title: "Design: agents replace projects and environments; Slack per org; own app upgrade; agents over MCP"
+spec:
+  goal: "The design of record says: an agent is a hidden project with draft and published versions and no environments; Slack is connected to the organization; an agent gets its own Slack app only as an upgrade, with a generated manifest; and every agent is also an MCP server under its own policy (milestone AD5)."
+  affects:
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "design.md §1, §1b and §7 state the agent, Slack and MCP models"
+    - "implementation-plan.md has AD5 and the AD-14 re-plan; risks AD-M, AD-N, AD-O are recorded"
+    - "milestone AD5 exists in Orunbase after AD3"
+  gates: []
