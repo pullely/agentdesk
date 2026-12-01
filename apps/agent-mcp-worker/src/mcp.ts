@@ -1,7 +1,8 @@
 import { createAgentMcpRepository, createAgentsRepository, type McpClient } from "@saas/db/agents";
-import { createSqlExecutor } from "@saas/db/d1";
+import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { authorize, parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { clientFromAccessToken } from "./oauth.js";
 import { agentSummary, publicAgentId, runTool, ToolError, TOOLS, type Agent } from "./tools.js";
 
 // POST /mcp — Streamable HTTP (MCP 2025-06-18), JSON responses. A client
@@ -37,11 +38,13 @@ function unauthorized(host: string): Response {
   });
 }
 
-/** The client behind a bearer credential, or null. */
-export async function clientFromBearer(mcp: ReturnType<typeof createAgentMcpRepository>, header: string | null): Promise<McpClient | null> {
+/** The client behind a bearer credential — an agent API key or an OAuth access token — or null. */
+export async function clientFromBearer(db: SqlExecutor, mcp: ReturnType<typeof createAgentMcpRepository>, header: string | null): Promise<McpClient | null> {
   const token = header?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!token || !token.startsWith("adk_") || token.length < 20) return null;
-  return mcp.clientBySecretHash(await sha256Hex(token));
+  if (!token || token.length < 20) return null;
+  if (token.startsWith("adk_")) return mcp.clientBySecretHash(await sha256Hex(token));
+  if (token.startsWith("adt_")) return clientFromAccessToken(db, token);
+  return null;
 }
 
 export async function handleMcp(request: Request, env: Env): Promise<Response> {
@@ -53,7 +56,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   const db = createSqlExecutor(env.PLATFORM_DB);
   const repo = createAgentsRepository(db);
   const mcp = createAgentMcpRepository(db);
-  const client = await clientFromBearer(mcp, request.headers.get("authorization"));
+  const client = await clientFromBearer(db, mcp, request.headers.get("authorization"));
   if (!client) return unauthorized(host);
 
   let msg: Rpc;

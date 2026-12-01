@@ -237,5 +237,14 @@ export const manifest: MigrationManifest = {
       description:
         "Agents over MCP (AD-20): connected clients and the agents each may act as, per-agent MCP capabilities, the agent_inbox metadata index, ask-first approvals, and the client on each run",
     },
+    {
+      id: "260_agent_mcp_oauth",
+      context: "agents",
+      path: "260_agent_mcp_oauth/up.sql",
+      checksum:
+        "73f0507d75fc2a10e41481a29e19f395a2d1f400c0ca9f43748729a0fbd4edb3",
+      description:
+        "OAuth 2.1 for MCP clients (AD-21): registered client apps, consent requests, one-use codes, and access/refresh tokens — all hashed",
+    },
   ],
 };
