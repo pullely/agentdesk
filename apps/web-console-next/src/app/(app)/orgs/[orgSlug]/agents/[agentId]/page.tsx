@@ -399,8 +399,15 @@ function ChannelsTab({ orgId, projectId }: { orgId: string; projectId: string })
     toast({ kind: "success", title: "Channels saved" });
     bindings.reload();
   };
-  if (!team) return <p className="text-sm text-muted-foreground">Connect a Slack workspace on the Agents page first.</p>;
+  if (!team)
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-muted-foreground">Connect a Slack workspace on the Connections page to answer through the shared agentdesk app — or give this agent its own app below.</p>
+        <OwnAppCard orgId={orgId} agentId={projectId} />
+      </div>
+    );
   return (
+    <div className="space-y-4">
     <Card>
       <CardHeader>
         <CardTitle>Channels</CardTitle>
@@ -427,6 +434,141 @@ function ChannelsTab({ orgId, projectId }: { orgId: string; projectId: string })
           <Button variant="outline" onClick={add}>Add channel</Button>
           <Button onClick={save}>Save channels</Button>
         </div>
+      </CardContent>
+    </Card>
+    <OwnAppCard orgId={orgId} agentId={projectId} />
+    </div>
+  );
+}
+
+/**
+ * "Give this agent its own Slack app" (AD-17, design §1b): its own @handle,
+ * avatar and DMs. 1 — the manifest agentdesk generated; 2 — create the app
+ * with a configuration token, or from Slack's prefilled link and paste its
+ * credentials; 3 — install it in a workspace.
+ */
+function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string }) {
+  const { client } = useSession();
+  const { toast } = useToast();
+  const own = useApiQuery(["agents", "own-app", orgId, agentId], () => wrap(() => client.agents.getAgentSlackApp(orgId, agentId)));
+  const [mode, setMode] = React.useState<"token" | "manual">("token");
+  const [token, setToken] = React.useState("");
+  const [creds, setCreds] = React.useState({ apiAppId: "", clientId: "", clientSecret: "", signingSecret: "" });
+  const [busy, setBusy] = React.useState(false);
+  const [showManifest, setShowManifest] = React.useState(false);
+  const here = () => `${window.location.origin}${window.location.pathname}`;
+  const done = (installUrl?: string) => {
+    setToken("");
+    setCreds({ apiAppId: "", clientId: "", clientSecret: "", signingSecret: "" });
+    own.reload();
+    if (installUrl) window.location.assign(installUrl);
+  };
+  const create = async () => {
+    setBusy(true);
+    const r = await wrap(() => client.agents.createAgentSlackApp(orgId, agentId, { configToken: token.trim(), returnTo: here() }));
+    setBusy(false);
+    if (!r.ok) return toast({ kind: "error", title: "App not created", description: r.error.message });
+    toast({ kind: "success", title: "App created — now install it" });
+    done(r.data.installUrl);
+  };
+  const register = async () => {
+    setBusy(true);
+    const r = await wrap(() => client.agents.registerAgentSlackApp(orgId, agentId, { ...creds, returnTo: here() }));
+    setBusy(false);
+    if (!r.ok) return toast({ kind: "error", title: "App not registered", description: r.error.message });
+    done(r.data.installUrl);
+  };
+  const install = async () => {
+    const r = await wrap(() => client.agents.agentSlackInstallUrl(orgId, agentId, here()));
+    if (!r.ok) return toast({ kind: "error", title: "Could not start the install", description: r.error.message });
+    window.location.assign(r.data.installUrl);
+  };
+  const remove = async () => {
+    if (!window.confirm("Remove this agent's own Slack app? Its installs stop answering; the agent goes back to the shared agentdesk app. Delete the app in Slack yourself if you no longer need it.")) return;
+    const r = await wrap(() => client.agents.removeAgentSlackApp(orgId, agentId));
+    if (!r.ok) return toast({ kind: "error", title: "Not removed", description: r.error.message });
+    own.reload();
+  };
+  const copy = async () => {
+    if (!own.data) return;
+    await navigator.clipboard.writeText(JSON.stringify(own.data.manifest, null, 2));
+    toast({ kind: "success", title: "Manifest copied" });
+  };
+  const app = own.data?.app;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Its own Slack app</CardTitle>
+        <CardDescription>Its own @handle, avatar and DMs, instead of answering through the shared agentdesk app.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        {own.loading ? <p className="text-muted-foreground">Loading…</p> : null}
+        {own.error ? <p className="text-destructive">{own.error.message}</p> : null}
+        {app ? (
+          <div className="space-y-3">
+            <p>
+              App <span className="font-mono">{app.apiAppId}</span> · created {app.createdVia === "config_token" ? "by agentdesk" : "by hand"}
+            </p>
+            {app.installs.length ? (
+              <ul className="list-disc pl-5">
+                {app.installs.map((i) => (
+                  <li key={i.teamId}>Installed in {i.teamName ?? i.teamId}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">Not installed in a workspace yet.</p>
+            )}
+            <div className="flex gap-2">
+              <Button onClick={install}>{app.installs.length ? "Install in another workspace" : "Install in Slack"}</Button>
+              <Button variant="ghost" onClick={remove}>Remove</Button>
+            </div>
+          </div>
+        ) : own.data ? (
+          <ol className="space-y-4">
+            <li>
+              <p className="font-bold">1 · The manifest</p>
+              <p className="text-muted-foreground">agentdesk wrote it for this agent: its name, the scopes it needs, and request URLs that reach only this agent.</p>
+              <div className="mt-2 flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => setShowManifest(!showManifest)}>{showManifest ? "Hide" : "Show"} manifest</Button>
+                <Button variant="outline" size="sm" onClick={copy}>Copy</Button>
+              </div>
+              {showManifest ? <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-muted p-2 text-xs">{JSON.stringify(own.data.manifest, null, 2)}</pre> : null}
+            </li>
+            <li>
+              <p className="font-bold">2 · Create the app</p>
+              <div className="mt-1 flex gap-3">
+                <label className="flex items-center gap-1"><input type="radio" checked={mode === "token"} onChange={() => setMode("token")} /> With a configuration token (recommended)</label>
+                <label className="flex items-center gap-1"><input type="radio" checked={mode === "manual"} onChange={() => setMode("manual")} /> In Slack, by hand</label>
+              </div>
+              {mode === "token" ? (
+                <div className="mt-2 space-y-2">
+                  <p className="text-muted-foreground">
+                    In <a className="underline" href="https://api.slack.com/apps" target="_blank" rel="noreferrer">api.slack.com/apps</a>, generate an app configuration token for your workspace and paste it here. agentdesk uses it once to create the app and does not keep it.
+                  </p>
+                  <Input type="password" placeholder="xoxe.xoxp-…" value={token} onChange={(e) => setToken(e.target.value)} />
+                  <Button onClick={create} disabled={busy || !token.trim()}>{busy ? "Creating…" : "Create the app"}</Button>
+                </div>
+              ) : (
+                <div className="mt-2 space-y-2">
+                  <p className="text-muted-foreground">
+                    <a className="underline" href={own.data.createUrl} target="_blank" rel="noreferrer">Open Slack with this manifest</a> (or paste the copied manifest under Create New App → From a manifest), create it, then copy these from its Basic Information page:
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <Input placeholder="App ID (A…)" value={creds.apiAppId} onChange={(e) => setCreds({ ...creds, apiAppId: e.target.value.trim() })} />
+                    <Input placeholder="Client ID" value={creds.clientId} onChange={(e) => setCreds({ ...creds, clientId: e.target.value.trim() })} />
+                    <Input type="password" placeholder="Client Secret" value={creds.clientSecret} onChange={(e) => setCreds({ ...creds, clientSecret: e.target.value.trim() })} />
+                    <Input type="password" placeholder="Signing Secret" value={creds.signingSecret} onChange={(e) => setCreds({ ...creds, signingSecret: e.target.value.trim() })} />
+                  </div>
+                  <Button onClick={register} disabled={busy || !creds.apiAppId || !creds.clientId || !creds.clientSecret || !creds.signingSecret}>{busy ? "Saving…" : "Save the app"}</Button>
+                </div>
+              )}
+            </li>
+            <li>
+              <p className="font-bold">3 · Install it</p>
+              <p className="text-muted-foreground">Once the app exists, Slack asks you to allow it in your workspace and brings you back here.</p>
+            </li>
+          </ol>
+        ) : null}
       </CardContent>
     </Card>
   );

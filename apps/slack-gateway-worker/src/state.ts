@@ -15,6 +15,9 @@ export interface OAuthState {
   orgId: string;
   actor: string;
   returnTo: string | null;
+  /** An agent's own app install (AD-17): the agent and the app. */
+  projectId?: string;
+  apiAppId?: string;
   exp?: number;
   nonce?: string;
 }
