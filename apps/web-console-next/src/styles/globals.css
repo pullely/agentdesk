@@ -4,34 +4,36 @@
 
 @layer base {
   :root {
-    --font-sans: "Inter", system-ui, sans-serif;
+    /* agentdesk (AD-16): Lato, an ink-navy rail, coral actions, teal for
+       allowed/live, indigo for ask-first — none of Slack's own colours. */
+    --font-sans: var(--font-lato), "Helvetica Neue", Helvetica, Arial, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
 
     /* Light theme — "paper" surface */
     --background: 0 0% 100%;
-    --foreground: 240 10% 4%;
+    --foreground: 300 2% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 4%;
+    --card-foreground: 300 2% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 4%;
-    --primary: 245 80% 60%;
+    --popover-foreground: 300 2% 11%;
+    --primary: 21 88% 40%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 240 5% 96%;
-    --secondary-foreground: 240 6% 10%;
-    --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
-    --accent: 240 5% 96%;
-    --accent-foreground: 240 6% 10%;
+    --secondary: 0 0% 97%;
+    --secondary-foreground: 300 2% 11%;
+    --muted: 0 0% 97%;
+    --muted-foreground: 300 1% 38%;
+    --accent: 0 0% 95%;
+    --accent-foreground: 300 2% 11%;
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
     --warning: 38 92% 50%;
     --warning-foreground: 26 83% 14%;
-    --success: 142 71% 45%;
+    --success: 175 77% 26%;
     --success-foreground: 0 0% 100%;
-    --border: 240 6% 90%;
-    --input: 240 6% 90%;
-    --ring: 245 80% 60%;
-    --radius: 0.625rem;
+    --border: 0 0% 87%;
+    --input: 0 0% 80%;
+    --ring: 21 88% 40%;
+    --radius: 0.5rem;
   }
 
   .dark {
@@ -42,7 +44,7 @@
     --card-foreground: 0 0% 98%;
     --popover: 240 8% 7%;
     --popover-foreground: 0 0% 98%;
-    --primary: 245 90% 68%;
+    --primary: 21 90% 58%;
     --primary-foreground: 240 10% 4%;
     --secondary: 240 6% 12%;
     --secondary-foreground: 0 0% 98%;
@@ -54,11 +56,35 @@
     --destructive-foreground: 0 0% 98%;
     --warning: 38 95% 60%;
     --warning-foreground: 26 83% 10%;
-    --success: 142 65% 55%;
+    --success: 174 60% 45%;
     --success-foreground: 0 0% 100%;
     --border: 240 6% 16%;
     --input: 240 6% 16%;
-    --ring: 245 90% 68%;
+    --ring: 21 90% 58%;
+  }
+
+  /* The rail: an ink-navy scope. Components inside it keep their classes;
+     the variables they read change. */
+  .app-rail,
+  .dark .app-rail {
+    --background: 209 52% 16%;
+    --card: 209 52% 16%;
+    --foreground: 0 0% 100%;
+    --card-foreground: 0 0% 100%;
+    --muted: 209 40% 22%;
+    --muted-foreground: 209 25% 80%;
+    --accent: 209 40% 24%;
+    --accent-foreground: 0 0% 100%;
+    --border: 209 35% 26%;
+    --input: 209 35% 30%;
+    --secondary: 209 40% 22%;
+    --secondary-foreground: 0 0% 100%;
+    background-color: hsl(209 52% 16%);
+    color: hsl(0 0% 100%);
+  }
+
+  h1, h2, h3 {
+    font-weight: 900;
   }
 
   * {

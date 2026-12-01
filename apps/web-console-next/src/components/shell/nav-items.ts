@@ -68,30 +68,19 @@ export function buildNavSections(scope: NavScope, soloMode: boolean = SOLO_MODE)
             { href: `${orgBase}/settings`, label: "Settings", icon: "Settings", subPanel: true },
           ]
         : [
-            { href: `${orgBase}/projects`, label: "Projects", icon: "FolderKanban" },
-            // agentdesk: Slack, model keys, connectors.
+            // agentdesk (AD-16): agents are the product; projects and
+            // environments stay underneath, out of the navigation.
             { href: `${orgBase}/agents`, label: "Agents", icon: "Bot" },
-            { href: `${orgBase}/usage`, label: "Usage & quota", icon: "Gauge" },
+            { href: `${orgBase}/runs`, label: "Runs", icon: "Activity" },
+            { href: `${orgBase}/connections`, label: "Connections", icon: "Plug" },
             // Opens the dedicated settings panel — flagged so the renderer shows a ›.
             { href: `${orgBase}/settings`, label: "Settings", icon: "Settings", subPanel: true },
           ],
     });
   }
 
-  // Project scope is suppressed entirely under Solo (no projects exist).
-  if (projectBase && !soloMode) {
-    sections.push({
-      id: "project",
-      label: projectSlug ? `Project · ${projectSlug}` : "Project",
-      links: [
-        // agentdesk: a project is one bot.
-        { href: `${projectBase}/bot`, label: "Bot", icon: "Bot" },
-        { href: `${projectBase}/environments`, label: "Environments", icon: "Boxes" },
-        { href: `${projectBase}/git`, label: "Git", icon: "GitBranch" },
-        { href: `${projectBase}/config`, label: "Config", icon: "SlidersHorizontal" },
-      ],
-    });
-  }
+  // agentdesk (AD-16): no project section — an agent's page is its builder.
+  void projectBase;
 
   return sections;
 }

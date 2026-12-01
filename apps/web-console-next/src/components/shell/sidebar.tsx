@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Activity,
   Bot,
   FolderKanban,
   Boxes,
@@ -36,6 +37,7 @@ import { SidebarOrgSwitcher } from "./sidebar-org-switcher";
 import { SidebarFind } from "./sidebar-find";
 
 const ICONS: Record<string, LucideIcon> = {
+  Activity,
   Bot,
   Building2,
   FolderKanban,
@@ -219,7 +221,7 @@ export function Sidebar() {
     // `self-start` keeps it from stretching to the (taller) content so `sticky`
     // can pin it; the nav scrolls in its own region and the account chip is
     // pinned at the bottom.
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r bg-card/40 md:flex">
+    <aside className="app-rail sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r md:flex">
       <div className="shrink-0 space-y-2 border-b p-2">
         <SidebarOrgSwitcher />
         <SidebarFind />
@@ -301,8 +303,8 @@ function SidebarLink({
         "flex items-center rounded-md transition-colors",
         mobile ? "min-h-11 gap-3 px-3 text-[15px] active:bg-accent" : "gap-2 px-2 py-1.5 text-sm",
         active
-          ? "bg-accent text-accent-foreground font-medium"
-          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          ? "bg-primary text-primary-foreground font-bold"
+          : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground",
       )}
     >
       <Icon className={cn("opacity-80", mobile ? "h-5 w-5" : "h-4 w-4")} />

@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-16
+  title: "The console, agent-first, in the agentdesk look"
+spec:
+  goal: "The console matches the agreed prototype: navigation is Agents, Runs, Connections and Settings; Agents lists every agent with a setup checklist; New agent creates one from a template; an agent's page is its builder with a live test chat beside it and publishing behind a diff; Runs lists every agent's runs with step traces; Connections holds Slack, model keys and connectors; the theme is Lato with an ink-navy rail, coral actions and teal for allowed."
+  affects:
+    - "apps/web-console-next/**"
+    - "apps/bots-worker/**"
+    - "apps/api-edge/**"
+    - "packages/db/src/agents/**"
+    - "packages/sdk/**"
+    - "tests/web-console-next/**"
+    - "tests/bots-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the console on stage and prod serves /orgs/{org}/agents, /agents/new, /agents/{id}, /runs and /connections"
+    - "GET /v1/organizations/{org}/runs through api-edge reaches bots-worker (401 without a session)"
+    - "console and bots-worker tests are green; next build succeeds"
+  gates: []

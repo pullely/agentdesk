@@ -1,261 +1,129 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import type { McpServer, ModelKey, ModelKeyProvider, SlackInstallation } from "@saas/contracts/agents";
+import { Check, Plus } from "lucide-react";
+import type { AgentSummary } from "@saas/contracts/agents";
 import { OrgScope } from "@/components/shell/org-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { useToast } from "@/components/ui/toast";
+import { Card, CardContent } from "@/components/ui/card";
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
+import { agentColor, initials } from "@/components/agents/identity";
 
-// agentdesk — the org's Agents area: Slack connections, model keys (BYOK),
-// MCP connectors. Each bot (a project) is configured on its Bot page.
+// agentdesk (AD-16) — the home of the product: every agent in the org, and
+// what is left to set up before they can answer in Slack.
 
-export default function AgentsPage() {
+export default function AgentsHome() {
   const params = useParams<{ orgSlug: string }>();
   const orgSlug = params?.orgSlug ?? "";
-  return <OrgScope slug={orgSlug}>{(org) => <Inner orgId={org.id} />}</OrgScope>;
+  return <OrgScope slug={orgSlug}>{(org) => <Inner orgId={org.id} orgSlug={orgSlug} />}</OrgScope>;
 }
 
-const PROVIDERS: { value: ModelKeyProvider; label: string }[] = [
-  { value: "openai", label: "OpenAI" },
-  { value: "anthropic", label: "Anthropic" },
-  { value: "openai-compatible", label: "OpenAI-compatible" },
-  { value: "exa", label: "Exa (web search tool)" },
-];
+function whereLabel(a: AgentSummary): string {
+  if (a.channels.length === 0) return "Not in Slack yet";
+  const c = a.channels[0]!;
+  const one = c.trigger === "dm" ? "Direct messages" : c.trigger === "command" ? `/agent ${c.commandSlug ?? ""}` : `${c.channelId} · ${c.trigger === "all" ? "every message" : "@mention"}`;
+  return a.channels.length > 1 ? `${one} +${a.channels.length - 1}` : one;
+}
 
-function Inner({ orgId }: { orgId: string }) {
+function Inner({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
   const { client } = useSession();
-  const { toast } = useToast();
+  const agents = useApiQuery(["agents", "list", orgId], () => wrap(() => client.agents.listAgents(orgId)));
   const slack = useApiQuery(["agents", "slack", orgId], () => wrap(() => client.agents.listSlackInstallations(orgId)));
   const keys = useApiQuery(["agents", "keys", orgId], () => wrap(() => client.agents.listModelKeys(orgId)));
   const connectors = useApiQuery(["agents", "connectors", orgId], () => wrap(() => client.agents.listConnectors(orgId)));
 
-  // ── Slack ──
-  const addToSlack = async () => {
-    const r = await wrap(() => client.agents.slackInstallUrl(orgId, window.location.href));
-    if (!r.ok) return toast({ kind: "error", title: "Slack is not available yet", description: r.error.message });
-    window.location.href = r.data.url;
-  };
-  const [app, setApp] = React.useState({ apiAppId: "", teamId: "", botToken: "", signingSecret: "" });
-  const registerApp = async () => {
-    const r = await wrap(() =>
-      client.agents.registerSlackApp(orgId, {
-        apiAppId: app.apiAppId.trim(),
-        teamId: app.teamId.trim(),
-        botToken: app.botToken.trim(),
-        ...(app.signingSecret.trim() ? { signingSecret: app.signingSecret.trim() } : {}),
-      }),
-    );
-    if (!r.ok) return toast({ kind: "error", title: "Could not register the app", description: r.error.message });
-    setApp({ apiAppId: "", teamId: "", botToken: "", signingSecret: "" });
-    toast({ kind: "success", title: `Connected ${r.data.teamName ?? r.data.teamId}` });
-    slack.reload();
-  };
-  const removeInstall = async (i: SlackInstallation) => {
-    const r = await wrap(() => client.agents.removeSlackInstallation(orgId, `${i.teamId}`));
-    if (!r.ok) return toast({ kind: "error", title: "Could not disconnect", description: r.error.message });
-    slack.reload();
-  };
-
-  // ── Model keys ──
-  const [key, setKey] = React.useState<{ provider: ModelKeyProvider; label: string; key: string; baseUrl: string }>({ provider: "openai", label: "", key: "", baseUrl: "" });
-  const [savingKey, setSavingKey] = React.useState(false);
-  const addKey = async () => {
-    setSavingKey(true);
-    const r = await wrap(() =>
-      client.agents.addModelKey(orgId, {
-        provider: key.provider,
-        key: key.key.trim(),
-        ...(key.label.trim() ? { label: key.label.trim() } : {}),
-        ...(key.provider === "openai-compatible" ? { baseUrl: key.baseUrl.trim() } : {}),
-      }),
-    );
-    setSavingKey(false);
-    if (!r.ok) return toast({ kind: "error", title: "Key not saved", description: r.error.message });
-    setKey({ provider: key.provider, label: "", key: "", baseUrl: "" });
-    toast({ kind: "success", title: `Saved ${r.data.label} (…${r.data.last4})` });
-    keys.reload();
-  };
-  const removeKey = async (k: ModelKey) => {
-    const r = await wrap(() => client.agents.removeModelKey(orgId, k.id));
-    if (!r.ok) return toast({ kind: "error", title: "Could not remove", description: r.error.message });
-    keys.reload();
-  };
-
-  // ── Connectors ──
-  const [mcp, setMcp] = React.useState({ name: "", url: "", token: "" });
-  const [savingMcp, setSavingMcp] = React.useState(false);
-  const addConnector = async () => {
-    setSavingMcp(true);
-    const r = await wrap(() =>
-      client.agents.addConnector(orgId, {
-        name: mcp.name.trim(),
-        url: mcp.url.trim(),
-        authType: mcp.token.trim() ? "bearer" : "none",
-        ...(mcp.token.trim() ? { token: mcp.token.trim() } : {}),
-      }),
-    );
-    setSavingMcp(false);
-    if (!r.ok) return toast({ kind: "error", title: "Connector not added", description: r.error.message });
-    setMcp({ name: "", url: "", token: "" });
-    toast({ kind: "success", title: `Added ${r.data.name} — ${r.data.tools.length} tools` });
-    connectors.reload();
-  };
-  const sync = async (s: McpServer) => {
-    const r = await wrap(() => client.agents.syncConnector(orgId, s.id));
-    if (!r.ok) return toast({ kind: "error", title: "Sync failed", description: r.error.message });
-    toast({
-      kind: r.data.changedTools.length ? "error" : "success",
-      title: r.data.changedTools.length ? `Changed descriptions: ${r.data.changedTools.join(", ")} — re-grant them` : `${r.data.tools.length} tools, no changes`,
-    });
-    connectors.reload();
-  };
-  const removeConnector = async (s: McpServer) => {
-    const r = await wrap(() => client.agents.removeConnector(orgId, s.id));
-    if (!r.ok) return toast({ kind: "error", title: "Could not remove", description: r.error.message });
-    connectors.reload();
-  };
+  const setup = [
+    { title: "Connect Slack", done: (slack.data ?? []).some((i) => i.status === "active"), desc: "Where your agents answer" },
+    { title: "Choose a model", done: true, desc: (keys.data ?? []).length ? "Workers AI and your own keys" : "Workers AI is included" },
+    { title: "Connect tools", done: (connectors.data ?? []).length > 0, desc: "GitHub, Linear or any MCP server" },
+  ];
+  const doneCount = setup.filter((s) => s.done).length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Agents</h1>
-        <p className="text-sm text-muted-foreground">
-          Connect Slack, bring your own model keys and MCP servers. Each project is one bot — configure it on the project&apos;s Bot page.
-        </p>
+    <div className="mx-auto w-full max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black tracking-tight">Agents</h1>
+          <p className="mt-1 text-[15px] text-muted-foreground">Each agent answers in Slack with its own instructions, model and tools.</p>
+        </div>
+        <Button asChild>
+          <Link href={`/orgs/${orgSlug}/agents/new`}>
+            <Plus className="h-4 w-4" /> New agent
+          </Link>
+        </Button>
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Slack</CardTitle>
-          <CardDescription>Workspaces your bots answer in. One workspace can hold several bots.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={addToSlack}>Add to Slack</Button>
-          </div>
-          {slack.data && slack.data.length > 0 ? (
-            <ul className="divide-y rounded-md border">
-              {slack.data.map((i) => (
-                <li key={`${i.teamId}`} className="flex items-center justify-between gap-2 p-3 text-sm">
-                  <span>
-                    <span className="font-medium">{i.teamName ?? i.teamId}</span>{" "}
-                    <Badge variant="secondary">{i.mode === "byo" ? "own app" : "shared app"}</Badge>{" "}
-                    <Badge variant={i.status === "active" ? "success" : "destructive"}>{i.status}</Badge>
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => removeInstall(i)}>Disconnect</Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{slack.loading ? "Loading…" : slack.error ? slack.error.message : "No Slack workspace connected yet."}</p>
-          )}
-          <details className="rounded-md border p-3">
-            <summary className="cursor-pointer text-sm font-medium">Register a Slack app you created</summary>
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Field label="App ID (A…)" value={app.apiAppId} onChange={(v) => setApp({ ...app, apiAppId: v })} />
-              <Field label="Team ID (T…)" value={app.teamId} onChange={(v) => setApp({ ...app, teamId: v })} />
-              <Field label="Bot token (xoxb-…)" type="password" value={app.botToken} onChange={(v) => setApp({ ...app, botToken: v })} />
-              <Field label="Signing secret (your own app)" type="password" value={app.signingSecret} onChange={(v) => setApp({ ...app, signingSecret: v })} />
+      {doneCount < 3 ? (
+        <Card>
+          <CardContent className="flex flex-wrap items-center gap-5 p-5">
+            <div className="min-w-[220px] flex-1">
+              <h2 className="text-lg">Finish setting up</h2>
+              <p className="text-sm text-muted-foreground">{doneCount} of 3 done — agents answer in Slack once a workspace is connected.</p>
             </div>
-            <Button className="mt-3" variant="outline" onClick={registerApp} disabled={!app.apiAppId || !app.teamId || !app.botToken}>
-              Register
-            </Button>
-          </details>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Model keys</CardTitle>
-          <CardDescription>Workers AI is included. Bring your own OpenAI, Anthropic or compatible key — verified on save, stored encrypted, shown only by its last four characters.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {keys.data && keys.data.length > 0 ? (
-            <ul className="divide-y rounded-md border">
-              {keys.data.map((k) => (
-                <li key={k.id} className="flex items-center justify-between gap-2 p-3 text-sm">
-                  <span>
-                    <span className="font-medium">{k.label}</span> <span className="text-muted-foreground">{k.provider} · …{k.last4}</span>{" "}
-                    <Badge variant={k.status === "valid" ? "success" : "warning"}>{k.status}</Badge>
-                  </span>
-                  <Button variant="ghost" size="sm" onClick={() => removeKey(k)}>Remove</Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{keys.loading ? "Loading…" : keys.error ? keys.error.message : "No keys yet — bots use Workers AI."}</p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="space-y-1">
-              <Label>Provider</Label>
-              <select className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={key.provider} onChange={(e) => setKey({ ...key, provider: e.target.value as ModelKeyProvider })}>
-                {PROVIDERS.map((p) => (
-                  <option key={p.value} value={p.value}>{p.label}</option>
-                ))}
-              </select>
-            </div>
-            <Field label="Label" value={key.label} onChange={(v) => setKey({ ...key, label: v })} />
-            <Field label="Key" type="password" value={key.key} onChange={(v) => setKey({ ...key, key: v })} />
-            {key.provider === "openai-compatible" ? <Field label="Base URL (https)" value={key.baseUrl} onChange={(v) => setKey({ ...key, baseUrl: v })} /> : null}
-          </div>
-          <Button onClick={addKey} disabled={!key.key || savingKey}>{savingKey ? "Verifying…" : "Add key"}</Button>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Connectors (MCP)</CardTitle>
-          <CardDescription>Remote MCP servers your bots can be granted tools from. Grant tools per bot on its Bot page.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {connectors.data && connectors.data.length > 0 ? (
-            <ul className="divide-y rounded-md border">
-              {connectors.data.map((s) => (
-                <li key={s.id} className="space-y-1 p-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>
-                      <span className="font-medium">{s.name}</span> <span className="text-muted-foreground">{s.url}</span>{" "}
-                      <Badge variant={s.status === "active" ? "success" : "destructive"}>{s.status}</Badge> <Badge variant="outline">{s.authType}</Badge>
+            <div className="grid flex-[2] grid-cols-1 gap-3 sm:grid-cols-3">
+              {setup.map((s) => (
+                <Link key={s.title} href={`/orgs/${orgSlug}/connections`} className="rounded-lg border p-3 transition-colors hover:border-primary">
+                  <div className="flex items-center gap-2 text-sm font-bold">
+                    <span className={s.done ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-success text-white" : "inline-block h-5 w-5 rounded-full border-2 border-input"}>
+                      {s.done ? <Check className="h-3 w-3" /> : null}
                     </span>
-                    <span className="flex gap-1">
-                      <Button variant="outline" size="sm" onClick={() => sync(s)}>Sync</Button>
-                      <Button variant="ghost" size="sm" onClick={() => removeConnector(s)}>Remove</Button>
-                    </span>
+                    {s.title}
                   </div>
-                  <div className="text-xs text-muted-foreground">{s.tools.map((t) => t.name).join(" · ") || "no tools"}</div>
-                  {s.lastError ? <div className="text-xs text-destructive">{s.lastError}</div> : null}
-                </li>
+                  <div className="mt-1 text-[13px] text-muted-foreground">{s.desc}</div>
+                </Link>
               ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{connectors.loading ? "Loading…" : connectors.error ? connectors.error.message : "No connectors yet."}</p>
-          )}
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Name (slug)" value={mcp.name} onChange={(v) => setMcp({ ...mcp, name: v })} />
-            <Field label="URL (https)" value={mcp.url} onChange={(v) => setMcp({ ...mcp, url: v })} />
-            <Field label="Bearer token (optional)" type="password" value={mcp.token} onChange={(v) => setMcp({ ...mcp, token: v })} />
-          </div>
-          <Button onClick={addConnector} disabled={!mcp.name || !mcp.url || savingMcp}>{savingMcp ? "Connecting…" : "Add connector"}</Button>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
-function Field({ label, value, onChange, type = "text" }: { label: string; value: string; onChange: (v: string) => void; type?: string }) {
-  const id = React.useId();
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Input id={id} type={type} value={value} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      {agents.loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
+      {agents.error ? <p className="text-sm text-destructive">{agents.error.message}</p> : null}
+      {agents.data && agents.data.length === 0 ? (
+        <Card>
+          <CardContent className="space-y-3 p-8 text-center">
+            <h2 className="text-xl">Create your first agent</h2>
+            <p className="text-muted-foreground">Start from a template — on-call copilot, support triage or docs Q&amp;A — and try it before anyone in Slack sees it.</p>
+            <Button asChild>
+              <Link href={`/orgs/${orgSlug}/agents/new`}>New agent</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {(agents.data ?? []).map((a) => (
+          <Link key={a.id} href={`/orgs/${orgSlug}/agents/${a.id}`} className="block rounded-xl border bg-card p-5 shadow-sm transition-colors hover:border-primary">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-[15px] font-black text-white" style={{ background: agentColor(a.id) }}>
+                  {initials(a.name)}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-[17px] font-black">{a.name}</div>
+                  <div className="truncate text-[13px] text-muted-foreground">{whereLabel(a)}</div>
+                </div>
+              </div>
+              <Badge variant={a.status === "live" ? "success" : "warning"}>{a.status === "live" ? "Live" : "Draft"}</Badge>
+            </div>
+            {a.description ? <p className="mt-3 line-clamp-2 text-sm text-muted-foreground">{a.description}</p> : null}
+            <div className="mt-4 flex flex-wrap gap-4 border-t pt-3 text-[13px]">
+              <span>
+                <strong>{a.runsThisWeek}</strong> <span className="text-muted-foreground">runs this week</span>
+              </span>
+              <span>
+                <strong>{a.toolsGranted}</strong> <span className="text-muted-foreground">tools</span>
+              </span>
+              {a.status === "live" && a.hasUnpublishedChanges ? <span className="text-warning-foreground">Unpublished changes</span> : null}
+            </div>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
