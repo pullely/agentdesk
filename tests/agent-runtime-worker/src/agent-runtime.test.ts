@@ -183,6 +183,74 @@ describe("ThreadAgent", () => {
     expect(slackCalls.find((c) => c.method === "chat.postMessage")!.body.text).toContain("no published configuration");
   });
 
+  describe("approvals in Slack (AD-8)", () => {
+    const approveBash = { grants: [{ serverId: "builtin", toolName: "bash", mode: "approve" as const }], publish: true };
+    const state = async (agent: ThreadAgent) => ((await (await agent.fetch(new Request("https://t/state"))).json()) as any).data;
+    const decide = (agent: ThreadAgent, approvalId: string, approved: boolean, slackUserId = "U1") =>
+      agent.fetch(new Request("https://t/approval", { method: "POST", body: JSON.stringify({ approvalId, approved, slackUserId }) }));
+    const buttons = () => slackCalls.filter((c) => c.method === "chat.postMessage" && c.body.blocks);
+
+    it("parks an ask-first call with Approve / Deny for the requester, then runs it once on Approve", async () => {
+      const { env, repo } = await setup(approveBash);
+      const { agent, turn } = await agentFor(env, repo);
+      await agent.fetch(new Request("https://t/turn", { method: "POST", body: JSON.stringify(turn("<@B1> run `echo approved-out`", "2.0", "2.0")) }));
+      await agent.alarm();
+      const parked = (await state(agent)).approval;
+      expect(parked).toMatchObject({ tools: ["bash"], decided: false });
+      const msg = buttons()[0]!.body;
+      expect(JSON.stringify(msg.blocks)).toContain("echo approved-out");
+      const approve = msg.blocks[2].elements[0];
+      expect(JSON.parse(approve.value)).toEqual({ t: threadName(turn("", "2.0", "2.0")), a: parked.id, ok: true });
+      expect((await repo.listRuns(ORG, PRJ))[0]!.status).toBe("suspended");
+
+      expect((await decide(agent, parked.id, true)).status).toBe(202);
+      await agent.alarm();
+      expect((await state(agent)).approval).toBeNull();
+      const updates = slackCalls.filter((c) => c.method === "chat.update").map((c) => c.body.text);
+      expect(updates.some((t) => t.startsWith("✅ Approved by <@U1>"))).toBe(true);
+      expect(updates[updates.length - 1]).toContain("approved-out");
+      const runs = await repo.listRuns(ORG, PRJ);
+      expect(runs.map((r) => r.status).sort()).toEqual(["completed", "suspended"]);
+    });
+
+    it("never runs the call on Deny, and only the requester can decide", async () => {
+      const { env, repo } = await setup(approveBash);
+      const { agent, turn } = await agentFor(env, repo);
+      await agent.fetch(new Request("https://t/turn", { method: "POST", body: JSON.stringify(turn("<@B1> run `echo denied-out`", "2.0", "2.0")) }));
+      await agent.alarm();
+      const { id } = (await state(agent)).approval;
+      expect((await decide(agent, id, true, "U2")).status).toBe(403);
+      expect((await decide(agent, "apr_wrong", true)).status).toBe(404);
+      expect((await decide(agent, id, false)).status).toBe(202);
+      await agent.alarm();
+      const updates = slackCalls.filter((c) => c.method === "chat.update").map((c) => c.body.text);
+      expect(updates.some((t) => t.startsWith("🚫 Denied by <@U1>"))).toBe(true);
+      expect(updates.some((t) => t.includes("denied-out\n") || /Tool said: denied-out/.test(t))).toBe(false);
+      expect((await decide(agent, id, true)).status).toBe(404);
+    });
+
+    it("expires after 15 minutes, holding the thread's next turn until then", async () => {
+      const { env, repo } = await setup(approveBash);
+      const { agent, turn } = await agentFor(env, repo);
+      await agent.fetch(new Request("https://t/turn", { method: "POST", body: JSON.stringify(turn("<@B1> run `echo late`", "2.0", "2.0")) }));
+      await agent.alarm();
+      await agent.fetch(new Request("https://t/turn", { method: "POST", body: JSON.stringify(turn("<@B1> next question", "3.0", "2.0")) }));
+      await agent.alarm();
+      expect((await state(agent)).pending).toBe(1);
+      const now = Date.now();
+      const clock = jest.spyOn(Date, "now").mockReturnValue(now + 16 * 60 * 1000);
+      try {
+        await agent.alarm();
+      } finally {
+        clock.mockRestore();
+      }
+      const updates = slackCalls.filter((c) => c.method === "chat.update").map((c) => c.body.text);
+      expect(updates.some((t) => t.startsWith("⌛ Expired"))).toBe(true);
+      expect(updates[updates.length - 1]).toContain("Echo: next question");
+      expect((await state(agent)).pending).toBe(0);
+    });
+  });
+
   it("names threads by tenant", () => {
     expect(threadName({ orgId: "o", projectId: "p", teamId: "T", channelId: "C", threadTs: "1.2" })).toBe("o:p:T:C:1.2");
   });

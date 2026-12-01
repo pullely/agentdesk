@@ -156,6 +156,48 @@ describe("slack-gateway-worker (AD-5)", () => {
     }
   });
 
+  describe("approvals in Slack (AD-8)", () => {
+    const press = (thread: string, approved: boolean, user = "U1", team = "T00001") =>
+      new URLSearchParams({
+        payload: JSON.stringify({
+          type: "block_actions",
+          api_app_id: "ASHARED1",
+          team: { id: team },
+          user: { id: user },
+          actions: [{ action_id: approved ? "agentdesk_approval" : "agentdesk_approval_deny", value: JSON.stringify({ t: thread, a: "apr_1", ok: approved }) }],
+        }),
+      }).toString();
+
+    it("forwards a verified Approve to the thread's agent and acks at once", async () => {
+      const { env, turns } = await setup();
+      const thread = `${ORG}:${PRJ}:T00001:C00001:1.1`;
+      const c = ctx();
+      const r = await worker.fetch(await signed("/slack/interactivity", press(thread, true), SHARED_SECRET, {}, "application/x-www-form-urlencoded"), env, c);
+      expect(r.status).toBe(200);
+      await Promise.all(c.pending);
+      expect(turns).toEqual([{ thread, approvalId: "apr_1", approved: true, slackUserId: "U1" }]);
+    });
+
+    it("forwards a Deny too", async () => {
+      const { env, turns } = await setup();
+      const c = ctx();
+      await worker.fetch(await signed("/slack/interactivity", press(`${ORG}:${PRJ}:T00001:C00001:1.1`, false), SHARED_SECRET, {}, "application/x-www-form-urlencoded"), env, c);
+      await Promise.all(c.pending);
+      expect(turns[0]).toMatchObject({ approved: false });
+    });
+
+    it("refuses a button whose thread belongs to another org or workspace, and a forged one", async () => {
+      const { env, turns } = await setup();
+      const other = await worker.fetch(await signed("/slack/interactivity", press(`${OTHER}:${PRJ}:T00001:C00001:1.1`, true), SHARED_SECRET, {}, "application/x-www-form-urlencoded"), env, ctx());
+      expect(other.status).toBe(403);
+      const team = await worker.fetch(await signed("/slack/interactivity", press(`${ORG}:${PRJ}:T99999:C00001:1.1`, true), SHARED_SECRET, {}, "application/x-www-form-urlencoded"), env, ctx());
+      expect(team.status).toBe(403);
+      const forged = await worker.fetch(await signed("/slack/interactivity", press(`${ORG}:${PRJ}:T00001:C00001:1.1`, true), "wrong", {}, "application/x-www-form-urlencoded"), env, ctx());
+      expect(forged.status).toBe(401);
+      expect(turns).toHaveLength(0);
+    });
+  });
+
   describe("authenticated routes", () => {
     const authed = (method: string, path: string, body?: unknown) =>
       new Request(`https://gw.internal${path}`, {

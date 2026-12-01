@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-8
+  title: "Approvals in Slack: ask-first calls wait for the requester's Approve or Deny"
+spec:
+  goal: "A Slack run that reaches an ask-first tool call pauses (run status suspended), posts Approve / Deny buttons showing the tool and its arguments, and holds the thread. Only the person who asked can decide; Approve runs the call exactly once and the run finishes in the same placeholder; Deny never runs it and the agent answers without it; after 15 minutes the request expires as a deny. Buttons are verified like every Slack request and can only reach a thread of the installation's own org and workspace."
+  affects:
+    - "packages/agent-core/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "tests/agent-core/**"
+    - "tests/agent-runtime-worker/**"
+    - "tests/slack-gateway-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "agent-core pauses on user-approval and resumes from a tool-approval-response (approve runs once, deny never)"
+    - "ThreadAgent parks, resumes on Approve/Deny, expires after 15 minutes, and holds later turns meanwhile"
+    - "slack-gateway /slack/interactivity forwards verified block actions only for threads of the installation's org and team"
+    - "agent-runtime and slack-gateway deploy on stage and prod; /slack/interactivity answers 401 to an unsigned request"
+  gates: []

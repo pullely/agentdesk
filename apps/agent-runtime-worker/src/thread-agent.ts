@@ -3,8 +3,9 @@ import type { ModelMessage } from "ai";
 import { stripMention, toSlackMrkdwn } from "@saas/agent-core";
 import { createVault, kekRingFromEnv } from "@saas/db/agents";
 import type { Env } from "./env.js";
-import { loadBot, repoFor, runTurn, type ConfigChoice } from "./engine.js";
-import { slackClient } from "./slack-api.js";
+import { loadBot, repoFor, runTurn, type ConfigChoice, type LoadedBot, type TurnResult } from "./engine.js";
+import { slackClient, type SlackClient } from "./slack-api.js";
+import type { PendingApproval } from "@saas/agent-core";
 
 // THE THREAD AGENT — one Durable Object (SQLite) per
 // org:project:team:channel:thread_ts. The gateway hands it a turn with one
@@ -37,6 +38,23 @@ const KEEP_MESSAGES = 30;
 const COMPACT_AT = 40;
 const UPDATE_EVERY_MS = 1200;
 const TURNS_PER_ALARM = 10;
+/** How long an "ask first" call waits for its requester before it expires. */
+export const APPROVAL_TTL_MS = 15 * 60 * 1000;
+export const APPROVAL_ACTION_ID = "agentdesk_approval";
+
+/** A run paused on "ask first" calls (AD-8): one per thread at a time. */
+interface ParkedApproval {
+  id: string;
+  turn: SlackTurn;
+  runId: string;
+  pending: PendingApproval[];
+  /** The model messages up to the pause: history + the run's response. */
+  messages: ModelMessage[];
+  placeholderTs: string | null;
+  approvalTs: string | null;
+  expiresAt: number;
+  decision?: { approved: boolean; by: string } | undefined;
+}
 
 export class ThreadAgent extends DurableObject<Env> {
   private sql: SqlStorage;
@@ -73,15 +91,58 @@ export class ThreadAgent extends DurableObject<Env> {
       await this.ctx.storage.setAlarm(Date.now());
       return Response.json({ data: { queued: true } }, { status: 202 });
     }
+    if (request.method === "POST" && url.pathname === "/approval") {
+      const body = (await request.json()) as { approvalId?: string; approved?: boolean; slackUserId?: string };
+      const parked = this.parked();
+      if (!parked || parked.id !== body.approvalId || parked.decision) {
+        return Response.json({ error: { code: "not_found", message: "This approval is no longer waiting." } }, { status: 404 });
+      }
+      // Only the person who asked can let the agent act on their request.
+      if (body.slackUserId !== parked.turn.slackUserId) {
+        await this.tellOnly(parked, body.slackUserId).catch(() => undefined);
+        return Response.json({ error: { code: "forbidden", message: "Only the requester can decide." } }, { status: 403 });
+      }
+      parked.decision = { approved: body.approved === true, by: body.slackUserId };
+      this.setMeta("approval", JSON.stringify(parked));
+      await this.ctx.storage.setAlarm(Date.now());
+      return Response.json({ data: { recorded: true } }, { status: 202 });
+    }
     if (request.method === "GET" && url.pathname === "/state") {
       const messages = this.sql.exec(`SELECT COUNT(*) AS n FROM messages`).one().n;
       const pending = this.sql.exec(`SELECT COUNT(*) AS n FROM turns WHERE status = 'pending'`).one().n;
-      return Response.json({ data: { messages, pending, pinnedVersion: this.meta("pinned_version") } });
+      const parked = this.parked();
+      return Response.json({
+        data: {
+          messages,
+          pending,
+          pinnedVersion: this.meta("pinned_version"),
+          approval: parked ? { id: parked.id, tools: parked.pending.map((p) => p.toolName), expiresAt: parked.expiresAt, decided: Boolean(parked.decision) } : null,
+        },
+      });
     }
     return new Response("not found", { status: 404 });
   }
 
   override async alarm(): Promise<void> {
+    // A paused run holds the thread: new turns wait until it is decided or expires.
+    const parked = this.parked();
+    if (parked) {
+      if (!parked.decision && Date.now() < parked.expiresAt) {
+        await this.ctx.storage.setAlarm(parked.expiresAt);
+        return;
+      }
+      try {
+        await this.resume(parked);
+      } catch (e) {
+        console.error("thread-agent: resume failed", (e as Error).message);
+        this.sql.exec(`DELETE FROM meta WHERE key = 'approval'`);
+      }
+      const again = this.parked();
+      if (again) {
+        await this.ctx.storage.setAlarm(again.expiresAt);
+        return;
+      }
+    }
     let processed = 0;
     while (processed < TURNS_PER_ALARM) {
       const next = this.sql.exec(`SELECT seq, payload FROM turns WHERE status = 'pending' ORDER BY seq LIMIT 1`).toArray()[0];
@@ -95,6 +156,12 @@ export class ThreadAgent extends DurableObject<Env> {
         this.sql.exec(`UPDATE turns SET status = 'failed' WHERE seq = ?`, next.seq);
       }
       processed++;
+      // The turn paused on an approval: the rest of the queue waits for it.
+      const held = this.parked();
+      if (held) {
+        await this.ctx.storage.setAlarm(held.expiresAt);
+        return;
+      }
     }
     // Keep only recent turn records; the conversation lives in `messages`.
     this.sql.exec(`DELETE FROM turns WHERE status IN ('done', 'failed') AND seq NOT IN (SELECT seq FROM turns ORDER BY seq DESC LIMIT 50)`);
@@ -143,37 +210,147 @@ export class ThreadAgent extends DurableObject<Env> {
     const userText = stripMention(turn.text, turn.botUserId ?? undefined);
     this.sql.exec(`INSERT INTO messages (role, content, ts) VALUES ('user', ?, ?)`, userText, turn.eventTs);
 
-    const identity = { username: bot.displayName, ...(bot.avatarUrl ? { icon_url: bot.avatarUrl } : {}) };
+    const identity = this.identity(bot);
     const placeholder = await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: "_is thinking…_", ...identity });
-    let lastUpdate = 0;
-    let lastText = "";
-    const onText = async (text: string) => {
-      if (!placeholder.ts || Date.now() - lastUpdate < UPDATE_EVERY_MS || text === lastText) return;
-      lastUpdate = Date.now();
-      lastText = text;
-      await slack.update({ channel: turn.channelId, ts: placeholder.ts, text: `${toSlackMrkdwn(text)} …` });
-    };
-
+    const messages = this.history();
     const result = await runTurn(this.env, bot, {
+      ...this.turnInput(turn),
+      messages,
+      onText: this.streamer(slack, turn.channelId, placeholder.ts ?? null),
+    });
+    await this.settle(slack, bot, turn, result, messages, placeholder.ts ?? null);
+  }
+
+  /** Post the run's answer — or park it on its "ask first" calls. */
+  private async settle(slack: SlackClient, bot: LoadedBot, turn: SlackTurn, result: TurnResult, messages: ModelMessage[], placeholderTs: string | null): Promise<void> {
+    const identity = this.identity(bot);
+    if (result.status === "suspended" && result.pending.length) {
+      const id = result.pending[0]!.approvalId;
+      const expiresAt = Date.now() + APPROVAL_TTL_MS;
+      const said = result.reply.trim();
+      if (placeholderTs) await slack.update({ channel: turn.channelId, ts: placeholderTs, text: said ? toSlackMrkdwn(said) : "_waiting for approval…_" });
+      const posted = await slack.postMessage({
+        channel: turn.channelId,
+        thread_ts: turn.threadTs,
+        text: `${bot.displayName} wants to run ${result.pending.map((p) => p.toolName).join(", ")} — <@${turn.slackUserId}>, approve or deny.`,
+        blocks: approvalBlocks({ thread: threadName(turn), id, bot: bot.displayName, requester: turn.slackUserId, pending: result.pending }),
+        ...identity,
+      });
+      const parked: ParkedApproval = {
+        id,
+        turn,
+        runId: result.runId,
+        pending: result.pending,
+        messages: [...messages, ...result.responseMessages],
+        placeholderTs,
+        approvalTs: posted.ts ?? null,
+        expiresAt,
+      };
+      this.setMeta("approval", JSON.stringify(parked));
+      return;
+    }
+    if (placeholderTs) await slack.update({ channel: turn.channelId, ts: placeholderTs, text: result.reply });
+    else await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: result.reply, ...identity });
+    if (result.status === "completed") {
+      this.sql.exec(`INSERT INTO messages (role, content, ts) VALUES ('assistant', ?, ?)`, result.reply, placeholderTs);
+    }
+    this.compact();
+  }
+
+  /** Continue a parked run with the person's answer (or its expiry). */
+  private async resume(parked: ParkedApproval): Promise<void> {
+    this.sql.exec(`DELETE FROM meta WHERE key = 'approval'`);
+    const turn = parked.turn;
+    const { repo } = repoFor(this.env);
+    const ring = kekRingFromEnv(this.env as unknown as Record<string, unknown>);
+    if (!ring) throw new Error("vault not configured");
+    const token = await createVault(repo, ring).get(turn.orgId, turn.botTokenSecretId);
+    if (!token) throw new Error("installation token missing");
+    const slack = slackClient(token, this.env.SLACK_API_URL);
+    const pinned = this.meta("pinned_version");
+    const bot = pinned ? await loadBot(repo, turn.orgId, turn.projectId, { kind: "version", id: pinned }) : null;
+    if (!bot) throw new Error("the thread's configuration is gone");
+
+    const approved = parked.decision?.approved === true;
+    const outcome = parked.decision
+      ? approved
+        ? `✅ Approved by <@${parked.decision.by}>`
+        : `🚫 Denied by <@${parked.decision.by}>`
+      : "⌛ Expired — nobody answered in 15 minutes";
+    if (parked.approvalTs) {
+      await slack.update({
+        channel: turn.channelId,
+        ts: parked.approvalTs,
+        text: `${outcome}: ${parked.pending.map((p) => p.toolName).join(", ")}`,
+        blocks: decidedBlocks(outcome, parked.pending),
+      });
+    }
+    const reason = parked.decision ? (approved ? undefined : "The requester denied this action.") : "Nobody approved this action in time.";
+    const messages: ModelMessage[] = [
+      ...parked.messages,
+      {
+        role: "tool",
+        content: parked.pending.map((p) => ({ type: "tool-approval-response" as const, approvalId: p.approvalId, approved, ...(reason ? { reason } : {}) })),
+      } as ModelMessage,
+    ];
+    const placeholderTs = parked.placeholderTs;
+    const result = await runTurn(this.env, bot, {
+      ...this.turnInput(turn),
+      messages,
+      onText: this.streamer(slack, turn.channelId, placeholderTs),
+    });
+    await this.settle(slack, bot, turn, result, parked.messages, placeholderTs);
+  }
+
+  private parked(): ParkedApproval | null {
+    const raw = this.meta("approval");
+    return raw ? (JSON.parse(raw) as ParkedApproval) : null;
+  }
+
+  /** Someone else pressed the button: tell only them. */
+  private async tellOnly(parked: ParkedApproval, user: string | undefined): Promise<void> {
+    if (!user) return;
+    const { repo } = repoFor(this.env);
+    const ring = kekRingFromEnv(this.env as unknown as Record<string, unknown>);
+    const token = ring ? await createVault(repo, ring).get(parked.turn.orgId, parked.turn.botTokenSecretId) : null;
+    if (!token) return;
+    await slackClient(token, this.env.SLACK_API_URL).postEphemeral({
+      channel: parked.turn.channelId,
+      user,
+      thread_ts: parked.turn.threadTs,
+      text: `Only <@${parked.turn.slackUserId}> can approve this — they asked for it.`,
+    });
+  }
+
+  private identity(bot: LoadedBot): { username: string; icon_url?: string } {
+    return { username: bot.displayName, ...(bot.avatarUrl ? { icon_url: bot.avatarUrl } : {}) };
+  }
+
+  private turnInput(turn: SlackTurn) {
+    return {
       orgId: turn.orgId,
       projectId: turn.projectId,
       env: turn.env,
-      source: "slack",
-      messages: this.history(),
+      source: "slack" as const,
       channelId: turn.channelId,
       teamId: turn.teamId,
       threadTs: turn.threadTs,
       slackUserId: turn.slackUserId,
       userName: `<@${turn.slackUserId}>`,
-      onText,
-    });
+      pauseOnApproval: true,
+    };
+  }
 
-    if (placeholder.ts) await slack.update({ channel: turn.channelId, ts: placeholder.ts, text: result.reply });
-    else await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: result.reply, ...identity });
-    if (result.status === "completed") {
-      this.sql.exec(`INSERT INTO messages (role, content, ts) VALUES ('assistant', ?, ?)`, result.reply, placeholder.ts ?? null);
-    }
-    this.compact();
+  /** Stream partial text into the placeholder, at most every UPDATE_EVERY_MS. */
+  private streamer(slack: SlackClient, channel: string, ts: string | null) {
+    let lastUpdate = 0;
+    let lastText = "";
+    return async (text: string) => {
+      if (!ts || Date.now() - lastUpdate < UPDATE_EVERY_MS || text === lastText) return;
+      lastUpdate = Date.now();
+      lastText = text;
+      await slack.update({ channel, ts, text: `${toSlackMrkdwn(text)} …` });
+    };
   }
 
   /** The model's view of the thread: the compacted summary, then recent messages. */
@@ -203,4 +380,31 @@ export class ThreadAgent extends DurableObject<Env> {
 /** The object's name: tenant-prefixed, one per Slack thread. */
 export function threadName(t: Pick<SlackTurn, "orgId" | "projectId" | "teamId" | "channelId" | "threadTs">): string {
   return `${t.orgId}:${t.projectId}:${t.teamId}:${t.channelId}:${t.threadTs}`;
+}
+
+/** The Approve / Deny message: what the agent wants to run, with what. */
+export function approvalBlocks(a: { thread: string; id: string; bot: string; requester: string; pending: PendingApproval[] }): unknown[] {
+  const calls = a.pending
+    .map((p) => {
+      const args = JSON.stringify(p.input ?? {}, null, 1);
+      return `*${p.toolName}*${p.reason ? ` — ${p.reason}` : ""}\n\`\`\`${args.length > 600 ? `${args.slice(0, 600)}…` : args}\`\`\``;
+    })
+    .join("\n");
+  const value = (approved: boolean) => JSON.stringify({ t: a.thread, a: a.id, ok: approved });
+  return [
+    { type: "section", text: { type: "mrkdwn", text: `:raised_hand: *${a.bot}* wants to act and needs your OK.\n${calls}` } },
+    { type: "context", elements: [{ type: "mrkdwn", text: `Only <@${a.requester}> can decide · expires in 15 minutes` }] },
+    {
+      type: "actions",
+      block_id: "agentdesk_approval",
+      elements: [
+        { type: "button", action_id: APPROVAL_ACTION_ID, style: "primary", text: { type: "plain_text", text: "Approve" }, value: value(true) },
+        { type: "button", action_id: `${APPROVAL_ACTION_ID}_deny`, style: "danger", text: { type: "plain_text", text: "Deny" }, value: value(false) },
+      ],
+    },
+  ];
+}
+
+function decidedBlocks(outcome: string, pending: PendingApproval[]): unknown[] {
+  return [{ type: "context", elements: [{ type: "mrkdwn", text: `${outcome} · ${pending.map((p) => `\`${p.toolName}\``).join(", ")}` }] }];
 }

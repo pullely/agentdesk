@@ -45,11 +45,24 @@ export interface RunStep {
   io?: unknown;
 }
 
+export interface PendingApproval {
+  approvalId: string;
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+  reason?: string;
+}
+
 export interface AgentResult {
   text: string;
   outcomes: ToolOutcome[];
   steps: RunStep[];
   usage: { inputTokens: number; outputTokens: number };
+  /** Calls waiting for a person (only with pauseOnApproval). Resume by
+   *  calling runAgent with `messages` = the input messages + `responseMessages`
+   *  + a tool message of `tool-approval-response` parts. */
+  pending: PendingApproval[];
+  responseMessages: ModelMessage[];
 }
 
 /**
@@ -77,6 +90,9 @@ export interface RunAgentInput {
   /** Called with the whole text so far, as it grows. */
   onText?: (textSoFar: string) => void | Promise<void>;
   onApproval?: ApprovalHandler;
+  /** Stop at an "ask first" call and return it as pending (AD2), instead of
+   *  asking onApproval inline. */
+  pauseOnApproval?: boolean;
   /** Injected in tests; the bundled WASM policy otherwise. */
   toolApproval?: unknown;
   abortSignal?: AbortSignal;
@@ -113,6 +129,11 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     const status = (await opa(opts)) as { type?: string; reason?: string } | string | undefined;
     const type = typeof status === "string" ? status : status?.type;
     const reason = typeof status === "object" ? status?.reason : undefined;
+    if (type === "user-approval" && input.pauseOnApproval) {
+      decisions.set(opts.toolCall.toolCallId, "approve");
+      steps.push({ kind: "approval", tool: opts.toolCall.toolName, policyDecision: "approve", durationMs: 0, io: redactIo({ input: opts.toolCall.input, waiting: "for a person" }) });
+      return { type: "user-approval" as const, ...(reason ? { reason } : {}) };
+    }
     if (type === "user-approval") {
       decisions.set(opts.toolCall.toolCallId, "approve");
       const started = Date.now();
@@ -187,8 +208,28 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     }
   }
 
+  // Calls the run stopped at, waiting for a person.
+  const pending: PendingApproval[] = [];
+  const calls = new Map<string, { toolName: string; input: unknown }>();
+  for (const step of allSteps as unknown as { content?: unknown[] }[]) {
+    for (const part of (step.content ?? []) as Record<string, any>[]) {
+      if (part?.type === "tool-call") calls.set(part.toolCallId, { toolName: part.toolName, input: part.input });
+    }
+  }
+  for (const step of allSteps as unknown as { content?: unknown[] }[]) {
+    for (const part of (step.content ?? []) as Record<string, any>[]) {
+      if (part?.type === "tool-approval-request" && !part.isAutomatic) {
+        const call = calls.get(part.toolCallId) ?? { toolName: part.toolCall?.toolName ?? "tool", input: part.toolCall?.input };
+        pending.push({ approvalId: part.approvalId, toolCallId: part.toolCallId, toolName: call.toolName, input: call.input, ...(part.reason ? { reason: part.reason } : {}) });
+      }
+    }
+  }
+  const responseMessages = (((await result.response) as { messages?: ModelMessage[] } | undefined)?.messages ?? []) as ModelMessage[];
+
   const usage = (await result.totalUsage) as { inputTokens?: number; outputTokens?: number } | undefined;
   return {
+    pending,
+    responseMessages,
     text: text || ((await result.text) ?? ""),
     outcomes,
     steps,

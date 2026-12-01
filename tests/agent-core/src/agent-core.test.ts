@@ -168,6 +168,53 @@ describe("runAgent — the ported loop", () => {
   });
 });
 
+describe("approvals in Slack (AD2): pause and resume", () => {
+  async function pauseOnce() {
+    const { approval } = await realPolicy();
+    const execute = jest.fn(async () => ({ id: "PLAT-1" }));
+    const tools = { mcp__linear__create_issue: tool({ description: "c", inputSchema: z.object({ title: z.string() }), execute }) };
+    const messages = [{ role: "user" as const, content: "file it" }];
+    const runtimeContext = ctx({ mcp__linear__create_issue: { mode: "approve" } });
+    const first = await runAgent({
+      model: scripted([toolTurn("mcp__linear__create_issue", { title: "x" }), textTurn("filed")]),
+      system: "s", messages, tools, runtimeContext, toolApproval: approval, pauseOnApproval: true,
+    });
+    return { first, execute, tools, messages, runtimeContext, approval };
+  }
+
+  it("stops at an ask-first call and reports it as pending", async () => {
+    const { first, execute } = await pauseOnce();
+    expect(execute).not.toHaveBeenCalled();
+    expect(first.pending).toHaveLength(1);
+    expect(first.pending[0]).toMatchObject({ toolName: "mcp__linear__create_issue", input: { title: "x" } });
+    expect(first.responseMessages.length).toBeGreaterThan(0);
+  });
+
+  it("runs the tool once approved, and not when denied", async () => {
+    const p = await pauseOnce();
+    const resume = (approved: boolean) =>
+      runAgent({
+        model: scripted([textTurn(approved ? "filed PLAT-1" : "not filed")]),
+        system: "s",
+        messages: [...p.messages, ...p.first.responseMessages, { role: "tool", content: [{ type: "tool-approval-response", approvalId: p.first.pending[0]!.approvalId, approved, ...(approved ? {} : { reason: "Denied in Slack" }) }] } as never],
+        tools: p.tools, runtimeContext: p.runtimeContext, toolApproval: p.approval, pauseOnApproval: true,
+      });
+    const yes = await resume(true);
+    expect(p.execute).toHaveBeenCalledTimes(1);
+    expect(yes.pending).toEqual([]);
+    expect(yes.text).toBe("filed PLAT-1");
+    const p2 = await pauseOnce();
+    const r2 = await runAgent({
+      model: scripted([textTurn("not filed")]),
+      system: "s",
+      messages: [...p2.messages, ...p2.first.responseMessages, { role: "tool", content: [{ type: "tool-approval-response", approvalId: p2.first.pending[0]!.approvalId, approved: false, reason: "Denied in Slack" }] } as never],
+      tools: p2.tools, runtimeContext: p2.runtimeContext, toolApproval: p2.approval, pauseOnApproval: true,
+    });
+    expect(p2.execute).not.toHaveBeenCalled();
+    expect(r2.text).toBe("not filed");
+  });
+});
+
 describe("the model router", () => {
   it("defaults to Workers AI kimi-k2.6", () => {
     expect(parseModelRef(null)).toEqual({ provider: "workers-ai", id: "@cf/moonshotai/kimi-k2.6" });
