@@ -19,6 +19,21 @@ spec:
   domain: agentdesk-agents
   path: apps/bots-worker
   dependsOn:
+    # BUILD INPUTS (AD-26): this Worker's bundle embeds these packages'
+    # sources, so a change under one of them redeploys it (orun dependsOn
+    # input:true). Without them a fix in a package never reached production.
+    - component: agent-core
+      input: true
+      mode: advisory
+    - component: contracts
+      input: true
+      mode: advisory
+    - component: db
+      input: true
+      mode: advisory
+    - component: worker-kit
+      input: true
+      mode: advisory
     # ENFORCED ON MAIN (one-landing bootstrap): the data plane before anything
     # that reads its wiring, and policy-worker before anything that holds a
     # service binding — its pre-deploy creates a placeholder for every binding
