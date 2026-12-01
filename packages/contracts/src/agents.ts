@@ -147,6 +147,17 @@ export interface CreateMcpServerRequest {
 /** An OAuth connector is created waiting; send the admin's browser here. */
 export type CreatedMcpServer = McpServer & { authorizeUrl?: string };
 
+/** An agent's own Slack app (AD-17). */
+export interface AgentSlackApp {
+  /** The generated manifest (paste it in Slack, or let agentdesk create the app). */
+  manifest: Record<string, unknown>;
+  /** Slack's "create from manifest" link with the manifest prefilled. */
+  createUrl: string;
+  app: { apiAppId: string; createdVia: "config_token" | "manual"; createdAt: string; installs: SlackInstallation[] } | null;
+  /** Present right after creating or registering: install it in a workspace. */
+  installUrl?: string;
+}
+
 export interface SlackInstallation {
   teamId: string;
   teamName: string | null;

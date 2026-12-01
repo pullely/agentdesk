@@ -15,6 +15,7 @@ import type {
   PlaygroundResponse,
   SlackBinding,
   SlackInstallation,
+  AgentSlackApp,
   ToolGrant,
   UpdateDraftRequest,
 } from "@saas/contracts/agents";
@@ -139,6 +140,24 @@ export class AgentsClient {
   }
   removeSlackInstallation(orgId: string, teamId: string, opts: RequestOptions = {}) {
     return this.transport.request<{ teamId: string; revoked: number }>({ method: "DELETE", path: `${o(orgId)}/slack/installations/${encodeURIComponent(teamId)}` }, opts);
+  }
+  // ── an agent's own Slack app (AD-17) ─────────────────────
+  getAgentSlackApp(orgId: string, agentId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentSlackApp>({ method: "GET", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app` }, opts);
+  }
+  /** Create the app with a Slack app configuration token (used once, never stored). */
+  createAgentSlackApp(orgId: string, agentId: string, body: { configToken: string; returnTo?: string }, opts: RequestOptions = {}) {
+    return this.transport.request<AgentSlackApp>({ method: "POST", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app`, body }, opts);
+  }
+  /** Register an app created from the prefilled link, with its credentials. */
+  registerAgentSlackApp(orgId: string, agentId: string, body: { apiAppId: string; clientId: string; clientSecret: string; signingSecret: string; returnTo?: string }, opts: RequestOptions = {}) {
+    return this.transport.request<AgentSlackApp>({ method: "POST", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app/register`, body }, opts);
+  }
+  agentSlackInstallUrl(orgId: string, agentId: string, returnTo?: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ installUrl: string }>({ method: "POST", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app/install-url`, body: returnTo ? { returnTo } : {} }, opts);
+  }
+  removeAgentSlackApp(orgId: string, agentId: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ removed: boolean; apiAppId: string }>({ method: "DELETE", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app` }, opts);
   }
   listBindings(orgId: string, projectId: string, opts: RequestOptions = {}) {
     return this.transport.request<SlackBinding[]>({ method: "GET", path: `${p(orgId, projectId)}/slack/bindings` }, opts);

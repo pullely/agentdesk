@@ -210,5 +210,14 @@ export const manifest: MigrationManifest = {
       description:
         "OAuth 2.1 connectors (AD-9): the client agentdesk registered with each connector's authorization server, and authorizations in flight (state, PKCE verifier, Slack user)",
     },
+    {
+      id: "230_slack_agent_apps",
+      context: "agents",
+      path: "230_slack_agent_apps/up.sql",
+      checksum:
+        "b9476613e43da478b5bb5caa5590ee0c0c426bafa6b9769e4578686d01087687",
+      description:
+        "An agent's own Slack app (AD-17): its OAuth client and signing secret (vault ids), created with a configuration token or by hand",
+    },
   ],
 };

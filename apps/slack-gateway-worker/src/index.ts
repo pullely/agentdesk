@@ -2,6 +2,7 @@ import { fail, ok, requestIdOf } from "@saas/worker-kit";
 import { handleAdmin, handleOAuthCallback, isAdminRoute } from "./admin.js";
 import type { Env } from "./env.js";
 import { handleCommand, handleEvents, handleInteractivity } from "./ingress.js";
+import { AGENT_INGRESS, handleAgentApp, handleAgentAppCallback, isAgentAppRoute } from "./agent-app.js";
 import { manifest } from "./manifest.js";
 
 // slack-gateway-worker — public ingress for Slack (its own workers.dev host,
@@ -32,6 +33,17 @@ export default {
       if (request.method === "POST" && pathname === "/slack/interactivity") return await handleInteractivity(request, env, ctx);
       if (request.method === "GET" && pathname === "/slack/oauth/callback") return await handleOAuthCallback(request, env);
       if (request.method === "GET" && pathname === "/slack/manifest.json") return Response.json(manifest(env, new URL(request.url).host));
+      // An agent's own app (AD-17): its request URLs name the agent; events are
+      // verified with that app's signing secret, routed by api_app_id.
+      const agentPath = AGENT_INGRESS.exec(pathname);
+      if (agentPath) {
+        const kind = agentPath[2];
+        if (request.method === "GET" && kind === "oauth/callback") return await handleAgentAppCallback(request, env, agentPath[1]!);
+        if (request.method === "POST" && kind === "events") return await handleEvents(request, env, ctx);
+        if (request.method === "POST" && kind === "commands") return await handleCommand(request, env, ctx);
+        if (request.method === "POST" && kind === "interactivity") return await handleInteractivity(request, env, ctx);
+      }
+      if (isAgentAppRoute(pathname)) return await handleAgentApp(request, env, requestId);
       if (isAdminRoute(pathname)) return await handleAdmin(request, env, requestId);
       return fail("not_found", `Route not found: ${pathname}`, 404, requestId);
     } catch (err) {

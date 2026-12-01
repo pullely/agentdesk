@@ -63,13 +63,22 @@ async function signingSecretFor(env: Env, inst: SlackInstallation | null): Promi
   return env.SLACK_SIGNING_SECRET ?? null;
 }
 
+/** An agent's own app before its first install (AD-17): its own signing secret. */
+async function agentAppSecret(env: Env, apiAppId: string | undefined): Promise<string | null> {
+  if (!apiAppId || !env.PLATFORM_DB) return null;
+  const repo = createAgentsRepository(createSqlExecutor(env.PLATFORM_DB));
+  const app = await repo.getAgentAppById(apiAppId);
+  const ring = app ? kekRingFromEnv(env as unknown as Record<string, unknown>) : null;
+  return app && ring ? createVault(repo, ring).get(app.orgId, app.signingSecretId) : null;
+}
+
 /** Verify a Slack request; answers the installation it belongs to (or null for url_verification). */
 async function verify(request: Request, env: Env, raw: string) {
   if (!env.PLATFORM_DB) return { ok: false as const, response: text("Service unavailable", 503) };
   const repo = createAgentsRepository(createSqlExecutor(env.PLATFORM_DB));
   const ids = peekIds(raw, request.headers.get("content-type"));
   const inst = ids.apiAppId && ids.teamId ? await repo.getInstallation(ids.apiAppId, ids.teamId) : null;
-  const secret = await signingSecretFor(env, inst);
+  const secret = (!inst && ids.apiAppId && ids.apiAppId !== env.SLACK_APP_ID ? await agentAppSecret(env, ids.apiAppId) : null) ?? (await signingSecretFor(env, inst));
   if (!secret) return { ok: false as const, response: text("slack_not_configured", 503) };
   const valid = await isValidSlackRequest({
     signingSecret: secret,

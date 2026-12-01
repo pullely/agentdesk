@@ -275,6 +275,31 @@ export interface OAuthPending {
   expiresAt: number;
 }
 
+/** An agent's own Slack app (AD-17); its installs are slack_installations rows with mode byo. */
+export interface SlackAgentApp {
+  apiAppId: string;
+  orgId: string;
+  projectId: string;
+  clientId: string;
+  clientSecretId: string;
+  signingSecretId: string;
+  createdVia: "config_token" | "manual";
+  createdAt: string;
+}
+
+function mapAgentApp(r: SqlRow): SlackAgentApp {
+  return {
+    apiAppId: String(r.api_app_id),
+    orgId: String(r.org_id),
+    projectId: String(r.project_id),
+    clientId: String(r.client_id),
+    clientSecretId: String(r.client_secret_id),
+    signingSecretId: String(r.signing_secret_id),
+    createdVia: r.created_via as SlackAgentApp["createdVia"],
+    createdAt: String(r.created_at),
+  };
+}
+
 export interface GrantRow {
   serverId: string;
   toolName: string;
@@ -610,6 +635,33 @@ export function createAgentsRepository(db: SqlExecutor) {
         [i.apiAppId, i.teamId, i.orgId, i.enterpriseId, i.teamName, i.mode, i.projectId, i.botUserId, i.botTokenSecretId, i.signingSecretId, i.scopes, i.installedBy ?? null, now()],
       );
       return (await this.getInstallation(i.apiAppId, i.teamId))!;
+    },
+    async saveAgentApp(a: Omit<SlackAgentApp, "createdAt"> & { createdBy?: string | null }): Promise<void> {
+      await db.execute(
+        `INSERT INTO slack_agent_apps (api_app_id, org_id, project_id, client_id, client_secret_id, signing_secret_id, created_via, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [a.apiAppId, a.orgId, a.projectId, a.clientId, a.clientSecretId, a.signingSecretId, a.createdVia, a.createdBy ?? null],
+      );
+    },
+    async getAgentApp(orgId: string, projectId: string): Promise<SlackAgentApp | null> {
+      const { rows } = await db.execute(`SELECT * FROM slack_agent_apps WHERE org_id = $1 AND project_id = $2`, [orgId, projectId]);
+      return rows[0] ? mapAgentApp(rows[0]) : null;
+    },
+    /** By app id alone: the ingress, before an installation exists. */
+    async getAgentAppById(apiAppId: string): Promise<SlackAgentApp | null> {
+      const { rows } = await db.execute(`SELECT * FROM slack_agent_apps WHERE api_app_id = $1`, [apiAppId]);
+      return rows[0] ? mapAgentApp(rows[0]) : null;
+    },
+    /** Remove an agent's own app: its installs are revoked, its secrets deleted. */
+    async deleteAgentApp(orgId: string, projectId: string): Promise<SlackAgentApp | null> {
+      const app = await this.getAgentApp(orgId, projectId);
+      if (!app) return null;
+      const installs = (await this.listInstallations(orgId)).filter((i) => i.apiAppId === app.apiAppId);
+      for (const i of installs) await this.revokeInstallation(i.apiAppId, i.teamId);
+      await executeBatch(db, [
+        { text: `DELETE FROM vault_secrets WHERE org_id = $1 AND id IN ($2, $3)`, params: [orgId, app.clientSecretId, app.signingSecretId] },
+        { text: `DELETE FROM slack_agent_apps WHERE org_id = $1 AND api_app_id = $2`, params: [orgId, app.apiAppId] },
+      ]);
+      return app;
     },
     /** The gateway's lookup: by app and team, before the org is known. */
     async getInstallation(apiAppId: string, teamId: string): Promise<SlackInstallation | null> {

@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-17
+  title: "Give an agent its own Slack app: generated manifest, create, install"
+spec:
+  goal: "From an agent's Channels tab an admin gives it its own Slack app: agentdesk generates the agent's manifest with request URLs scoped to the agent, creates the app with a Slack app configuration token used once and never stored (or the admin creates it from Slack's prefilled link and pastes its credentials), and installs it with the app's own OAuth client. The installation is mode byo for that agent; its events verify with the app's own signing secret and reach only that agent; removing it revokes its installs and returns the agent to the shared app."
+  affects:
+    - "apps/slack-gateway-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "tests/slack-gateway-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "a BYO app's events verify with its own secret and reach its agent (gateway test); the shared secret is refused"
+    - "the configuration token is used for apps.manifest.create and never stored; the app's secrets are only in the vault"
+    - "migration 230 applies on stage and prod; GET …/agents/{agent}/slack/app answers 401 without a session"
+  gates: []

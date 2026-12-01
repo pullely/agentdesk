@@ -198,6 +198,114 @@ describe("slack-gateway-worker (AD-5)", () => {
     });
   });
 
+  describe("an agent's own Slack app (AD-17)", () => {
+    const AGENT = `prj_${hex(PRJ)}`;
+    const appBase = `/v1/organizations/org_${hex(ORG)}/agents/${AGENT}/slack/app`;
+    const admin = (method: string, path: string, body?: unknown) =>
+      new Request(`https://gw.test${path}`, {
+        method,
+        headers: { "x-actor-subject-id": "usr_00000000000040008000000000000009", "x-actor-subject-type": "user", "content-type": "application/json" },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const APP_SECRET = "agent-app-signing-secret-0123456789";
+    function slackFake() {
+      const calls: { method: string; auth: string | null; body: string }[] = [];
+      const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        const method = String(input).replace("https://slack.test/api/", "");
+        calls.push({ method, auth: new Headers(init?.headers).get("authorization"), body: String(init?.body ?? "") });
+        if (method === "apps.manifest.create") {
+          return Response.json({ ok: true, app_id: "AAGENT01", credentials: { client_id: "111.222", client_secret: "client-secret-abcdef123456", signing_secret: APP_SECRET, verification_token: "v" }, oauth_authorize_url: "https://slack.com/oauth/v2/authorize?client_id=111.222" });
+        }
+        if (method === "oauth.v2.access") {
+          return Response.json({ ok: true, app_id: "AAGENT01", access_token: "xoxb-agent-token", bot_user_id: "UAGENT", scope: "chat:write", team: { id: "T00001", name: "Acme" }, enterprise: null });
+        }
+        return Response.json({ ok: false, error: "unknown_method" });
+      });
+      return { calls, spy };
+    }
+
+    it("generates the agent's manifest with request URLs scoped to it, and Slack's prefilled link", async () => {
+      const { env } = await setup();
+      const r = (await (await worker.fetch(admin("GET", appBase), env, ctx())).json()) as any;
+      expect(r.data.app).toBeNull();
+      const m = r.data.manifest;
+      expect(m.display_information.name).toBe("Ops bot");
+      expect(m.settings.event_subscriptions.request_url).toBe(`https://gw.test/slack/apps/${AGENT}/events`);
+      expect(m.settings.interactivity.request_url).toBe(`https://gw.test/slack/apps/${AGENT}/interactivity`);
+      expect(m.oauth_config.redirect_urls).toEqual([`https://gw.test/slack/apps/${AGENT}/oauth/callback`]);
+      expect(m.oauth_config.scopes.bot).not.toContain("commands");
+      expect(r.data.createUrl.startsWith("https://api.slack.com/apps?new_app=1&manifest_json=")).toBe(true);
+      expect(JSON.parse(decodeURIComponent(r.data.createUrl.split("manifest_json=")[1]))).toEqual(m);
+    });
+
+    it("creates the app with a config token used once, installs it with the app's own OAuth, and routes its events to the agent", async () => {
+      const { env, db, turns } = await setup();
+      const slack = slackFake();
+      try {
+        const bad = await worker.fetch(admin("POST", appBase, { configToken: "nope" }), env, ctx());
+        expect(bad.status).toBe(422);
+        const r = await worker.fetch(admin("POST", appBase, { configToken: "xoxe.xoxp-1-config-token", returnTo: "https://console.test/x" }), env, ctx());
+        expect(r.status).toBe(201);
+        const body = (await r.json()) as any;
+        const create = slack.calls.find((c) => c.method === "apps.manifest.create")!;
+        expect(create.auth).toBe("Bearer xoxe.xoxp-1-config-token");
+        expect(JSON.parse(new URLSearchParams(create.body).get("manifest")!).display_information.name).toBe("Ops bot");
+        // The configuration token is never stored, nor the app's secrets in the clear.
+        const dump = JSON.stringify(db.prepare("SELECT * FROM slack_agent_apps").all()) + JSON.stringify(db.prepare("SELECT * FROM vault_secrets").all());
+        expect(dump).not.toContain("xoxe.xoxp-1-config-token");
+        expect(dump).not.toContain(APP_SECRET);
+        expect(body.data.app).toMatchObject({ apiAppId: "AAGENT01", createdVia: "config_token", installs: [] });
+        const install = new URL(body.data.installUrl);
+        expect(install.searchParams.get("client_id")).toBe("111.222");
+        expect(install.searchParams.get("redirect_uri")).toBe(`https://gw.test/slack/apps/${AGENT}/oauth/callback`);
+        expect((await worker.fetch(admin("POST", appBase, { configToken: "xoxe.xoxp-1-again" }), env, ctx())).status).toBe(409);
+
+        // Before any install, Slack's url_verification is checked with the app's own secret.
+        const challenge = JSON.stringify({ type: "url_verification", api_app_id: "AAGENT01", challenge: "c-123" });
+        expect(await (await worker.fetch(await signed(`/slack/apps/${AGENT}/events`, challenge, APP_SECRET), env, ctx())).text()).toBe("c-123");
+
+        // Slack sends the admin back: the app's own client exchanges the code.
+        const state = install.searchParams.get("state")!;
+        const cb = await worker.fetch(new Request(`https://gw.test/slack/apps/${AGENT}/oauth/callback?code=code-1&state=${encodeURIComponent(state)}`), env, ctx());
+        expect(cb.status).toBe(302);
+        expect(cb.headers.get("location")).toBe("https://console.test/x");
+        const access = slack.calls.find((c) => c.method === "oauth.v2.access")!;
+        expect(access.auth).toBe(`Basic ${btoa("111.222:client-secret-abcdef123456")}`);
+        // The same state on another agent's path is refused.
+        const other = await worker.fetch(new Request(`https://gw.test/slack/apps/prj_${hex(OTHER)}/oauth/callback?code=code-1&state=${encodeURIComponent(state)}`), env, ctx());
+        expect(other.status).toBe(400);
+
+        // Its events verify with its own secret and reach this agent — a DM needs no binding.
+        const dm = event({ type: "message", channel_type: "im", user: "U7", text: "hello", channel: "D77777", ts: "11.1" }, "AAGENT01");
+        expect((await worker.fetch(await signed(`/slack/apps/${AGENT}/events`, dm, SHARED_SECRET), env, ctx())).status).toBe(401);
+        expect((await worker.fetch(await signed(`/slack/apps/${AGENT}/events`, dm, APP_SECRET), env, ctx())).status).toBe(200);
+        expect(turns[0]).toMatchObject({ projectId: PRJ, apiAppId: "AAGENT01", botUserId: "UAGENT", channelId: "D77777" });
+
+        const listed = (await (await worker.fetch(admin("GET", appBase), env, ctx())).json()) as any;
+        expect(listed.data.app.installs).toHaveLength(1);
+
+        // Removing it revokes the install: its events stop reaching the agent.
+        expect((await worker.fetch(admin("DELETE", appBase), env, ctx())).status).toBe(200);
+        const after = await worker.fetch(await signed(`/slack/apps/${AGENT}/events`, event({ type: "message", channel_type: "im", user: "U7", text: "again", channel: "D77777", ts: "12.1" }, "AAGENT01"), APP_SECRET), env, ctx());
+        expect(after.status).not.toBe(200);
+        expect(turns).toHaveLength(1);
+      } finally {
+        slack.spy.mockRestore();
+      }
+    });
+
+    it("registers an app created from the prefilled link, validating its credentials", async () => {
+      const { env } = await setup();
+      const bad = await worker.fetch(admin("POST", `${appBase}/register`, { apiAppId: "x", clientId: "y", clientSecret: "z", signingSecret: "w" }), env, ctx());
+      expect(bad.status).toBe(422);
+      const r = await worker.fetch(admin("POST", `${appBase}/register`, { apiAppId: "AHAND001", clientId: "333.444", clientSecret: "client-secret-0123456789", signingSecret: "signing-secret-0123456789" }), env, ctx());
+      expect(r.status).toBe(201);
+      expect(((await r.json()) as any).data.app).toMatchObject({ apiAppId: "AHAND001", createdVia: "manual" });
+      const url = (await (await worker.fetch(admin("POST", `${appBase}/install-url`), env, ctx())).json()) as any;
+      expect(new URL(url.data.installUrl).searchParams.get("client_id")).toBe("333.444");
+    });
+  });
+
   describe("authenticated routes", () => {
     const authed = (method: string, path: string, body?: unknown) =>
       new Request(`https://gw.internal${path}`, {
