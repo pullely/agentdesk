@@ -190,7 +190,9 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
         steps.push({
           kind: "tool",
           tool: part.toolName,
-          policyDecision: decisions.get(part.toolCallId) ?? "allow",
+          // A tool the model was never given cannot have been allowed: the SDK
+          // refused it before any policy ran (AD-23 found the trace said allow).
+          policyDecision: decisions.get(part.toolCallId) ?? (input.tools && part.toolName in input.tools ? "allow" : "deny"),
           durationMs: 0,
           io: redactIo({ input: part.input, output: failed ? reason : part.output }),
         });

@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-23
+  title: "The prompt-injection suite, and MCP post rate limits"
+spec:
+  goal: "A suite that runs in CI drives the real runtime with a model scripted to misbehave — exfiltrating secrets through bash, chaining or nesting shells, escaping the workspace, calling ungranted or denied tools, breaking argument constraints, smuggling instructions through tool output, closing the untrusted wrapper early, leaking credentials into the trace — and asserts the platform refuses every case. Fixes what it finds. MCP clients are limited to a few posts a minute each."
+  affects:
+    - "packages/agent-core/**"
+    - "apps/agent-mcp-worker/**"
+    - "packages/db/**"
+    - "tests/agent-runtime-worker/**"
+    - "tests/agent-core/**"
+    - "tests/agent-mcp-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the injection suite runs in CI (tests/agent-runtime-worker) and every case is refused"
+    - "a run trace never records allow for a tool call the platform refused"
+    - "an MCP client past its post limit is refused until the minute passes (test)"
+  gates: []
