@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-18
+  title: "Roll an agent back to an earlier published version"
+spec:
+  goal: "An admin with bot.publish can make any earlier published version of an agent live again from its Versions tab, or with POST …/bot/rollback {version}. The version's frozen instructions, model and tool grants run for every new thread at once; running threads keep the version they started on; the draft is untouched; the change is audited."
+  affects:
+    - "apps/bots-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "packages/db/src/agents/**"
+    - "packages/sdk/**"
+    - "tests/bots-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "POST …/bot/rollback {version: 1} makes v1 the published version, so the next new thread runs it (bots-worker test)"
+    - "a draft, an unknown version, or a caller without bot.publish is refused"
+    - "the route answers 401 without a session on stage and prod"
+  gates: []

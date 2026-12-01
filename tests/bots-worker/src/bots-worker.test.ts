@@ -88,6 +88,41 @@ describe("bots-worker (AD-3)", () => {
     expect(r.status).toBe(200);
   });
 
+  it("rolls back to an earlier published version, keeping the draft (AD-18)", async () => {
+    const { env, db } = setup();
+    await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "first" });
+    await call(env, "PUT", `${base}/grants`, { grants: [{ serverId: "builtin", toolName: "getWeather", mode: "allow" }] });
+    await call(env, "POST", `${base}/bot/publish`);
+    await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "second" });
+    await call(env, "PUT", `${base}/grants`, { grants: [] });
+    await call(env, "POST", `${base}/bot/publish`);
+    await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "third, unpublished" });
+
+    let r = await call(env, "POST", `${base}/bot/rollback`, { version: 1 });
+    expect(r.status).toBe(200);
+    expect(r.json.data).toMatchObject({ version: 1, status: "published", systemPrompt: "first" });
+    // The next turn loads what is published: v1, with v1's frozen grants.
+    r = await call(env, "GET", `${base}/bot`);
+    expect(r.json.data.published).toMatchObject({ version: 1, systemPrompt: "first" });
+    expect(r.json.data.published.toolGrants.map((g: any) => g.toolName)).toEqual(["getWeather"]);
+    expect(r.json.data.draft).toMatchObject({ version: 3, systemPrompt: "third, unpublished" });
+    const statuses = (await call(env, "GET", `${base}/bot/versions`)).json.data.map((v: any) => `${v.version}:${v.status}`).sort();
+    expect(statuses).toEqual(["1:published", "2:superseded", "3:draft"]);
+    // Forward again, idempotent on the live one, and never to a draft or an unknown version.
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: 2 })).json.data).toMatchObject({ version: 2, status: "published" });
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: 2 })).status).toBe(200);
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: 3 })).status).toBe(404);
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: 9 })).status).toBe(404);
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: "x" })).status).toBe(422);
+    const audits = db.prepare("SELECT type FROM events_event_log WHERE type = 'bot.rolled_back'").all();
+    expect(audits.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("refuses a rollback without bot.publish", async () => {
+    const { env } = setup({ allow: (a) => a !== "bot.publish" });
+    expect((await call(env, "POST", `${base}/bot/rollback`, { version: 1 })).status).toBe(404);
+  });
+
   it("drafts, publishes immutably and versions the next draft", async () => {
     const { env } = setup();
     let r = await call(env, "GET", `${base}/bot`);

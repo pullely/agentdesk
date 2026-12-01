@@ -66,6 +66,10 @@ export class AgentsClient {
   publish(orgId: string, projectId: string, opts: RequestOptions = {}) {
     return this.transport.request<BotConfigVersion>({ method: "POST", path: `${p(orgId, projectId)}/bot/publish` }, opts);
   }
+  /** Make an earlier published version live again (AD-18). */
+  rollback(orgId: string, projectId: string, version: number, opts: RequestOptions = {}) {
+    return this.transport.request<BotConfigVersion>({ method: "POST", path: `${p(orgId, projectId)}/bot/rollback`, body: { version } }, opts);
+  }
   playground(orgId: string, projectId: string, body: PlaygroundRequest, opts: RequestOptions = {}) {
     return this.transport.request<PlaygroundResponse>({ method: "POST", path: `${p(orgId, projectId)}/bot/playground`, body }, opts);
   }

@@ -32,6 +32,7 @@ const BOT = new RegExp(`${P}/bot$`);
 const VERSIONS = new RegExp(`${P}/bot/versions$`);
 const DRAFT = new RegExp(`${P}/bot/draft$`);
 const PUBLISH = new RegExp(`${P}/bot/publish$`);
+const ROLLBACK = new RegExp(`${P}/bot/rollback$`);
 const PLAYGROUND = new RegExp(`${P}/bot/playground$`);
 const GRANTS = new RegExp(`${P}/grants$`);
 const RUNS = new RegExp(`${P}/runs$`);
@@ -238,6 +239,22 @@ export async function route(request: Request, env: Env): Promise<Response> {
           if (!published) return fail("no_draft", "There is no draft to publish", 409, requestId);
           await audit(g.orgId, "bot.published", g.projectId, { version: published.version, grants: grants.length });
           return ok(publicVersion(published), requestId);
+        },
+      ],
+      [
+        "POST",
+        ROLLBACK,
+        async (m) => {
+          const g = await gate(m, "bot.publish");
+          if (!g) return notFound(requestId);
+          const body = await readJson<{ version?: unknown }>(request);
+          const version = Number(body?.version);
+          if (!Number.isInteger(version) || version < 1) return invalid(requestId, { version: ["a published version number"] });
+          const before = await repo.getVersionByStatus(g.orgId, g.projectId, "published");
+          const live = await repo.republishVersion(g.orgId, g.projectId, version);
+          if (!live) return fail("version_not_found", `Version ${version} was never published`, 404, requestId);
+          await audit(g.orgId, "bot.rolled_back", g.projectId, { from: before?.version ?? null, to: live.version });
+          return ok(publicVersion(live), requestId);
         },
       ],
       [
