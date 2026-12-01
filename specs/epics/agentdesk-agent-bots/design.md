@@ -348,14 +348,27 @@ agent stays the unit of identity, permission and audit; MCP is a second door
 to it, beside Slack.
 
 **The server.** A new `agent-mcp-worker` serves Streamable HTTP at
-`https://<agentdesk>/mcp` (one endpoint for every org). A connection is
-authorised **for one agent**:
+`https://<agentdesk>/mcp` (one endpoint for every org). A connection belongs
+to the person who authorised it and is granted **the agents they pick**
+(AD-15, 2026-12-01):
 - **OAuth 2.1** (the MCP authorization spec, with dynamic client
-  registration): the user signs in to agentdesk, picks the agent and the
-  capabilities to allow, and the token carries `(org, agent, scopes,
-  granted_by)`.
-- **Agent API keys** for headless clients: a service principal bound to one
-  agent, created on the agent's MCP tab, shown once.
+  registration): the consent screen lists the agents the person can act on,
+  with the one they came from pre-ticked; they tick one or several. An
+  explicit **"All agents I can access, including future ones"** option exists,
+  off by default, and an org admin can disable it for the org.
+- **Agent API keys** for headless clients: a service principal granted the
+  same kind of agent list, created from an agent's MCP tab, shown once.
+- **The ceiling is always the person.** A connection never reaches an agent
+  its person cannot (a viewer-only agent is greyed out), and it loses an
+  agent the moment the person does — access is re-checked on every call,
+  not frozen into the token. Each agent still applies its own MCP
+  capabilities (§ below), so two agents on one connection may allow
+  different things.
+- **Calling with several agents:** `agent_list()` returns the granted
+  agents; every other tool takes an `agent` argument (optional when only one
+  is granted). Revoking from any granted agent's MCP tab removes that agent
+  from the connection; revoking from the org's Connected clients list ends
+  it.
 
 **The tools**, offered only when the capability is on and filtered by the
 agent's grants:
@@ -393,8 +406,9 @@ policy with `source: "mcp"` and the client's name in the input:
 - every call is a run (`source = mcp`, client, granted_by) with its steps,
   in the agent's Runs.
 
-**Data.** `agent_mcp_clients` (id, org, agent, name, kind oauth|key,
-scopes, granted_by, last_used_at, revoked_at), `agent_inbox` (above);
+**Data.** `agent_mcp_clients` (id, org, name, kind oauth|key, granted_by,
+all_agents bool, last_used_at, revoked_at) and `agent_mcp_client_agents`
+(client_id, agent/project id) — one row per granted agent, `agent_inbox` (above);
 tokens in the vault. New permission `agent.mcp.manage` (owner, admin,
 project admin of that agent).
 

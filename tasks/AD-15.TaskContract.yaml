@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-15
+  title: "Design: an MCP connection is granted the agents its person picks"
+spec:
+  goal: "design.md §7 says a connection is authorised for agents the person selects (one by default, all-I-can-access as an opt-in an admin can disable), capped by the person's own access re-checked per call, with an agent argument when several are granted."
+  affects:
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "design.md §7 and the data model describe per-connection agent selection"
+    - "risks-and-open-questions.md records AD-P"
+  gates: []
