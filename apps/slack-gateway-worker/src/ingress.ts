@@ -1,5 +1,5 @@
 import { isValidSlackRequest } from "@saas/agent-core/slack";
-import { createAgentsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -145,6 +145,19 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
   // A plain channel message with only a mention binding is the app_mention's job.
   if (trigger === "all" && inst.botUserId && event.text?.includes(`<@${inst.botUserId}>`)) return text("ok");
   if (!inst.botTokenSecretId) return text("ok");
+
+  // Where the agent is present, for its MCP clients (AD-20): metadata only,
+  // never the text. Kept 30 days.
+  if (env.PLATFORM_DB) {
+    const inbox = createAgentMcpRepository(createSqlExecutor(env.PLATFORM_DB));
+    const kind = trigger === "mention" ? "mention" : trigger === "dm" ? "dm" : event.thread_ts ? "reply" : "message";
+    ctx.waitUntil(
+      inbox
+        .recordInbox({ orgId: inst.orgId, projectId: projectId!, teamId: inst.teamId, channelId: event.channel, ts: event.ts, threadTs: event.thread_ts ?? event.ts, author: event.user, kind })
+        .then(() => (Math.random() < 0.02 ? inbox.pruneInbox(inst.orgId, new Date(Date.now() - 30 * 86400_000).toISOString()) : undefined))
+        .catch(() => undefined),
+    );
+  }
 
   // The org's plan (AD-19): past its monthly runs or AI tokens, no run — and
   // the person who asked is told, once this month.

@@ -8,6 +8,8 @@ export interface Env {
   // agentdesk (agentdesk-agent-bots)
   BOTS_WORKER?: Fetcher;
   CONNECTORS_WORKER?: Fetcher;
+  /** agentdesk (AD-20): the MCP tab — capabilities, keys, clients, approvals. */
+  AGENT_MCP_WORKER?: Fetcher;
   SLACK_GATEWAY_WORKER?: Fetcher;
   WEBHOOKS_WORKER?: Fetcher;
   METERING_WORKER?: Fetcher;

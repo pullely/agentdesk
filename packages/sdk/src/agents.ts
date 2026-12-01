@@ -15,6 +15,10 @@ import type {
   PlaygroundResponse,
   SlackBinding,
   SlackInstallation,
+  AgentMcp,
+  AgentMcpClient,
+  McpCapabilityMode,
+  McpCapabilityName,
   AgentSlackApp,
   ToolGrant,
   UpdateDraftRequest,
@@ -158,6 +162,29 @@ export class AgentsClient {
   }
   removeAgentSlackApp(orgId: string, agentId: string, opts: RequestOptions = {}) {
     return this.transport.request<{ removed: boolean; apiAppId: string }>({ method: "DELETE", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/slack/app` }, opts);
+  }
+  // ── agents over MCP (AD-20) ───────────────────────────────
+  getAgentMcp(orgId: string, agentId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentMcp>({ method: "GET", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/mcp` }, opts);
+  }
+  setAgentMcpCapabilities(orgId: string, agentId: string, capabilities: Partial<Record<McpCapabilityName, McpCapabilityMode>>, opts: RequestOptions = {}) {
+    return this.transport.request<{ capabilities: Record<McpCapabilityName, McpCapabilityMode> }>({ method: "PUT", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/mcp`, body: { capabilities } }, opts);
+  }
+  /** A new agent API key — the key is in this response only. */
+  createAgentMcpKey(orgId: string, agentId: string, name: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ client: AgentMcpClient; key: string; endpoint: string }>({ method: "POST", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/mcp/keys`, body: { name } }, opts);
+  }
+  removeAgentMcpClient(orgId: string, agentId: string, clientId: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; outcome: string }>({ method: "DELETE", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/mcp/clients/${encodeURIComponent(clientId)}` }, opts);
+  }
+  decideAgentMcpApproval(orgId: string, agentId: string, approvalId: string, approved: boolean, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; status: string; result?: unknown }>({ method: "POST", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}/mcp/approvals/${encodeURIComponent(approvalId)}`, body: { approved } }, opts);
+  }
+  listMcpClients(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentMcpClient[]>({ method: "GET", path: `${o(orgId)}/mcp/clients` }, opts);
+  }
+  revokeMcpClient(orgId: string, clientId: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; revoked: boolean }>({ method: "DELETE", path: `${o(orgId)}/mcp/clients/${encodeURIComponent(clientId)}` }, opts);
   }
   listBindings(orgId: string, projectId: string, opts: RequestOptions = {}) {
     return this.transport.request<SlackBinding[]>({ method: "GET", path: `${p(orgId, projectId)}/slack/bindings` }, opts);

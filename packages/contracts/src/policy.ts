@@ -123,6 +123,7 @@ export const ORGANIZATION_ACTIONS = [
   // agentdesk (AD-2)
   "bot.config.write",
   "bot.publish",
+  "agent.mcp.manage",
   "connector.manage",
   "provider_key.manage",
   "run.read",

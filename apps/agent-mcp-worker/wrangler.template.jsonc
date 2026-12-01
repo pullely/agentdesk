@@ -1,0 +1,58 @@
+// Rendered to wrangler.jsonc by tooling/wire/render.mjs (BF6 deploy-time wiring).
+// PUBLIC: workers_dev is ON — MCP clients call POST /mcp here directly, each
+// with an agent API key (or an OAuth access token, AD-21) checked before
+// anything is parsed. The MCP tab's routes arrive through api-edge.
+// Runtime secret: VAULT_KEK_V1 (the agent's Slack token).
+{
+  "name": "agentdesk-agent-mcp-worker",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/index.ts",
+  "minify": false,
+  "vars": {
+    "ENVIRONMENT": "local"
+  },
+  "env": {
+    "dev": {
+      "vars": {
+        "ENVIRONMENT": "dev"
+      }
+    },
+    "stage": {
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "stage",
+        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-stage.openproduct.workers.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "agentdesk-stage",
+          "database_id": "@@wiring(cloudflare-d1/stage:d1_database_id)@@"
+        }
+      ],
+      "services": [
+        { "binding": "MEMBERSHIP_WORKER", "service": "agentdesk-membership-worker-stage" },
+        { "binding": "POLICY_WORKER", "service": "agentdesk-policy-worker-stage" }
+      ]
+    },
+    "prod": {
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "prod",
+        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-prod.openproduct.workers.dev"
+      },
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "agentdesk-prod",
+          "database_id": "@@wiring(cloudflare-d1/prod:d1_database_id)@@"
+        }
+      ],
+      "services": [
+        { "binding": "MEMBERSHIP_WORKER", "service": "agentdesk-membership-worker-prod" },
+        { "binding": "POLICY_WORKER", "service": "agentdesk-policy-worker-prod" }
+      ]
+    }
+  }
+}

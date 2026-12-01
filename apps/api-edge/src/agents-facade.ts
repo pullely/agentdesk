@@ -9,7 +9,7 @@ import { resolveActor } from "./resolve-actor.js";
 // table, so a new route group is one row. Matched before the generic project
 // and org facades.
 
-type Target = "CONFIG_WORKER" | "BOTS_WORKER" | "CONNECTORS_WORKER" | "SLACK_GATEWAY_WORKER";
+type Target = "CONFIG_WORKER" | "BOTS_WORKER" | "CONNECTORS_WORKER" | "SLACK_GATEWAY_WORKER" | "AGENT_MCP_WORKER";
 
 const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/model-keys(\/[^/]+(\/verify)?)?$/, "CONFIG_WORKER"],
@@ -27,6 +27,9 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/agents\/[^/]+\/slack\/app(\/(register|install-url))?$/, "SLACK_GATEWAY_WORKER"],
   // connectors-worker (AD-6): the org's MCP servers.
   [/^\/v1\/organizations\/[^/]+\/connectors(\/[^/]+(\/(sync|authorize))?)?$/, "CONNECTORS_WORKER"],
+  // agent-mcp-worker (AD-20): an agent's MCP tab, and the org's connected clients.
+  [/^\/v1\/organizations\/[^/]+\/agents\/[^/]+\/mcp(\/(keys|clients\/[^/]+|approvals\/[^/]+))?$/, "AGENT_MCP_WORKER"],
+  [/^\/v1\/organizations\/[^/]+\/mcp\/clients(\/[^/]+)?$/, "AGENT_MCP_WORKER"],
 ];
 
 // The one agentdesk route with no session (AD-9): an OAuth authorization

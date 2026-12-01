@@ -101,6 +101,16 @@ describe("slack-gateway-worker (AD-5)", () => {
     expect(turns[0].botTokenSecretId).toBeTruthy();
   });
 
+  it("indexes where the agent is present, without the text (AD-20)", async () => {
+    const { env, db } = await setup();
+    const c = ctx();
+    await worker.fetch(await signed("/slack/events", event({ type: "app_mention", user: "U1", text: "<@UBOT1> secret plans", channel: "C00001", ts: "30.1" })), env, c);
+    await Promise.all(c.pending);
+    const rows = db.prepare("SELECT * FROM agent_inbox").all() as any[];
+    expect(rows).toEqual([expect.objectContaining({ org_id: ORG, project_id: PRJ, channel_id: "C00001", ts: "30.1", thread_ts: "30.1", author: "U1", kind: "mention" })]);
+    expect(JSON.stringify(rows)).not.toContain("secret plans");
+  });
+
   it("answers DMs through the DM binding, threads replies, and ignores unbound channels and bots", async () => {
     const { env, turns } = await setup();
     await worker.fetch(await signed("/slack/events", event({ type: "message", channel_type: "im", user: "U1", text: "hello", channel: "D00001", ts: "2.2", thread_ts: "2.0" })), env, ctx());

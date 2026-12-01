@@ -38,6 +38,7 @@ apps/bots-worker/wrangler.jsonc
 apps/agent-runtime-worker/wrangler.jsonc
 apps/slack-gateway-worker/wrangler.jsonc
 apps/connectors-worker/wrangler.jsonc
+apps/agent-mcp-worker/wrangler.jsonc
 apps/metering-worker/wrangler.jsonc
 apps/notifications-worker/wrangler.jsonc
 apps/admin-worker/wrangler.jsonc
