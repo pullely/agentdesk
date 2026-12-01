@@ -250,6 +250,31 @@ function mapServer(r: SqlRow): ConnectorServer {
   };
 }
 
+/** The client agentdesk registered with a connector's authorization server (AD-9). */
+export interface OAuthClient {
+  serverId: string;
+  orgId: string;
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  clientId: string;
+  clientSecretId: string | null;
+  scope: string | null;
+  resource: string;
+}
+
+/** An OAuth authorization in flight, named by its random state. */
+export interface OAuthPending {
+  state: string;
+  orgId: string;
+  serverId: string;
+  slackUserId: string | null;
+  codeVerifier: string;
+  returnTo: string | null;
+  createdBy: string | null;
+  expiresAt: number;
+}
+
 export interface GrantRow {
   serverId: string;
   toolName: string;
@@ -652,13 +677,93 @@ export function createAgentsRepository(db: SqlExecutor) {
     async deleteServer(orgId: string, id: string): Promise<ConnectorServer | null> {
       const s = await this.getServer(orgId, id);
       if (!s) return null;
+      const client = await this.getOAuthClient(orgId, id);
       const statements: { text: string; params: unknown[] }[] = [
         { text: `DELETE FROM connectors_grants WHERE org_id = $1 AND server_id = $2`, params: [orgId, id] },
+        // Every per-user token and the registered client go with the server.
+        { text: `DELETE FROM vault_secrets WHERE org_id = $1 AND id IN (SELECT secret_id FROM connectors_user_tokens WHERE org_id = $1 AND server_id = $2)`, params: [orgId, id] },
+        { text: `DELETE FROM connectors_user_tokens WHERE org_id = $1 AND server_id = $2`, params: [orgId, id] },
+        { text: `DELETE FROM connectors_oauth_pending WHERE org_id = $1 AND server_id = $2`, params: [orgId, id] },
+        { text: `DELETE FROM connectors_oauth_clients WHERE org_id = $1 AND server_id = $2`, params: [orgId, id] },
         { text: `DELETE FROM connectors_servers WHERE org_id = $1 AND id = $2`, params: [orgId, id] },
       ];
+      if (client?.clientSecretId) statements.push({ text: `DELETE FROM vault_secrets WHERE org_id = $1 AND id = $2`, params: [orgId, client.clientSecretId] });
       if (s.secretId) statements.push({ text: `DELETE FROM vault_secrets WHERE org_id = $1 AND id = $2`, params: [orgId, s.secretId] });
       await executeBatch(db, statements);
       return s;
+    },
+    /** Point a server at a new secret (an OAuth token set replaced on refresh). */
+    async setServerSecret(orgId: string, id: string, secretId: string | null): Promise<void> {
+      await db.execute(`UPDATE connectors_servers SET secret_id = $3, updated_at = $4 WHERE org_id = $1 AND id = $2`, [orgId, id, secretId, now()]);
+    },
+    async saveOAuthClient(c: OAuthClient): Promise<void> {
+      await db.execute(
+        `INSERT INTO connectors_oauth_clients (server_id, org_id, issuer, authorization_endpoint, token_endpoint, client_id, client_secret_id, scope, resource)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (server_id) DO UPDATE SET issuer = excluded.issuer, authorization_endpoint = excluded.authorization_endpoint, token_endpoint = excluded.token_endpoint,
+           client_id = excluded.client_id, client_secret_id = excluded.client_secret_id, scope = excluded.scope, resource = excluded.resource`,
+        [c.serverId, c.orgId, c.issuer, c.authorizationEndpoint, c.tokenEndpoint, c.clientId, c.clientSecretId, c.scope, c.resource],
+      );
+    },
+    async getOAuthClient(orgId: string, serverId: string): Promise<OAuthClient | null> {
+      const { rows } = await db.execute(`SELECT * FROM connectors_oauth_clients WHERE org_id = $1 AND server_id = $2`, [orgId, serverId]);
+      const r = rows[0];
+      return r
+        ? {
+            serverId: String(r.server_id),
+            orgId: String(r.org_id),
+            issuer: String(r.issuer),
+            authorizationEndpoint: String(r.authorization_endpoint),
+            tokenEndpoint: String(r.token_endpoint),
+            clientId: String(r.client_id),
+            clientSecretId: str(r.client_secret_id),
+            scope: str(r.scope),
+            resource: String(r.resource),
+          }
+        : null;
+    },
+    async insertOAuthPending(p: OAuthPending): Promise<void> {
+      // Expired authorizations are swept whenever a new one starts.
+      await db.execute(`DELETE FROM connectors_oauth_pending WHERE expires_at < $1`, [Date.now()]);
+      await db.execute(
+        `INSERT INTO connectors_oauth_pending (state, org_id, server_id, slack_user_id, code_verifier, return_to, created_by, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [p.state, p.orgId, p.serverId, p.slackUserId, p.codeVerifier, p.returnTo, p.createdBy, p.expiresAt],
+      );
+    },
+    /** Read and delete in one step: a state is good for one callback. */
+    async takeOAuthPending(state: string): Promise<OAuthPending | null> {
+      const { rows } = await db.execute(`DELETE FROM connectors_oauth_pending WHERE state = $1 RETURNING *`, [state]);
+      const r = rows[0];
+      return r
+        ? {
+            state: String(r.state),
+            orgId: String(r.org_id),
+            serverId: String(r.server_id),
+            slackUserId: str(r.slack_user_id),
+            codeVerifier: String(r.code_verifier),
+            returnTo: str(r.return_to),
+            createdBy: str(r.created_by),
+            expiresAt: Number(r.expires_at),
+          }
+        : null;
+    },
+    async getUserToken(orgId: string, serverId: string, slackUserId: string): Promise<string | null> {
+      const { rows } = await db.execute(`SELECT secret_id FROM connectors_user_tokens WHERE org_id = $1 AND server_id = $2 AND slack_user_id = $3`, [orgId, serverId, slackUserId]);
+      return rows[0] ? String(rows[0].secret_id) : null;
+    },
+    /** Store a person's token; answers the secret it replaced (to remove). */
+    async setUserToken(orgId: string, serverId: string, slackUserId: string, secretId: string): Promise<string | null> {
+      const old = await this.getUserToken(orgId, serverId, slackUserId);
+      await db.execute(
+        `INSERT INTO connectors_user_tokens (org_id, server_id, slack_user_id, secret_id) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (server_id, slack_user_id) DO UPDATE SET secret_id = excluded.secret_id, created_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+        [orgId, serverId, slackUserId, secretId],
+      );
+      return old && old !== secretId ? old : null;
+    },
+    async countUserTokens(orgId: string, serverId: string): Promise<number> {
+      const { rows } = await db.execute(`SELECT COUNT(*) AS n FROM connectors_user_tokens WHERE org_id = $1 AND server_id = $2`, [orgId, serverId]);
+      return Number(rows[0]?.n ?? 0);
     },
     async listGrants(orgId: string, projectId: string): Promise<GrantRow[]> {
       const { rows } = await db.execute(`SELECT * FROM connectors_grants WHERE org_id = $1 AND project_id = $2 ORDER BY server_id, tool_name`, [orgId, projectId]);

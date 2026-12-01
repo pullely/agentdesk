@@ -24,8 +24,29 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/slack\/(installations(\/[^/]+)?|install-url)$/, "SLACK_GATEWAY_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/slack\/bindings$/, "SLACK_GATEWAY_WORKER"],
   // connectors-worker (AD-6): the org's MCP servers.
-  [/^\/v1\/organizations\/[^/]+\/connectors(\/[^/]+(\/sync)?)?$/, "CONNECTORS_WORKER"],
+  [/^\/v1\/organizations\/[^/]+\/connectors(\/[^/]+(\/(sync|authorize))?)?$/, "CONNECTORS_WORKER"],
 ];
+
+// The one agentdesk route with no session (AD-9): an OAuth authorization
+// server sends the person's browser back here. connectors-worker owns the
+// one-use state that makes it safe; the edge only forwards the query.
+const OAUTH_CALLBACK = "/v1/connectors/oauth/callback";
+
+export function isConnectorsCallback(pathname: string): boolean {
+  return pathname === OAUTH_CALLBACK;
+}
+
+export async function handleConnectorsCallback(request: Request, env: Env, requestId: string): Promise<Response> {
+  if (request.method !== "GET") return errorResponse("unsupported", "Method not allowed", 405, requestId);
+  const worker = (env as unknown as Record<string, Fetcher | undefined>).CONNECTORS_WORKER;
+  if (!worker) return errorResponse("internal_error", "Service unavailable", 503, requestId);
+  const url = new URL(request.url);
+  try {
+    return await worker.fetch(new URL(OAUTH_CALLBACK + url.search, "https://agents.internal").toString(), { method: "GET", headers: { "x-request-id": requestId } });
+  } catch {
+    return errorResponse("internal_error", "Service unavailable", 503, requestId);
+  }
+}
 
 const FORWARDED_HEADERS = ["content-type", "traceparent", "idempotency-key"];
 

@@ -123,6 +123,8 @@ export interface McpServer {
   authType: "none" | "bearer" | "oauth" | "user-oauth";
   status: "active" | "error" | "disabled";
   tools: { name: string; description: string }[];
+  /** OAuth connectors: an admin has completed the authorization (AD-9). */
+  authorized?: boolean;
   toolsSyncedAt: string | null;
   lastError: string | null;
   createdAt: string;
@@ -131,10 +133,19 @@ export interface McpServer {
 export interface CreateMcpServerRequest {
   name: string;
   url: string;
-  authType: "none" | "bearer";
+  /**
+   * none | bearer (a pasted token) | oauth (one org authorization) |
+   * user-oauth (each Slack user connects their own account; AD-9).
+   */
+  authType: "none" | "bearer" | "oauth" | "user-oauth";
   /** For bearer: posted once, never returned. */
   token?: string;
+  /** For OAuth: where the admin's browser returns after authorizing (a console URL). */
+  returnTo?: string;
 }
+
+/** An OAuth connector is created waiting; send the admin's browser here. */
+export type CreatedMcpServer = McpServer & { authorizeUrl?: string };
 
 export interface SlackInstallation {
   teamId: string;

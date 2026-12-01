@@ -201,5 +201,14 @@ export const manifest: MigrationManifest = {
       description:
         "Slack bindings say which version a channel runs (draft | published) instead of an environment (AD-14); env kept in step for compatibility",
     },
+    {
+      id: "220_connectors_oauth",
+      context: "agents",
+      path: "220_connectors_oauth/up.sql",
+      checksum:
+        "e40343b456f25165606a8d243d27c66fe4783d6005ee48680b88309f8c53726e",
+      description:
+        "OAuth 2.1 connectors (AD-9): the client agentdesk registered with each connector's authorization server, and authorizations in flight (state, PKCE verifier, Slack user)",
+    },
   ],
 };

@@ -7,6 +7,7 @@ import type {
   BotConfigVersion,
   BotProfile,
   CreateMcpServerRequest,
+  CreatedMcpServer,
   CreateModelKeyRequest,
   McpServer,
   ModelKey,
@@ -109,7 +110,11 @@ export class AgentsClient {
     return this.transport.request<McpServer[]>({ method: "GET", path: `${o(orgId)}/connectors` }, opts);
   }
   addConnector(orgId: string, body: CreateMcpServerRequest, opts: RequestOptions = {}) {
-    return this.transport.request<McpServer>({ method: "POST", path: `${o(orgId)}/connectors`, body }, opts);
+    return this.transport.request<CreatedMcpServer>({ method: "POST", path: `${o(orgId)}/connectors`, body }, opts);
+  }
+  /** OAuth connectors: a fresh authorization URL (re-authorize, or finish adding one). */
+  authorizeConnector(orgId: string, serverId: string, returnTo?: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ authorizeUrl: string }>({ method: "POST", path: `${o(orgId)}/connectors/${encodeURIComponent(serverId)}/authorize`, body: returnTo ? { returnTo } : {} }, opts);
   }
   syncConnector(orgId: string, serverId: string, opts: RequestOptions = {}) {
     return this.transport.request<McpServer & { changedTools: string[] }>({ method: "POST", path: `${o(orgId)}/connectors/${encodeURIComponent(serverId)}/sync` }, opts);
