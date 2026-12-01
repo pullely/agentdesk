@@ -18,6 +18,7 @@ import {
   unauthenticated,
   unavailable,
 } from "@saas/worker-kit";
+import { agentRoutes } from "./agents.js";
 import type { Env } from "./env.js";
 import { publicGrant, publicProfile, publicRun, publicVersion } from "./mappers.js";
 
@@ -70,6 +71,7 @@ export async function route(request: Request, env: Env): Promise<Response> {
   return dispatch(
     request,
     [
+      ...agentRoutes(env, repo, db, actor, requestId, request),
       [
         "GET",
         BOTS,

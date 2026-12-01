@@ -298,7 +298,7 @@ function ChannelsTab({ orgId, projectId }: { orgId: string; projectId: string })
     if (bindings.data) setRows(bindings.data);
   }, [bindings.data]);
   const team = installs.data?.find((i) => i.status === "active")?.teamId ?? "";
-  const add = () => setRows([...rows, { teamId: team, channelId: "", env: "prod", trigger: "mention", commandSlug: null }]);
+  const add = () => setRows([...rows, { teamId: team, channelId: "", runs: "published", trigger: "mention", commandSlug: null }]);
   const save = async () => {
     const r = await wrap(() => client.agents.replaceBindings(orgId, projectId, rows));
     if (!r.ok) return toast({ kind: "error", title: "Channels not saved", description: r.error.message });
@@ -310,7 +310,7 @@ function ChannelsTab({ orgId, projectId }: { orgId: string; projectId: string })
     <Card>
       <CardHeader>
         <CardTitle>Channels</CardTitle>
-        <CardDescription>Where this bot answers. Stage bindings run the draft — use them in a test channel.</CardDescription>
+        <CardDescription>Where this bot answers. A channel runs the published version, or the draft for testing.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {rows.map((b, i) => (
@@ -322,9 +322,9 @@ function ChannelsTab({ orgId, projectId }: { orgId: string; projectId: string })
               <option value="command">/agent command</option>
             </select>
             <Input placeholder={b.trigger === "command" ? "command slug" : "channel id (C…)"} value={b.trigger === "command" ? b.commandSlug ?? "" : b.channelId} disabled={b.trigger === "dm"} onChange={(e) => setRows(rows.map((x, j) => (j === i ? (b.trigger === "command" ? { ...x, commandSlug: e.target.value } : { ...x, channelId: e.target.value }) : x)))} />
-            <select className="h-9 rounded-md border bg-background px-2 text-sm" value={b.env} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, env: e.target.value as "stage" | "prod" } : x)))}>
-              <option value="prod">published (prod)</option>
-              <option value="stage">draft (stage)</option>
+            <select className="h-9 rounded-md border bg-background px-2 text-sm" value={b.runs} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, runs: e.target.value as "draft" | "published" } : x)))}>
+              <option value="published">runs the published version</option>
+              <option value="draft">runs the draft (test channel)</option>
             </select>
             <Button variant="ghost" onClick={() => setRows(rows.filter((_, j) => j !== i))}>Remove</Button>
           </div>

@@ -23,6 +23,28 @@ function fetcher(body: unknown, status = 200) {
   return { fetch: jest.fn(async () => Response.json({ data: body }, { status })) } as unknown as Fetcher;
 }
 
+function projectsWorker(db: DatabaseSync) {
+  const calls: { method: string; url: string; body: any }[] = [];
+  const f = {
+    fetch: jest.fn(async (url: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : null;
+      calls.push({ method: init?.method ?? "GET", url, body });
+      if (init?.method === "POST") {
+        const id = crypto.randomUUID();
+        db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)").run(id, ORG_A, body.name, body.slug, body.slug);
+        return Response.json({ data: { project: { id: `prj_${hex(id)}` } } }, { status: 201 });
+      }
+      if (init?.method === "DELETE") {
+        const id = url.split("/").pop()!.slice(4);
+        db.prepare("UPDATE projects_projects SET status = 'archived' WHERE replace(id, '-', '') = ?").run(id);
+        return Response.json({ data: { project: {} } });
+      }
+      return new Response("no", { status: 404 });
+    }),
+  } as unknown as Fetcher;
+  return { f, calls };
+}
+
 function setup(opts: { allow?: boolean | ((action: string) => boolean); runtime?: Fetcher } = {}) {
   const db = migratedDatabase();
   seed(db);
@@ -40,7 +62,9 @@ function setup(opts: { allow?: boolean | ((action: string) => boolean); runtime?
     POLICY_WORKER: policy,
     ...(opts.runtime ? { AGENT_RUNTIME: opts.runtime } : {}),
   };
-  return { env, db, repo: createAgentsRepository(createSqlExecutor(d1Over(db) as never)) };
+  const projects = projectsWorker(db);
+  env.PROJECTS_WORKER = projects.f;
+  return { env, db, projects, repo: createAgentsRepository(createSqlExecutor(d1Over(db) as never)) };
 }
 
 const call = async (env: Env, method: string, path: string, body?: unknown) => {
@@ -177,5 +201,57 @@ describe("bots-worker (AD-3)", () => {
   it("requires an actor", async () => {
     const { env } = setup();
     expect((await route(new Request(`https://bots.internal${base}/bot`), env)).status).toBe(401);
+  });
+
+  describe("agents (AD-14)", () => {
+    const orgBase = `/v1/organizations/${org(ORG_A)}`;
+    it("creates an agent: a hidden project, a templated draft, grants and a first channel", async () => {
+      const { env, repo, projects } = setup();
+      await repo.upsertInstallation({ apiAppId: "A1", teamId: "T00001", orgId: ORG_A, enterpriseId: null, teamName: "Acme", mode: "shared", projectId: null, botUserId: "B1", botTokenSecretId: null, signingSecretId: null, scopes: "" });
+      const r = await call(env, "POST", `${orgBase}/agents`, { name: "Ops Copilot", template: "sre", channel: { teamId: "T00001", channelId: "C00009", trigger: "mention" } });
+      expect(r.status).toBe(201);
+      expect(projects.calls[0]!).toMatchObject({ method: "POST" });
+      expect(projects.calls[0]!.body.name).toBe("Ops Copilot");
+      const projectId = r.json.data.id.slice(4).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+      const draft = await repo.getVersionByStatus(ORG_A, projectId, "draft");
+      expect(draft!.systemPrompt).toContain("on-call copilot");
+      expect((await repo.listBindings(ORG_A, projectId))[0]).toMatchObject({ channelId: "C00009", runs: "published", trigger: "mention" });
+
+      const listed = await call(env, "GET", `${orgBase}/agents`);
+      const mine = listed.json.data.find((a: any) => a.id === r.json.data.id);
+      expect(mine).toMatchObject({ name: "Ops Copilot", status: "draft", draftVersion: 1, publishedVersion: null, hasUnpublishedChanges: true });
+      expect(mine.channels).toEqual([{ teamId: "T00001", channelId: "C00009", runs: "published", trigger: "mention", commandSlug: null }]);
+    });
+
+    it("validates the name, the template and the channel", async () => {
+      const { env } = setup();
+      let r = await call(env, "POST", `${orgBase}/agents`, { name: "", template: "nope" });
+      expect(Object.keys(r.json.error.details.fields).sort()).toEqual(["name", "template"]);
+      r = await call(env, "POST", `${orgBase}/agents`, { name: "X", channel: { teamId: "T-not-mine", trigger: "mention", channelId: "C1" } });
+      expect(r.json.error.details.fields.channel).toBeDefined();
+    });
+
+    it("passes the plan's refusal through (projects-worker decides)", async () => {
+      const { env } = setup();
+      env.PROJECTS_WORKER = { fetch: async () => Response.json({ error: { code: "quota_exceeded", message: "Your plan allows 1 agent" } }, { status: 402 }) } as unknown as Fetcher;
+      const r = await call(env, "POST", `${orgBase}/agents`, { name: "Second" });
+      expect(r.status).toBe(402);
+      expect(r.json.error.code).toBe("quota_exceeded");
+    });
+
+    it("deletes an agent: archives its project and releases its channels", async () => {
+      const { env, repo, db } = setup();
+      await repo.replaceBindings(ORG_A, PRJ_A, [{ teamId: "T00001", channelId: "C00001", runs: "published", trigger: "mention", commandSlug: null }]);
+      const r = await call(env, "DELETE", `${orgBase}/agents/${prj(PRJ_A)}`);
+      expect(r.status).toBe(200);
+      expect(await repo.listBindings(ORG_A, PRJ_A)).toEqual([]);
+      expect((db.prepare("SELECT status FROM projects_projects WHERE id = ?").get(PRJ_A) as { status: string }).status).toBe("archived");
+    });
+
+    it("lists the templates", async () => {
+      const { env } = setup();
+      const r = await call(env, "GET", `${orgBase}/agent-templates`);
+      expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "blank"]);
+    });
   });
 });

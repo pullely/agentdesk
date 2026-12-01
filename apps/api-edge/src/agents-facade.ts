@@ -15,6 +15,8 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/model-keys(\/[^/]+(\/verify)?)?$/, "CONFIG_WORKER"],
   // bots-worker (AD-3): a bot per project, its config, grants, playground, runs.
   [/^\/v1\/organizations\/[^/]+\/bots$/, "BOTS_WORKER"],
+  // AD-14: agents (a bot backed by a hidden project) and their templates.
+  [/^\/v1\/organizations\/[^/]+\/(agents(\/[^/]+)?|agent-templates)$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|playground))?$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(grants|runs)$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/runs\/[^/]+$/, "BOTS_WORKER"],

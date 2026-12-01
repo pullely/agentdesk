@@ -187,6 +187,9 @@ export interface SlackBinding {
   teamId: string;
   channelId: string;
   projectId: string;
+  /** Which version this channel runs (AD-14). */
+  runs: "draft" | "published";
+  /** Deprecated mirror of `runs` (draft ↔ stage, published ↔ prod). */
   env: "stage" | "prod";
   trigger: BindingTrigger;
   commandSlug: string | null;
@@ -199,6 +202,7 @@ function mapBinding(r: SqlRow): SlackBinding {
     teamId: String(r.team_id),
     channelId: String(r.channel_id ?? ""),
     projectId: String(r.project_id),
+    runs: (r.runs as SlackBinding["runs"]) ?? (r.env === "stage" ? "draft" : "published"),
     env: r.env as SlackBinding["env"],
     trigger: r.trigger as BindingTrigger,
     commandSlug: str(r.command_slug),
@@ -351,6 +355,37 @@ export function createAgentsRepository(db: SqlExecutor) {
       const { rows } = await db.execute(`SELECT id, name, slug FROM projects_projects WHERE org_id = $1 AND id = $2 AND status = 'active'`, [orgId, projectId]);
       const r = rows[0];
       return r ? { id: String(r.id), name: String(r.name), slug: String(r.slug) } : null;
+    },
+
+    /** Every active agent (project) of the org, with its profile and version state. */
+    async listAgents(orgId: string): Promise<{ projectId: string; name: string; slug: string; displayName: string | null; avatarUrl: string | null; description: string | null; draftVersion: number | null; publishedVersion: number | null; createdAt: string }[]> {
+      const { rows } = await db.execute(
+        `SELECT p.id, p.name, p.slug, p.created_at, b.display_name, b.avatar_url, b.description,
+                (SELECT version FROM bots_config_versions v WHERE v.project_id = p.id AND v.status = 'draft') AS draft_version,
+                (SELECT version FROM bots_config_versions v WHERE v.project_id = p.id AND v.status = 'published') AS published_version
+           FROM projects_projects p LEFT JOIN bots_profiles b ON b.project_id = p.id
+          WHERE p.org_id = $1 AND p.status = 'active'
+          ORDER BY p.created_at DESC`,
+        [orgId],
+      );
+      return rows.map((r) => ({
+        projectId: String(r.id),
+        name: String(r.name),
+        slug: String(r.slug),
+        displayName: str(r.display_name),
+        avatarUrl: str(r.avatar_url),
+        description: str(r.description),
+        draftVersion: r.draft_version === null || r.draft_version === undefined ? null : Number(r.draft_version),
+        publishedVersion: r.published_version === null || r.published_version === undefined ? null : Number(r.published_version),
+        createdAt: String(r.created_at),
+      }));
+    },
+    async runsSince(orgId: string, since: string): Promise<Record<string, number>> {
+      const { rows } = await db.execute(`SELECT project_id, COUNT(*) AS n FROM agent_runs WHERE org_id = $1 AND started_at >= $2 GROUP BY project_id`, [orgId, since]);
+      return Object.fromEntries(rows.map((r) => [String(r.project_id), Number(r.n)]));
+    },
+    async removeBindings(orgId: string, projectId: string): Promise<void> {
+      await db.execute(`DELETE FROM slack_bindings WHERE org_id = $1 AND project_id = $2`, [orgId, projectId]);
     },
 
     // ── vault rows ─────────────────────────────────────────
@@ -559,13 +594,16 @@ export function createAgentsRepository(db: SqlExecutor) {
     async replaceBindings(
       orgId: string,
       projectId: string,
-      bindings: Omit<SlackBinding, "id" | "orgId" | "projectId">[],
+      bindings: (Omit<SlackBinding, "id" | "orgId" | "projectId" | "env" | "runs"> & { runs?: SlackBinding["runs"]; env?: SlackBinding["env"] })[],
     ): Promise<SlackBinding[]> {
       await executeBatch(db, [
         { text: `DELETE FROM slack_bindings WHERE org_id = $1 AND project_id = $2`, params: [orgId, projectId] },
         ...bindings.map((b) => ({
-          text: `INSERT INTO slack_bindings (id, org_id, team_id, channel_id, project_id, env, trigger, command_slug) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          params: [uuid(), orgId, b.teamId, b.channelId ?? "", projectId, b.env, b.trigger, b.commandSlug ?? null],
+          text: `INSERT INTO slack_bindings (id, org_id, team_id, channel_id, project_id, env, runs, trigger, command_slug) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          params: (() => {
+            const runs = b.runs ?? (b.env === "stage" ? "draft" : "published");
+            return [uuid(), orgId, b.teamId, b.channelId ?? "", projectId, runs === "draft" ? "stage" : "prod", runs, b.trigger, b.commandSlug ?? null];
+          })(),
         })),
       ]);
       return this.listBindings(orgId, projectId);

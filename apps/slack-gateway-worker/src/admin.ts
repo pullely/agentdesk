@@ -53,7 +53,7 @@ export const publicInstallation = (i: SlackInstallation) => ({
   createdAt: i.createdAt,
 });
 
-const publicBinding = (b: SlackBinding) => ({ teamId: b.teamId, channelId: b.channelId, env: b.env, trigger: b.trigger, commandSlug: b.commandSlug });
+const publicBinding = (b: SlackBinding) => ({ teamId: b.teamId, channelId: b.channelId, runs: b.runs, trigger: b.trigger, commandSlug: b.commandSlug });
 
 export function isAdminRoute(pathname: string): boolean {
   return [INSTALLS, INSTALL, INSTALL_URL, BINDINGS].some((re) => re.test(pathname));
@@ -186,21 +186,22 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
           const raw = Array.isArray(body) ? body : Array.isArray(body?.bindings) ? body!.bindings : null;
           if (!raw || (raw as unknown[]).length > 100) return invalid(requestId, { bindings: ["an array of at most 100 bindings"] });
           const teams = new Set((await repo.listInstallations(orgId)).filter((i) => i.status === "active").map((i) => i.teamId));
-          const rows: Omit<SlackBinding, "id" | "orgId" | "projectId">[] = [];
+          const rows: { teamId: string; channelId: string; runs: "draft" | "published"; trigger: SlackBinding["trigger"]; commandSlug: string | null }[] = [];
           const errors: string[] = [];
           for (const [i, b] of (raw as Record<string, unknown>[]).entries()) {
             const trigger = b.trigger;
             const teamId = String(b.teamId ?? "");
-            const envName = b.env === "stage" ? "stage" : b.env === undefined || b.env === "prod" ? "prod" : null;
+            // `runs` (AD-14): draft | published; the old `env` (stage | prod) is still read.
+            const runs = b.runs === "draft" || b.runs === "published" ? b.runs : b.runs === undefined ? (b.env === "stage" ? "draft" : b.env === undefined || b.env === "prod" ? "published" : null) : null;
             if (!teams.has(teamId)) errors.push(`${i}: Slack workspace ${teamId} is not connected to this organization`);
             else if (trigger !== "mention" && trigger !== "all" && trigger !== "dm" && trigger !== "command") errors.push(`${i}: trigger is mention, all, dm or command`);
-            else if (!envName) errors.push(`${i}: env is stage or prod`);
+            else if (!runs) errors.push(`${i}: runs is draft or published`);
             else {
               const channelId = trigger === "dm" || trigger === "command" ? "" : String(b.channelId ?? "");
               const commandSlug = trigger === "command" ? String(b.commandSlug ?? "").toLowerCase() : null;
               if ((trigger === "mention" || trigger === "all") && !/^[CGD][A-Z0-9]{4,}$/.test(channelId)) errors.push(`${i}: a channel id (C…)`);
               else if (trigger === "command" && !/^[a-z][a-z0-9-]{1,30}$/.test(commandSlug ?? "")) errors.push(`${i}: a command slug`);
-              else rows.push({ teamId, channelId, env: envName, trigger, commandSlug });
+              else rows.push({ teamId, channelId, runs, trigger, commandSlug });
             }
           }
           if (errors.length) return invalid(requestId, { bindings: errors });

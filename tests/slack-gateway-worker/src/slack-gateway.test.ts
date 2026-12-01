@@ -31,9 +31,9 @@ async function setup() {
   const tokenId = await vault.put(ORG, "slack_bot_token", "xoxb-shared");
   await repo.upsertInstallation({ apiAppId: "ASHARED1", teamId: "T00001", orgId: ORG, enterpriseId: null, teamName: "Acme", mode: "shared", projectId: null, botUserId: "UBOT1", botTokenSecretId: tokenId, signingSecretId: null, scopes: "" });
   await repo.replaceBindings(ORG, PRJ, [
-    { teamId: "T00001", channelId: "C00001", env: "prod", trigger: "mention", commandSlug: null },
-    { teamId: "T00001", channelId: "", env: "stage", trigger: "dm", commandSlug: null },
-    { teamId: "T00001", channelId: "", env: "prod", trigger: "command", commandSlug: "ops" },
+    { teamId: "T00001", channelId: "C00001", runs: "published", trigger: "mention", commandSlug: null },
+    { teamId: "T00001", channelId: "", runs: "draft", trigger: "dm", commandSlug: null },
+    { teamId: "T00001", channelId: "", runs: "published", trigger: "command", commandSlug: "ops" },
   ]);
   const turns: any[] = [];
   const runtime = { fetch: jest.fn(async (_u: string, init?: RequestInit) => (turns.push(JSON.parse(String(init?.body))), Response.json({ data: { queued: true } }, { status: 202 }))) } as unknown as Fetcher;
@@ -96,14 +96,14 @@ describe("slack-gateway-worker (AD-5)", () => {
     expect(r.status).toBe(200);
     expect(Date.now() - started).toBeLessThan(3000);
     expect(turns).toHaveLength(1);
-    expect(turns[0]).toMatchObject({ orgId: ORG, projectId: PRJ, env: "prod", teamId: "T00001", channelId: "C00001", threadTs: "1.1", eventTs: "1.1", slackUserId: "U1", botUserId: "UBOT1" });
+    expect(turns[0]).toMatchObject({ orgId: ORG, projectId: PRJ, runs: "published", env: "prod", teamId: "T00001", channelId: "C00001", threadTs: "1.1", eventTs: "1.1", slackUserId: "U1", botUserId: "UBOT1" });
     expect(turns[0].botTokenSecretId).toBeTruthy();
   });
 
   it("answers DMs through the DM binding, threads replies, and ignores unbound channels and bots", async () => {
     const { env, turns } = await setup();
     await worker.fetch(await signed("/slack/events", event({ type: "message", channel_type: "im", user: "U1", text: "hello", channel: "D00001", ts: "2.2", thread_ts: "2.0" })), env, ctx());
-    expect(turns[0]).toMatchObject({ env: "stage", threadTs: "2.0", channelId: "D00001" });
+    expect(turns[0]).toMatchObject({ runs: "draft", env: "stage", threadTs: "2.0", channelId: "D00001" });
     await worker.fetch(await signed("/slack/events", event({ type: "app_mention", user: "U1", text: "<@UBOT1> hi", channel: "C99999", ts: "3.3" })), env, ctx());
     await worker.fetch(await signed("/slack/events", event({ type: "message", channel_type: "im", bot_id: "B1", text: "loop", channel: "D00001", ts: "4.4" })), env, ctx());
     await worker.fetch(await signed("/slack/events", event({ type: "message", channel_type: "im", user: "UBOT1", text: "me", channel: "D00001", ts: "5.5" })), env, ctx());
@@ -199,7 +199,12 @@ describe("slack-gateway-worker (AD-5)", () => {
       r = await worker.fetch(authed("PUT", path, { bindings: [{ teamId: "T00001", channelId: "C00002", trigger: "mention", env: "stage" }] }), env, ctx());
       expect(r.status).toBe(200);
       const got = (await (await worker.fetch(authed("GET", path), env, ctx())).json()) as any;
-      expect(got.data).toEqual([{ teamId: "T00001", channelId: "C00002", env: "stage", trigger: "mention", commandSlug: null }]);
+      // The old `env: "stage"` input still means "runs the draft" (AD-14).
+      expect(got.data).toEqual([{ teamId: "T00001", channelId: "C00002", runs: "draft", trigger: "mention", commandSlug: null }]);
+      r = await worker.fetch(authed("PUT", path, { bindings: [{ teamId: "T00001", channelId: "C00002", trigger: "mention", runs: "published" }] }), env, ctx());
+      expect(((await r.json()) as any).data[0].runs).toBe("published");
+      r = await worker.fetch(authed("PUT", path, { bindings: [{ teamId: "T00001", channelId: "C00002", trigger: "mention", runs: "stage" }] }), env, ctx());
+      expect(r.status).toBe(422);
     });
   });
 

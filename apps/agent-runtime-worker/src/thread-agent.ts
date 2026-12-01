@@ -19,6 +19,8 @@ export interface SlackTurn {
   orgId: string;
   projectId: string;
   env: "stage" | "prod";
+  /** Which version this channel runs (AD-14); older turns carry only env. */
+  runs?: "draft" | "published";
   apiAppId: string;
   teamId: string;
   channelId: string;
@@ -117,9 +119,10 @@ export class ThreadAgent extends DurableObject<Env> {
     if (!token) throw new Error("installation token missing");
     const slack = slackClient(token, this.env.SLACK_API_URL);
 
-    // The config the thread is pinned to (first turn: stage → draft, prod → published).
+    // The config the thread is pinned to (first turn: the version its channel runs).
     const pinned = this.meta("pinned_version");
-    const choice: ConfigChoice = pinned ? { kind: "version", id: pinned } : { kind: turn.env === "stage" ? "draft" : "published" };
+    const runs = turn.runs ?? (turn.env === "stage" ? "draft" : "published");
+    const choice: ConfigChoice = pinned ? { kind: "version", id: pinned } : { kind: runs };
     const bot = await loadBot(repo, turn.orgId, turn.projectId, choice);
     if (!bot) {
       await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: "This bot has no published configuration yet." });

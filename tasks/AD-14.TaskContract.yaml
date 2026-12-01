@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-14
+  title: "Agents replace projects and environments: agent API, hidden projects, draft/published bindings"
+spec:
+  goal: "An org creates, lists and deletes agents through /v1/organizations/{org}/agents; each agent is a hidden project created through projects-worker (plan limit and audit apply) with a templated draft, grants and an optional first channel; a channel binding says whether it runs the draft or the published version (migration 210), and the gateway and the ThreadAgent use it."
+  affects:
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "apps/bots-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "migration 210_agents_binding_runs is applied on stage and prod"
+    - "GET /v1/organizations/{org}/agents and /agent-templates through api-edge reach bots-worker (401 without a session)"
+    - "bindings read and write runs: draft | published; env is still accepted"
+    - "tests for db, bots-worker, slack-gateway-worker and agent-runtime-worker are green"
+  gates: []
