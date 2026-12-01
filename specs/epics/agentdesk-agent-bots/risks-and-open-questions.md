@@ -104,3 +104,11 @@ Agents are projects with draft and published versions, no stage/prod.
 Reason: users test in a test chat and a test channel, not in a second
 deployment; two environments doubled every setting for no isolation the
 version model does not already give. Supersedes AD-H's wording.
+
+## AD-P — One MCP connection across several agents (RESOLVED)
+
+A connection is granted the agents its person picks (one by default), with
+an opt-in "all agents I can access" that an admin can disable. Rejected:
+always all agents (one leaked token speaks as every bot) and strictly one
+agent per connection (a person running five agents would manage five
+logins). Access is re-checked per call against the person's current roles.
