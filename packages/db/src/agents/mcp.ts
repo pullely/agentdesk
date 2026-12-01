@@ -229,6 +229,15 @@ export function createAgentMcpRepository(db: SqlExecutor) {
       );
       return rows.length > 0;
     },
+    /** How many times this client called one of `tools` since `since` (its runs' steps). */
+    async recentCalls(clientId: string, tools: string[], since: string): Promise<number> {
+      const marks = tools.map((_, i) => "$" + String(i + 3)).join(", ");
+      const { rows } = await db.execute(
+        `SELECT COUNT(*) AS n FROM agent_runs r JOIN agent_run_steps s ON s.run_id = r.id WHERE r.mcp_client_id = $1 AND r.started_at >= $2 AND s.tool IN (${marks})`,
+        [clientId, since, ...tools],
+      );
+      return Number(rows[0]?.n ?? 0);
+    },
     async setRunClient(orgId: string, runId: string, clientId: string): Promise<void> {
       await db.execute(`UPDATE agent_runs SET mcp_client_id = $3 WHERE org_id = $1 AND id = $2`, [orgId, runId, clientId]);
     },

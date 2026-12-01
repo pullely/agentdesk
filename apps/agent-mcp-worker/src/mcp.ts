@@ -13,6 +13,8 @@ import { agentSummary, grantedTools, NeedsApproval, publicAgentId, runTool, Tool
 // is recorded as a run in the agent's Runs.
 
 export const PROTOCOL_VERSION = "2025-06-18";
+/** Posts (and post requests) a client may make per minute, per design §7. */
+export const POSTS_PER_MINUTE = 10;
 const SERVER_INFO = { name: "agentdesk", version: "1.0.0" };
 
 interface Rpc {
@@ -171,6 +173,15 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       if (mode === "off") {
         await record("failed", "deny", { input }, "capability off");
         return respond(rpcResult(msg.id, textResult(`${agent.name} does not allow ${def.capability} over MCP.`, true)));
+      }
+      // Posting as the agent is rate-limited per client, approvals included,
+      // so a runaway client cannot flood a channel or the approval list.
+      if (def.capability === "slack.post") {
+        const recent = await mcp.recentCalls(client.id, ["mcp.message_post", "mcp.reaction_add"], new Date(Date.now() - 60_000).toISOString());
+        if (recent >= POSTS_PER_MINUTE) {
+          await record("failed", "deny", { input }, "rate limited");
+          return respond(rpcResult(msg.id, textResult(`${client.name} has posted ${POSTS_PER_MINUTE} times in the last minute as ${agent.name}; wait a minute and try again.`, true)));
+        }
       }
       if (mode === "approve" && def.write) return askFirst(`${agent.name} asks first before ${name}.`);
       try {
