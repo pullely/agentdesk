@@ -1,7 +1,9 @@
 import { isValidSlackRequest } from "@saas/agent-core/slack";
 import { createAgentsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
+import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { checkQuota, monthOf, overQuotaText, type QuotaVerdict } from "./quota.js";
 
 // THE PUBLIC INGRESS — Slack's Events API, slash commands and interactivity.
 // Order, every request: read the raw body → find the installation by
@@ -144,6 +146,14 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
   if (trigger === "all" && inst.botUserId && event.text?.includes(`<@${inst.botUserId}>`)) return text("ok");
   if (!inst.botTokenSecretId) return text("ok");
 
+  // The org's plan (AD-19): past its monthly runs or AI tokens, no run — and
+  // the person who asked is told, once this month.
+  const verdict = await checkQuota(env, v.repo, inst.orgId, toPublicId("org", inst.orgId));
+  if (!verdict.ok) {
+    ctx.waitUntil(tellOverQuota(env, v.repo, inst, event.channel, event.user, event.thread_ts ?? event.ts, verdict).catch(() => undefined));
+    return text("ok");
+  }
+
   await handOff(env, ctx, {
     orgId: inst.orgId,
     projectId: projectId!,
@@ -177,6 +187,8 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
   if (!binding) return Response.json({ response_type: "ephemeral", text: `No bot called "${slug}" answers in this workspace.` });
   const channel = form.get("channel_id") ?? "";
   const user = form.get("user_id") ?? "";
+  const verdict = await checkQuota(env, v.repo, inst.orgId, toPublicId("org", inst.orgId));
+  if (!verdict.ok) return Response.json({ response_type: "ephemeral", text: overQuotaText(verdict) });
 
   // A slash command has no message to thread on: post the question as the
   // thread's root (as the bot), and hand the turn to that thread's agent.
@@ -280,4 +292,26 @@ async function handOff(env: Env, ctx: ExecutionContext, turn: Record<string, unk
   const timeout = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 2000));
   const first = await Promise.race([call, timeout]);
   if (first === "timeout") ctx.waitUntil(call.then(() => undefined));
+}
+
+/** One ephemeral note per person per month: the org is past its plan. */
+async function tellOverQuota(
+  env: Env,
+  repo: ReturnType<typeof createAgentsRepository>,
+  inst: SlackInstallation,
+  channel: string,
+  user: string,
+  threadTs: string,
+  verdict: Extract<QuotaVerdict, { ok: false }>,
+): Promise<void> {
+  if (!(await repo.markQuotaNotice(inst.orgId, monthOf(), user, verdict.key))) return;
+  const ring = kekRingFromEnv(env as unknown as Record<string, unknown>);
+  const token = ring && inst.botTokenSecretId ? await createVault(repo, ring).get(inst.orgId, inst.botTokenSecretId) : null;
+  if (!token) return;
+  const api = (env.SLACK_API_URL ?? "https://slack.com/api/").replace(/\/?$/, "/");
+  await fetch(`${api}chat.postEphemeral`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ channel, user, thread_ts: threadTs, text: overQuotaText(verdict) }),
+  });
 }

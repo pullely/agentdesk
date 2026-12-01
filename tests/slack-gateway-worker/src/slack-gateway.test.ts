@@ -7,6 +7,7 @@ import { slackSignature } from "@saas/agent-core/slack";
 import { createAgentsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { d1Over, migratedDatabase } from "./sqlite-d1";
+import { clearQuotaCache } from "@slack-gateway-worker/quota";
 
 // agentdesk AD-5: the Slack gateway against a real SQLite D1.
 
@@ -303,6 +304,92 @@ describe("slack-gateway-worker (AD-5)", () => {
       expect(((await r.json()) as any).data.app).toMatchObject({ apiAppId: "AHAND001", createdVia: "manual" });
       const url = (await (await worker.fetch(admin("POST", `${appBase}/install-url`), env, ctx())).json()) as any;
       expect(new URL(url.data.installUrl).searchParams.get("client_id")).toBe("333.444");
+    });
+  });
+
+  describe("plans (AD-19)", () => {
+    const billing = (limits: { runs?: number | null; tokens?: number | null } | "down") => ({
+      fetch: jest.fn(async (_u: string, init?: RequestInit) => {
+        if (limits === "down") throw new Error("billing down");
+        const key = JSON.parse(String(init?.body)).entitlementKey as string;
+        expect(new Headers(init?.headers).get("x-internal-caller")).toBe("slack-gateway-worker");
+        const value = key === "limit.agent_runs_monthly" ? limits.runs : limits.tokens;
+        return Response.json({ data: { allowed: true, limitValue: value ?? null, valueType: "quantity", source: "plan" } });
+      }),
+    }) as unknown as Fetcher;
+    const runs = (db: DatabaseSync, n: number, model = "workers-ai:@cf/x", tokens = 10) => {
+      for (let i = 0; i < n; i++) db.prepare("INSERT INTO agent_runs (org_id, project_id, model, tokens_in, tokens_out) VALUES (?, ?, ?, ?, 0)").run(ORG, PRJ, model, tokens);
+    };
+    const mention = (ts: string, user = "U1") => event({ type: "app_mention", user, text: "<@UBOT1> hi", channel: "C00001", ts });
+    beforeEach(() => clearQuotaCache());
+
+    it("runs turns under the plan's monthly runs", async () => {
+      const { env, db, turns } = await setup();
+      env.BILLING_WORKER = billing({ runs: 3, tokens: null });
+      runs(db, 2);
+      await worker.fetch(await signed("/slack/events", mention("20.1")), env, ctx());
+      expect(turns).toHaveLength(1);
+    });
+
+    it("past the monthly runs: no run, and one ephemeral notice per person per month", async () => {
+      const { env, db, turns } = await setup();
+      env.BILLING_WORKER = billing({ runs: 2, tokens: null });
+      runs(db, 2);
+      const posted: any[] = [];
+      const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+        posted.push({ url: String(input), body: JSON.parse(String(init?.body)) });
+        return Response.json({ ok: true });
+      });
+      try {
+        for (const ts of ["21.1", "21.2"]) {
+          const c = ctx();
+          expect((await worker.fetch(await signed("/slack/events", mention(ts)), env, c)).status).toBe(200);
+          await Promise.all(c.pending);
+        }
+        const c2 = ctx();
+        await worker.fetch(await signed("/slack/events", mention("21.3", "U2")), env, c2);
+        await Promise.all(c2.pending);
+        expect(turns).toHaveLength(0);
+        expect(posted.map((p) => [p.url, p.body.user])).toEqual([
+          ["https://slack.test/api/chat.postEphemeral", "U1"],
+          ["https://slack.test/api/chat.postEphemeral", "U2"],
+        ]);
+        expect(posted[0].body).toMatchObject({ channel: "C00001", thread_ts: "21.1" });
+        expect(posted[0].body.text).toContain("2 agent runs");
+        // The slash command says so in its own ephemeral reply.
+        const form = new URLSearchParams({ api_app_id: "ASHARED1", team_id: "T00001", channel_id: "C00001", user_id: "U1", text: "ops status?" }).toString();
+        const r = await worker.fetch(await signed("/slack/commands", form, SHARED_SECRET, {}, "application/x-www-form-urlencoded"), env, ctx());
+        expect(((await r.json()) as any).text).toContain("used up");
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("counts only Workers AI tokens against the token budget", async () => {
+      const { env, db, turns } = await setup();
+      env.BILLING_WORKER = billing({ runs: null, tokens: 100 });
+      runs(db, 5, "openai:gpt-x", 1000); // BYOK: the customer's own bill
+      await worker.fetch(await signed("/slack/events", mention("22.1")), env, ctx());
+      expect(turns).toHaveLength(1);
+      runs(db, 1, "workers-ai:@cf/x", 100);
+      clearQuotaCache();
+      const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ ok: true }));
+      try {
+        const c = ctx();
+        await worker.fetch(await signed("/slack/events", mention("22.2")), env, c);
+        await Promise.all(c.pending);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(turns).toHaveLength(1);
+    });
+
+    it("does not silence agents when billing is unreachable", async () => {
+      const { env, db, turns } = await setup();
+      env.BILLING_WORKER = billing("down");
+      runs(db, 50);
+      await worker.fetch(await signed("/slack/events", mention("23.1")), env, ctx());
+      expect(turns).toHaveLength(1);
     });
   });
 

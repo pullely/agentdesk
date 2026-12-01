@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-19
+  title: "Plans: monthly agent runs and AI tokens, enforced at the Slack gateway"
+spec:
+  goal: "Every plan sets an org's monthly agent runs and Workers AI tokens. The Slack gateway checks the org's usage this calendar month before handing a turn to an agent; past a limit there is no run, and the person who asked gets one ephemeral notice a month. BYOK tokens do not count; a billing outage does not silence agents. Records AD3 as landed."
+  affects:
+    - "apps/billing-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "packages/db/**"
+    - "tests/billing-worker/**"
+    - "tests/slack-gateway-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "a free org past its monthly runs gets one ephemeral notice and no run (gateway test)"
+    - "the plan catalog carries both limits for every tier; free defaults apply to orgs without rows (billing test)"
+    - "migration 240 applies and the gateway deploys with its billing binding on stage and prod"
+  gates: []

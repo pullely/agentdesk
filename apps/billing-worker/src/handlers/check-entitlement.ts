@@ -60,6 +60,10 @@ const DEFAULT_TIER_ENTITLEMENTS: Record<string, number> = {
   // repo link. Catalog rows override these the moment plans configure them.
   "feature.integrations.github": 1,
   "limit.repo_links": 1,
+  // agentdesk (AD-19): the free tier's monthly agent runs and Workers AI
+  // tokens, for orgs assigned \`free\` before these keys joined the catalog.
+  "limit.agent_runs_monthly": 300,
+  "limit.ai_tokens_monthly": 1_000_000,
 };
 
 

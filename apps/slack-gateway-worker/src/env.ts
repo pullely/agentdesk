@@ -7,6 +7,8 @@ export interface Env {
   POLICY_WORKER?: Fetcher;
   /** agent-runtime-worker: POST /internal/turn → the thread's ThreadAgent. */
   AGENT_RUNTIME?: Fetcher;
+  /** billing-worker: the org's plan limits (AD-19). */
+  BILLING_WORKER?: Fetcher;
   /** The shared app (runtime secrets, set once the app exists in Slack). */
   SLACK_APP_ID?: string;
   SLACK_SIGNING_SECRET?: string;

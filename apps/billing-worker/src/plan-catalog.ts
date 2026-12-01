@@ -84,6 +84,9 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: false, limitValue: null },
       { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: false, limitValue: null },
       { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: 1 },
+      // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
+      { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 300 },
+      { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 1_000_000 },
     ],
   },
   {
@@ -101,6 +104,9 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: true, limitValue: null },
       { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: false, limitValue: null },
       { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: 1 },
+      // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
+      { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 5_000 },
+      { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 20_000_000 },
     ],
   },
   {
@@ -118,6 +124,9 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: true, limitValue: null },
       { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: true, limitValue: null },
       { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: 5 },
+      // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
+      { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 50_000 },
+      { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 200_000_000 },
     ],
   },
   {
@@ -135,6 +144,9 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: true, limitValue: null },
       { entitlementKey: "feature.multi_org", valueType: "boolean", enabled: true, limitValue: null },
       { entitlementKey: "limit.organizations", valueType: "quantity", enabled: true, limitValue: null },
+      // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
+      { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: null },
     ],
   },
 ];

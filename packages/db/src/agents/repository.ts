@@ -434,6 +434,22 @@ export function createAgentsRepository(db: SqlExecutor) {
       const { rows } = await db.execute(`SELECT project_id, COUNT(*) AS n FROM agent_runs WHERE org_id = $1 AND started_at >= $2 GROUP BY project_id`, [orgId, since]);
       return Object.fromEntries(rows.map((r) => [String(r.project_id), Number(r.n)]));
     },
+    /** An org's agent usage since `since`: every run, and tokens on Workers AI (BYOK is the customer's own bill). */
+    async usageSince(orgId: string, since: string): Promise<{ runs: number; workersAiTokens: number }> {
+      const { rows } = await db.execute(
+        `SELECT COUNT(*) AS runs, COALESCE(SUM(CASE WHEN model LIKE 'workers-ai%' THEN tokens_in + tokens_out ELSE 0 END), 0) AS tokens FROM agent_runs WHERE org_id = $1 AND started_at >= $2`,
+        [orgId, since],
+      );
+      return { runs: Number(rows[0]?.runs ?? 0), workersAiTokens: Number(rows[0]?.tokens ?? 0) };
+    },
+    /** Record that this person was told about the limit this month; true the first time only. */
+    async markQuotaNotice(orgId: string, period: string, slackUserId: string, limitKey: string): Promise<boolean> {
+      const { rows } = await db.execute(
+        `INSERT INTO agents_quota_notices (org_id, period, slack_user_id, limit_key) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING org_id`,
+        [orgId, period, slackUserId, limitKey],
+      );
+      return rows.length > 0;
+    },
     async removeBindings(orgId: string, projectId: string): Promise<void> {
       await db.execute(`DELETE FROM slack_bindings WHERE org_id = $1 AND project_id = $2`, [orgId, projectId]);
     },
