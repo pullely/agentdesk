@@ -92,6 +92,7 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
               <TabsTrigger value="tools">Tools</TabsTrigger>
               <TabsTrigger value="channels">Channels</TabsTrigger>
               <TabsTrigger value="runs">Runs</TabsTrigger>
+              <TabsTrigger value="versions">Versions</TabsTrigger>
             </TabsList>
             <TabsContent value="agent">
               <AgentTab
@@ -116,6 +117,9 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
             </TabsContent>
             <TabsContent value="runs">
               <RunsTab orgId={orgId} projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="versions">
+              <VersionsTab orgId={orgId} projectId={projectId} onChanged={() => bot.reload()} />
             </TabsContent>
           </Tabs>
         </div>
@@ -501,6 +505,59 @@ function Steps({ run }: { run: AgentRun | null }) {
         </li>
       ))}
     </ol>
+  );
+}
+
+/** Every version, newest first; any earlier published one can go live again (AD-18). */
+function VersionsTab({ orgId, projectId, onChanged }: { orgId: string; projectId: string; onChanged: () => void }) {
+  const { client } = useSession();
+  const { toast } = useToast();
+  const versions = useApiQuery(["agents", "versions", orgId, projectId], () => wrap(() => client.agents.listVersions(orgId, projectId)));
+  const [busy, setBusy] = React.useState<number | null>(null);
+  const rollback = async (v: BotConfigVersion) => {
+    if (!window.confirm(`Make v${v.version} live again? New Slack threads use it at once; threads already running keep the version they started on. Your draft is kept.`)) return;
+    setBusy(v.version);
+    const r = await wrap(() => client.agents.rollback(orgId, projectId, v.version));
+    setBusy(null);
+    if (!r.ok) return toast({ kind: "error", title: "Rollback failed", description: r.error.message });
+    toast({ kind: "success", title: `v${r.data.version} is live` });
+    versions.reload();
+    onChanged();
+  };
+  const sorted = [...(versions.data ?? [])].sort((a, b) => b.version - a.version);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Versions</CardTitle>
+        <CardDescription>Published versions are frozen — instructions, model and tool grants. Roll back to make one live again.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {sorted.length > 0 ? (
+          <ul className="divide-y rounded-md border text-sm">
+            {sorted.map((v) => (
+              <li key={v.id} className="flex items-center justify-between gap-3 p-3">
+                <span className="min-w-0">
+                  <span className="font-bold">v{v.version}</span>{" "}
+                  <Badge variant={v.status === "published" ? "success" : v.status === "draft" ? "warning" : "outline"}>
+                    {v.status === "published" ? "Live" : v.status === "draft" ? "Draft" : "Earlier"}
+                  </Badge>{" "}
+                  <span className="text-muted-foreground">
+                    {v.modelRef} · {v.toolGrants.length} tools{v.publishedAt ? ` · published ${new Date(v.publishedAt).toLocaleString()}` : ""}
+                  </span>
+                </span>
+                {v.status === "superseded" && v.publishedAt ? (
+                  <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => rollback(v)}>
+                    {busy === v.version ? "Rolling back…" : "Roll back to this"}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">{versions.loading ? "Loading…" : versions.error ? versions.error.message : "No versions yet."}</p>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

@@ -17,7 +17,7 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/bots$/, "BOTS_WORKER"],
   // AD-14: agents (a bot backed by a hidden project) and their templates.
   [/^\/v1\/organizations\/[^/]+\/(agents(\/[^/]+)?|agent-templates)$/, "BOTS_WORKER"],
-  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|playground))?$/, "BOTS_WORKER"],
+  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|rollback|playground))?$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(grants|runs)$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/runs(\/[^/]+)?$/, "BOTS_WORKER"],
   // slack-gateway-worker (AD-5): installations, the install URL, bindings.

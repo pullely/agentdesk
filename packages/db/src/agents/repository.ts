@@ -574,6 +574,31 @@ export function createAgentsRepository(db: SqlExecutor) {
       return this.getVersion(orgId, draft.id);
     },
 
+    /**
+     * Roll back: make an earlier published version live again (AD-18). Its
+     * content was frozen when it was first published, grants included; the
+     * current published version is superseded and the draft is untouched.
+     * New threads run it at once; a thread keeps the version it started on.
+     */
+    async republishVersion(orgId: string, projectId: string, version: number): Promise<BotConfigVersion | null> {
+      const { rows } = await db.execute(`SELECT id, status, published_at FROM bots_config_versions WHERE org_id = $1 AND project_id = $2 AND version = $3`, [orgId, projectId, version]);
+      const target = rows[0];
+      if (!target || target.status === "draft" || !target.published_at) return null;
+      if (target.status === "published") return this.getVersion(orgId, String(target.id));
+      const t = now();
+      await executeBatch(db, [
+        {
+          text: `UPDATE bots_config_versions SET status = 'superseded', updated_at = $3 WHERE org_id = $1 AND project_id = $2 AND status = 'published'`,
+          params: [orgId, projectId, t],
+        },
+        {
+          text: `UPDATE bots_config_versions SET status = 'published', updated_at = $3 WHERE org_id = $1 AND id = $2 AND status = 'superseded'`,
+          params: [orgId, String(target.id), t],
+        },
+      ]);
+      return this.getVersion(orgId, String(target.id));
+    },
+
     // ── slack ──────────────────────────────────────────────
     async upsertInstallation(i: Omit<SlackInstallation, "createdAt" | "status"> & { installedBy?: string | null }): Promise<SlackInstallation> {
       await db.execute(
