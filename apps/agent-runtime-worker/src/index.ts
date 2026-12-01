@@ -44,6 +44,23 @@ export default {
         return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
       }
 
+      // A person pressed Approve / Deny on an "ask first" call (AD-8). The
+      // gateway has verified Slack's signature and that the thread belongs
+      // to the installation's org; the thread checks it is the requester.
+      if (request.method === "POST" && pathname === "/internal/approval") {
+        if (!env.THREAD_AGENT) return fail("internal_error", "ThreadAgent not bound", 503, requestId);
+        const body = await readJson<{ thread?: string; approvalId?: string; approved?: boolean; slackUserId?: string }>(request);
+        if (!body?.thread || !body.approvalId || typeof body.approved !== "boolean" || !body.slackUserId) {
+          return invalid(requestId, { body: ["thread, approvalId, approved and slackUserId are required"] });
+        }
+        const stub = env.THREAD_AGENT.get(env.THREAD_AGENT.idFromName(body.thread));
+        const res = await stub.fetch("https://thread-agent/approval", {
+          method: "POST",
+          body: JSON.stringify({ approvalId: body.approvalId, approved: body.approved, slackUserId: body.slackUserId }),
+        });
+        return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
+      }
+
       if (request.method === "POST" && pathname === "/internal/playground") {
         const body = await readJson<{ orgId?: string; projectId?: string; messages?: ModelMessage[]; userName?: string }>(request);
         if (!body?.orgId || !body.projectId || !Array.isArray(body.messages)) {

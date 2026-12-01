@@ -204,12 +204,59 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
   return Response.json({ response_type: "ephemeral", text: "On it — I'll answer in a thread." });
 }
 
-/** /slack/interactivity — block actions (approvals arrive in AD2). */
-export async function handleInteractivity(request: Request, env: Env): Promise<Response> {
+interface BlockActions {
+  type?: string;
+  user?: { id?: string };
+  team?: { id?: string };
+  actions?: { action_id?: string; value?: string }[];
+}
+
+/**
+ * /slack/interactivity — Approve / Deny on an "ask first" call (AD-8).
+ * Verified like every request; the button's thread must belong to this
+ * installation's org and workspace, so one tenant's button can never reach
+ * another tenant's thread. Acked at once; the thread resumes on its alarm.
+ */
+export async function handleInteractivity(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const raw = await request.text();
   const v = await verify(request, env, raw);
   if (!v.ok) return v.response;
+  const inst = v.inst;
+  if (!inst || inst.status !== "active") return text("");
+  let payload: BlockActions;
+  try {
+    payload = JSON.parse(new URLSearchParams(raw).get("payload") ?? "{}") as BlockActions;
+  } catch {
+    return text("Invalid request", 400);
+  }
+  if (payload.type !== "block_actions") return text("");
+  const action = payload.actions?.find((a) => a.action_id?.startsWith("agentdesk_approval"));
+  const user = payload.user?.id;
+  if (!action?.value || !user) return text("");
+  const decision = parseApprovalValue(action.value);
+  if (!decision) return text("Invalid request", 400);
+  const parts = decision.thread.split(":");
+  if (parts.length !== 5 || parts[0] !== inst.orgId || parts[2] !== inst.teamId) return text("Invalid request", 403);
+  if (env.AGENT_RUNTIME) {
+    ctx.waitUntil(
+      env.AGENT_RUNTIME.fetch("https://agent-runtime.internal/internal/approval", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ thread: decision.thread, approvalId: decision.approvalId, approved: decision.approved, slackUserId: user }),
+      }).then(() => undefined),
+    );
+  }
   return text("");
+}
+
+export function parseApprovalValue(value: string): { thread: string; approvalId: string; approved: boolean } | null {
+  try {
+    const v = JSON.parse(value) as { t?: unknown; a?: unknown; ok?: unknown };
+    if (typeof v.t !== "string" || typeof v.a !== "string" || typeof v.ok !== "boolean") return null;
+    return { thread: v.t, approvalId: v.a, approved: v.ok };
+  } catch {
+    return null;
+  }
 }
 
 async function handOff(env: Env, ctx: ExecutionContext, turn: Record<string, unknown>): Promise<void> {

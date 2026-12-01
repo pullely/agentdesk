@@ -29,7 +29,7 @@ export default {
       }
       if (request.method === "POST" && pathname === "/slack/events") return await handleEvents(request, env, ctx);
       if (request.method === "POST" && pathname === "/slack/commands") return await handleCommand(request, env, ctx);
-      if (request.method === "POST" && pathname === "/slack/interactivity") return await handleInteractivity(request, env);
+      if (request.method === "POST" && pathname === "/slack/interactivity") return await handleInteractivity(request, env, ctx);
       if (request.method === "GET" && pathname === "/slack/oauth/callback") return await handleOAuthCallback(request, env);
       if (request.method === "GET" && pathname === "/slack/manifest.json") return Response.json(manifest(env, new URL(request.url).host));
       if (isAdminRoute(pathname)) return await handleAdmin(request, env, requestId);

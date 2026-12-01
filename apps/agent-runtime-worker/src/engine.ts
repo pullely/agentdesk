@@ -10,6 +10,7 @@ import {
   resolveModel,
   runAgent,
   type Grants,
+  type PendingApproval,
   type RunStep,
 } from "@saas/agent-core";
 import {
@@ -72,12 +73,18 @@ export interface TurnInput {
   threadTs?: string | undefined;
   slackUserId?: string | undefined;
   onText?: (text: string) => void | Promise<void>;
+  /** Stop at an "ask first" call and return it pending (Slack, AD2). */
+  pauseOnApproval?: boolean;
 }
 
 export interface TurnResult {
+  /** Calls waiting for a person; non-empty only with pauseOnApproval. */
+  pending: PendingApproval[];
+  /** The model messages this turn produced, to resume from. */
+  responseMessages: ModelMessage[];
   runId: string;
   reply: string;
-  status: "completed" | "failed";
+  status: "completed" | "failed" | "suspended";
   error?: string;
   steps: RunStep[];
   tokensIn: number;
@@ -168,12 +175,15 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       ...(bot.version.params.temperature !== undefined ? { temperature: bot.version.params.temperature } : {}),
       ...(bot.version.params.maxOutputTokens !== undefined ? { maxOutputTokens: bot.version.params.maxOutputTokens } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
+      ...(input.pauseOnApproval ? { pauseOnApproval: true } : {}),
     });
 
     result = {
+      pending: agent.pending,
+      responseMessages: agent.responseMessages,
       runId,
-      reply: formatReply(agent.text, agent.outcomes),
-      status: "completed",
+      reply: agent.pending.length ? agent.text : formatReply(agent.text, agent.outcomes),
+      status: agent.pending.length ? "suspended" : "completed",
       steps: agent.steps,
       tokensIn: agent.usage.inputTokens,
       tokensOut: agent.usage.outputTokens,
@@ -183,6 +193,8 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
   } catch (e) {
     const message = (e as Error).message?.slice(0, 300) || "error";
     result = {
+      pending: [],
+      responseMessages: [],
       runId,
       reply: "⚠️ I couldn't answer that — the run failed. An admin can see why in agentdesk (Runs).",
       status: "failed",

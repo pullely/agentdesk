@@ -1,9 +1,9 @@
-// The four Slack Web API calls the runtime makes, over fetch (no SDK in the
+// The Slack Web API calls the runtime makes, over fetch (no SDK in the
 // bundle). Errors come back as { ok: false, error } like Slack's own.
 
 export interface SlackClient {
-  postMessage(args: { channel: string; thread_ts?: string; text: string; username?: string; icon_url?: string }): Promise<{ ok: boolean; ts?: string; error?: string }>;
-  update(args: { channel: string; ts: string; text: string }): Promise<{ ok: boolean; error?: string }>;
+  postMessage(args: { channel: string; thread_ts?: string; text: string; username?: string; icon_url?: string; blocks?: unknown[] }): Promise<{ ok: boolean; ts?: string; error?: string }>;
+  update(args: { channel: string; ts: string; text: string; blocks?: unknown[] }): Promise<{ ok: boolean; error?: string }>;
   replies(args: { channel: string; ts: string; limit?: number }): Promise<{ ok: boolean; messages?: { user?: string; bot_id?: string; text?: string; ts?: string }[]; error?: string }>;
   postEphemeral(args: { channel: string; user: string; text: string; thread_ts?: string }): Promise<{ ok: boolean; error?: string }>;
 }
