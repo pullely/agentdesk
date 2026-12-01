@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-26
+  title: "Redeploy a Worker when a package it bundles changes"
+spec:
+  goal: "Every Worker (and the console) declares the shared packages it bundles as orun build inputs (dependsOn input:true), so a change under packages/* redeploys its consumers. The live policy-worker had never been redeployed after agentdesk's permissions were added to policy-engine, so every agentdesk permission (run.read, bot.*, provider_key.manage, connector.manage, agent.mcp.manage) was denied and an agent's page answered not found; agent-core's AD-23 fix had not reached agent-runtime either."
+  affects:
+    - "apps/*/component.yaml"
+    - "tasks/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+  doneWhen:
+    - "orun plan for a change under packages/policy-engine includes policy-worker; under packages/agent-core includes every Worker that bundles it"
+    - "after the deploy, GET …/projects/{agent}/bot and …/model-keys answer 200 for the org's owner on stage"
+  gates: []

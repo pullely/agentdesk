@@ -18,6 +18,16 @@ spec:
       - { path: docs/runbook.md, role: runbook, title: Runbook }
   domain: starter-ui
   path: apps/web-console-next
+  dependsOn:
+    # BUILD INPUTS (AD-26): this Worker's bundle embeds these packages'
+    # sources, so a change under one of them redeploys it (orun dependsOn
+    # input:true). Without them a fix in a package never reached production.
+    - component: contracts
+      input: true
+      mode: advisory
+    - component: sdk
+      input: true
+      mode: advisory
   # Its own lane per environment (execution.lanes in intent.yaml): the Next.js
   # build is the longest job in the plan, and a shared lane would wait on it.
   lane: isolated

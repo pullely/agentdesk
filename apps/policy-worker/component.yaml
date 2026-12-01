@@ -18,6 +18,16 @@ spec:
       - { path: docs/runbook.md, role: runbook, title: Runbook }
   domain: starter-runtime
   path: apps/policy-worker
+  dependsOn:
+    # BUILD INPUTS (AD-26): this Worker's bundle embeds these packages'
+    # sources, so a change under one of them redeploys it (orun dependsOn
+    # input:true). Without them a fix in a package never reached production.
+    - component: contracts
+      input: true
+      mode: advisory
+    - component: policy-engine
+      input: true
+      mode: advisory
   subscribe:
     environments:
       - name: dev
