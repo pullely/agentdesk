@@ -242,6 +242,19 @@ describe("agent-mcp-worker (AD-20)", () => {
     });
   });
 
+  it("limits a client to 10 posts a minute as the agent, approvals included (AD-23)", async () => {
+    const { env, db } = await setup();
+    const { key } = await newKey(env);
+    for (let i = 0; i < 10; i++) expect((await call(env, key, "message_post", { channel: "C1", text: `n${i}` })).value).toMatchObject({ status: "waiting_for_approval" });
+    const eleventh = await call(env, key, "message_post", { channel: "C1", text: "one too many" });
+    expect(eleventh.isError).toBe(true);
+    expect(eleventh.text).toContain("10 times in the last minute");
+    expect((await call(env, key, "inbox_list")).isError).toBe(false);
+    // A minute later the client may post again.
+    db.prepare("UPDATE agent_runs SET started_at = '2000-01-01T00:00:00.000Z'").run();
+    expect((await call(env, key, "message_post", { channel: "C1", text: "later" })).value).toMatchObject({ status: "waiting_for_approval" });
+  });
+
   it("lists and revokes the org's clients", async () => {
     const { env } = await setup();
     const created = await newKey(env, "nightly script");
