@@ -80,6 +80,12 @@ export class AgentsClient {
       opts,
     );
   }
+  listOrgRuns(orgId: string, query: { limit?: number; before?: string } = {}, opts: RequestOptions = {}) {
+    return this.transport.request<(AgentRun & { agentName: string })[]>(
+      { method: "GET", path: `${o(orgId)}/runs`, query: { ...(query.limit ? { limit: String(query.limit) } : {}), ...(query.before ? { before: query.before } : {}) } },
+      opts,
+    );
+  }
   getRun(orgId: string, runId: string, opts: RequestOptions = {}) {
     return this.transport.request<AgentRun>({ method: "GET", path: `${o(orgId)}/runs/${encodeURIComponent(runId)}` }, opts);
   }

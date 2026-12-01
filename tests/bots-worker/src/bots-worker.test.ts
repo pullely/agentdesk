@@ -254,4 +254,17 @@ describe("bots-worker (AD-3)", () => {
       expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "blank"]);
     });
   });
+
+  it("lists the org's runs across agents with each agent's name (AD-16)", async () => {
+    const { env, repo } = setup();
+    await repo.upsertProfile({ orgId: ORG_A, projectId: PRJ_A, displayName: "Ops bot" });
+    const id = await repo.startRun({ orgId: ORG_A, projectId: PRJ_A, configVersionId: null, env: "stage", source: "playground" });
+    await repo.finishRun(ORG_A, id, { status: "completed", tokensIn: 1, tokensOut: 1, latencyMs: 5, steps: [] });
+    const r = await call(env, "GET", `/v1/organizations/${org(ORG_A)}/runs`);
+    expect(r.status).toBe(200);
+    expect(r.json.data[0]).toMatchObject({ agentName: "Ops bot", status: "completed", source: "playground" });
+    const denied = setup({ allow: (a) => a !== "run.read" });
+    await denied.repo.upsertProfile({ orgId: ORG_A, projectId: PRJ_A, displayName: "Ops bot" });
+    expect((await call(denied.env, "GET", `/v1/organizations/${org(ORG_A)}/runs`)).status).toBe(404);
+  });
 });

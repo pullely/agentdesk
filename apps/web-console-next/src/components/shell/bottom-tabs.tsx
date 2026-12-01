@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import { Building2, FolderKanban, Gauge, Settings, User2, type LucideIcon } from "lucide-react";
+import { Activity, Bot, Building2, Settings, User2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { SOLO_MODE } from "@/lib/solo-mode";
 import { isLinkActive } from "./nav-items";
@@ -31,8 +31,8 @@ export function BottomTabs() {
       ? [{ href: `/orgs/${orgSlug}/settings`, label: "Settings", icon: Settings }]
       : [
           { href: "/orgs", label: "Orgs", icon: Building2 },
-          { href: `/orgs/${orgSlug}/projects`, label: "Projects", icon: FolderKanban },
-          { href: `/orgs/${orgSlug}/usage`, label: "Usage", icon: Gauge },
+          { href: `/orgs/${orgSlug}/agents`, label: "Agents", icon: Bot },
+          { href: `/orgs/${orgSlug}/runs`, label: "Runs", icon: Activity },
           { href: `/orgs/${orgSlug}/settings`, label: "Settings", icon: Settings },
         ]
     : [

@@ -37,6 +37,7 @@ const GRANTS = new RegExp(`${P}/grants$`);
 const RUNS = new RegExp(`${P}/runs$`);
 const RUN = /^\/v1\/organizations\/([^/]+)\/runs\/([^/]+)$/;
 const BOTS = /^\/v1\/organizations\/([^/]+)\/bots$/;
+const ORG_RUNS = /^\/v1\/organizations\/([^/]+)\/runs$/;
 
 const MAX_PROMPT = 20_000;
 
@@ -72,6 +73,24 @@ export async function route(request: Request, env: Env): Promise<Response> {
     request,
     [
       ...agentRoutes(env, repo, db, actor, requestId, request),
+      [
+        // Every agent's runs the actor may read (AD-16): run.read is asked per agent.
+        "GET",
+        ORG_RUNS,
+        async (m) => {
+          const orgId = parsePublicId(m[1], "org");
+          if (!orgId) return notFound(requestId);
+          const agents = await repo.listAgents(orgId);
+          const readable = (
+            await Promise.all(agents.map(async (a) => ((await authorize(env, actor, "run.read", { orgId, projectId: a.projectId }, requestId)) ? a : null)))
+          ).filter((a): a is NonNullable<typeof a> => a !== null);
+          if (readable.length === 0 && agents.length > 0) return notFound(requestId);
+          const names = new Map(readable.map((a) => [a.projectId, a.displayName ?? a.name]));
+          const before = url.searchParams.get("before") ?? undefined;
+          const runs = await repo.listRunsOrg(orgId, { limit: Number(url.searchParams.get("limit") ?? 50), ...(before ? { before } : {}), projectIds: [...names.keys()] });
+          return list(runs.map((r) => ({ ...publicRun(r), agentName: names.get(r.projectId) ?? "" })), requestId, runs.length ? runs[runs.length - 1]!.startedAt : null);
+        },
+      ],
       [
         "GET",
         BOTS,

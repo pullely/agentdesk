@@ -708,6 +708,26 @@ export function createAgentsRepository(db: SqlExecutor) {
         : await db.execute(`SELECT * FROM agent_runs WHERE org_id = $1 AND project_id = $2 ORDER BY started_at DESC, id DESC LIMIT $3`, [orgId, projectId, limit]);
       return rows.map(mapRun);
     },
+    async listRunsOrg(orgId: string, opts: { limit?: number; before?: string; projectIds?: string[] } = {}): Promise<AgentRun[]> {
+      const limit = Math.min(Math.max(opts.limit ?? 50, 1), 100);
+      const params: unknown[] = [orgId];
+      let where = "org_id = $1";
+      if (opts.before) {
+        params.push(opts.before);
+        where += ` AND started_at < $${params.length}`;
+      }
+      if (opts.projectIds) {
+        if (opts.projectIds.length === 0) return [];
+        const marks = opts.projectIds.map((id) => {
+          params.push(id);
+          return `$${params.length}`;
+        });
+        where += ` AND project_id IN (${marks.join(",")})`;
+      }
+      params.push(limit);
+      const { rows } = await db.execute(`SELECT * FROM agent_runs WHERE ${where} ORDER BY started_at DESC, id DESC LIMIT $${params.length}`, params);
+      return rows.map(mapRun);
+    },
     async getRun(orgId: string, runId: string): Promise<(AgentRun & { steps: AgentRunStep[] }) | null> {
       const { rows } = await db.execute(`SELECT * FROM agent_runs WHERE org_id = $1 AND id = $2`, [orgId, runId]);
       if (!rows[0]) return null;

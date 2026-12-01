@@ -15,7 +15,7 @@ describe("buildNavSections", () => {
     const org = buildNavSections({ orgSlug: "acme" }).find((s) => s.id === "org")!;
     const settings = org.links.find((l) => l.href === "/orgs/acme/settings")!;
     expect(settings.subPanel).toBe(true);
-    const projects = org.links.find((l) => l.href === "/orgs/acme/projects")!;
+    const projects = org.links.find((l) => l.href === "/orgs/acme/agents")!;
     expect(projects.subPanel ?? false).toBe(false);
   });
 
@@ -32,9 +32,8 @@ describe("buildNavSections", () => {
   it("adds a product-focused org section when orgSlug is present", () => {
     const org = buildNavSections({ orgSlug: "acme" }).find((s) => s.id === "org")!;
     const hrefs = org.links.map((l) => l.href);
-    expect(hrefs).toContain("/orgs/acme/projects");
-    expect(hrefs).toContain("/orgs/acme/usage");
-    expect(hrefs).toContain("/orgs/acme/settings");
+    // agentdesk (AD-16): agents are the product.
+    expect(hrefs).toEqual(["/orgs/acme/agents", "/orgs/acme/runs", "/orgs/acme/connections", "/orgs/acme/settings"]);
     expect(org.label).toBe("Org · acme");
   });
 
@@ -53,12 +52,9 @@ describe("buildNavSections", () => {
     expect(isLinkActive("/orgs/acme/settings", "/orgs/acme/settings/members")).toBe(true);
   });
 
-  it("adds the project section only when both slugs are present", () => {
+  it("has no project section: an agent's page is its builder (AD-16)", () => {
     expect(buildNavSections({ orgSlug: "acme" }).find((s) => s.id === "project")).toBeUndefined();
-    const project = buildNavSections({ orgSlug: "acme", projectSlug: "web" }).find((s) => s.id === "project")!;
-    // agentdesk: a project is one bot, so its Bot page leads.
-    expect(project.links[0]!.href).toBe("/orgs/acme/projects/web/bot");
-    expect(project.links[1]!.href).toBe("/orgs/acme/projects/web/environments");
+    expect(buildNavSections({ orgSlug: "acme", projectSlug: "web" }).find((s) => s.id === "project")).toBeUndefined();
   });
 });
 
@@ -81,9 +77,9 @@ describe("buildNavSections under the Solo (M0) profile", () => {
     const org = buildNavSections({ orgSlug: "acme" }, false).find((s) => s.id === "org")!;
     expect(org.label).toBe("Org · acme");
     expect(org.links.map((l) => l.href)).toEqual([
-      "/orgs/acme/projects",
       "/orgs/acme/agents",
-      "/orgs/acme/usage",
+      "/orgs/acme/runs",
+      "/orgs/acme/connections",
       "/orgs/acme/settings",
     ]);
   });
