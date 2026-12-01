@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-25
+  title: "Operator and user docs, the starter agents, the Slack Marketplace checklist"
+spec:
+  goal: "agentdesk has a user guide (Slack, building and publishing agents, approvals, connectors, MCP, an agent's own app, plans), an operator guide (the Workers, secrets, revocation, health, troubleshooting, limits), and a Slack Marketplace checklist for the shared app with each item's state and the scopes justified. The starter agents have clearer prompts and a Release notes starter. IMPLEMENTATION-STATUS records AD4 as landed."
+  affects:
+    - "docs/agentdesk/**"
+    - "README.md"
+    - "apps/bots-worker/**"
+    - "tests/bots-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the docs and the Marketplace checklist are on main"
+    - "the starter agents are served by GET …/agent-templates (bots-worker test)"
+  gates: []

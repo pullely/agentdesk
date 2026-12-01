@@ -286,7 +286,7 @@ describe("bots-worker (AD-3)", () => {
     it("lists the templates", async () => {
       const { env } = setup();
       const r = await call(env, "GET", `${orgBase}/agent-templates`);
-      expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "blank"]);
+      expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "release", "blank"]);
     });
   });
 
