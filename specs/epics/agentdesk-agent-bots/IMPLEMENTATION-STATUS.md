@@ -7,8 +7,8 @@ the code departed from `design.md`.
 |---|---|---|
 | AD0 — the spec | ✅ Shipped 2026-11-22 | pullely/agentdesk#3 |
 | AD1 — MVP | ✅ Landed on stage and prod 2026-12-01; end-to-end Slack and playground verification waits on two human steps (`WAITING.md`) | #5 (AD-2), #6 (AD-3), #7 (AD-11), #8 (AD-4), #9 (AD-12), #10 (AD-5), #11 (AD-6), #12 (AD-7), #13 (BASE-4); re-plan #14 (AD-13), #15 (AD-15), #16 (AD-14), #17 (AD-16) |
-| AD2 — approvals and catalog connectors | ✅ Landed on stage and prod 2026-12-01; a live Slack approval and a live OAuth provider wait on the same human steps | #18 (AD-8), AD-9 (this PR) |
-| AD3 — custom apps, publishing, plans | Not started | |
+| AD2 — approvals and catalog connectors | ✅ Landed on stage and prod 2026-12-01; a live Slack approval and a live OAuth provider wait on the same human steps | #18 (AD-8), #19 (AD-9) |
+| AD3 — custom apps, publishing, plans | ✅ Landed on stage and prod 2026-12-01; a real own-app creation needs a person's Slack configuration token | #21 (AD-17), #20 (AD-18), AD-19 (this PR) |
 | AD4 — hardening | Not started | |
 
 ## AD1 — what is live
@@ -62,6 +62,30 @@ answers 401 without a session.
   pre-registered client are refused with a clear error (`oauth_unsupported`).
 - A `user-oauth` connector also keeps the admin's own authorization, used
   only to list and sync its tools — never to act for someone in Slack.
+
+## AD3 — what is live
+
+| Piece | Where | Verified |
+|---|---|---|
+| An agent's own Slack app (AD-17, #21) | slack-gateway `agent-app.ts`: generated manifest (request URLs under `/slack/apps/{agent}/…`, no `commands` scope), `apps.manifest.create` with a configuration token used once, Slack's prefilled `?new_app=1&manifest_json=` link + register fallback, the app's own OAuth install (`oauth.v2.access`, Basic auth, signed state naming org/agent/app); migration `230_slack_agent_apps`; console Channels → "Its own Slack app" (3 steps) | gateway 19 tests at merge (events verify only with the app's own secret and reach its agent; config token and secrets never stored in the clear; a state on another agent's path refused; removal stops routing). Live: `…/agents/{agent}/slack/app` 401 without a session |
+| Roll back (AD-18, #20) | `POST …/bot/rollback {version}` re-publishes an earlier version's frozen row; draft untouched; audited; console Versions tab | bots-worker 18 tests; live 401 without a session on both |
+| Plans (AD-19) | billing-worker catalog: `limit.agent_runs_monthly` (free 300 · pro 5,000 · business 50,000 · enterprise unlimited) and `limit.ai_tokens_monthly` (Workers AI tokens: 1M · 20M · 200M · unlimited), free defaults for existing orgs; slack-gateway checks usage this UTC month before every turn (limits cached 60 s) and tells each person once a month (`240_agents_quota_notices`); the slash command answers with the note | gateway 23, billing 160 tests (under the limit runs; over it no run and one note per person; BYOK tokens not counted; billing down → agents keep answering) |
+
+**AD3 departures.**
+
+- The own-app upgrade is not behind a paid tier yet: any admin with
+  `provider_key.manage` can use it. Gating it on a plan is one entitlement
+  check when pricing is decided.
+- Plans are enforced at the Slack gateway only. Playground runs count
+  toward the month but are not refused, so a builder can always test.
+- Polar products for the plans are not created here: the catalog is the
+  source of truth for limits, and wiring prices to Polar products needs the
+  account's Polar access (a person's decision on pricing).
+- Rollback re-publishes the earlier version's own row instead of minting a
+  new version number; the Versions tab shows which one is live.
+- A real `apps.manifest.create` call is unverified live (it needs a
+  person's configuration token); its request and response follow Slack's
+  docs as read on 2026-12-01, and the App Manifest API is marked beta.
 
 ## Departures from the design
 

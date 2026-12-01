@@ -219,5 +219,14 @@ export const manifest: MigrationManifest = {
       description:
         "An agent's own Slack app (AD-17): its OAuth client and signing secret (vault ids), created with a configuration token or by hand",
     },
+    {
+      id: "240_agents_quota_notices",
+      context: "agents",
+      path: "240_agents_quota_notices/up.sql",
+      checksum:
+        "7a865e52c648a662ecb6ba258b5c0a9d1f0fa28ebff5184fbaf7209267510731",
+      description:
+        "One over-plan notice per Slack user per month (AD-19)",
+    },
   ],
 };
