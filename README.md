@@ -16,6 +16,19 @@ docs flow — command in the operating contract); how it deploys and how to
 operate it: [ai/context/operations.md](ai/context/operations.md).
 <!-- 08-docs:end -->
 
+## agentdesk itself
+
+AI agents for teams, used in Slack and from any MCP client. Each agent has its own instructions, model, tools and policy. It answers only where it is put, and does only what it is allowed.
+
+| Read | For |
+|---|---|
+| [docs/agentdesk/user-guide.md](docs/agentdesk/user-guide.md) | Building agents: Slack, tools and approvals, connectors, MCP, an agent's own Slack app, plans. |
+| [docs/agentdesk/operator-guide.md](docs/agentdesk/operator-guide.md) | Running it: the Workers, secrets, revocation, health checks, what to look at when something is wrong. |
+| [docs/agentdesk/slack-marketplace-checklist.md](docs/agentdesk/slack-marketplace-checklist.md) | Submitting the shared Slack app. |
+| [specs/epics/agentdesk-agent-bots/](specs/epics/agentdesk-agent-bots/) | The design, the plan, what shipped, and the load test. |
+
+The agentdesk Workers are `bots-worker`, `connectors-worker`, `slack-gateway-worker`, `agent-runtime-worker` and `agent-mcp-worker`. Slack and MCP clients reach the gateway and `agent-mcp-worker` on their own hosts. Everything else goes through `api-edge`.
+
 ## What is here
 
 | Surface | Where |

@@ -10,7 +10,7 @@ the code departed from `design.md`.
 | AD2 — approvals and catalog connectors | ✅ Landed on stage and prod 2026-12-01; a live Slack approval and a live OAuth provider wait on the same human steps | #18 (AD-8), #19 (AD-9) |
 | AD3 — custom apps, publishing, plans | ✅ Landed on stage and prod 2026-12-01; a real own-app creation needs a person's Slack configuration token | #21 (AD-17), #20 (AD-18), #22 (AD-19) |
 | AD5 — agents over MCP | ✅ Landed on stage and prod 2026-12-01; a real Claude Code sign-in needs a signed-in agentdesk user | #23 (AD-20), #24 (AD-21), AD-22 (this PR) |
-| AD4 — hardening | Not started | |
+| AD4 — hardening | ✅ Landed 2026-12-01 | #27 (AD-23), #26 (AD-24), AD-25 (this PR) |
 
 ## AD1 — what is live
 
@@ -106,13 +106,20 @@ answers 401 without a session.
   and does not name the person.
 - **An org admin cannot yet disable "all agents I can access"** for the
   org; it is off by default on the consent screen.
-- **Per-client post rate limits** are not built; posts are bounded by
-  ask-first and the plan's run quota at the gateway does not apply to MCP
-  calls yet (AD4).
+- **The plan's run quota does not apply to MCP calls yet.** It is enforced at the Slack gateway only. Posts over MCP are bounded by ask-first and, since AD-23, by 10 posts a minute per client.
 - **MCP runs are `source = api`** with `model = mcp:<client>` and
   `mcp_client_id`: widening the `source` CHECK would rebuild `agent_runs`.
 - **The consent page loses its place on sign-in**: a person who is not
   signed in signs in, then starts again from the client.
+
+## AD4 — hardening
+
+| Piece | Where | Verified |
+|---|---|---|
+| Prompt-injection suite (AD-23) | `tests/agent-runtime-worker/src/injection.test.ts`. 27 cases drive the real loop, policy and sandbox with a model scripted to misbehave: 19 shell escapes, ungranted and denied tools, argument constraints, ask-first with no person, instructions in tool output, an early `</untrusted>`, credentials in output. | Runs in CI; every case is refused. It found that a call to a never-given tool was traced as `allow`; agent-core now traces `deny`. |
+| MCP post limits (AD-23) | 10 posts a minute per MCP client as the agent, ask-first requests included | agent-mcp test |
+| Load test (AD-24) | [load-test.md](load-test.md). Gateway: 5,000 signed events all acked and handed off once. ThreadAgent: 200 threads × 10 turns all answered once and in order. | Small sizes run in CI |
+| Docs (AD-25) | `docs/agentdesk/user-guide.md`, `operator-guide.md`, `slack-marketplace-checklist.md`; starter agents rewritten, plus **Release notes** | bots-worker template test |
 
 ## Departures from the design
 
