@@ -1,0 +1,29 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-20
+  title: "Agents over MCP: agent-mcp-worker, API keys, the Slack tools, ask-first posts"
+spec:
+  goal: "Every agent is also an MCP server. A new agent-mcp-worker serves POST /mcp (Streamable HTTP) where a client holding an agent API key acts as the agents its person granted: agent_list, inbox_list, thread_read and channel_list read only where the agent is present (the gateway's metadata-only agent_inbox index and its bindings); message_post and reaction_add write only there, as the agent, with a via line, asking first by default — the person who connected the client approves on the agent's MCP tab. The person's access is re-checked on every call; each agent's MCP capabilities (Off / Allow / Ask first) apply; every call is a run in the agent's Runs; revoking a client makes its next call 401. New permission agent.mcp.manage."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "packages/policy-engine/**"
+    - "tests/agent-mcp-worker/**"
+    - "tests/slack-gateway-worker/**"
+    - "tests/api-edge/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+    - ".gitignore"
+    - "pnpm-lock.yaml"
+  doneWhen:
+    - "an API-key client lists only the tools the agent's capabilities allow (test)"
+    - "inbox_list returns a message that mentioned the agent and nothing from a channel it is not in (test)"
+    - "message_post posts as the agent after the connecting person approves it, with the via line, and shows in Runs (test)"
+    - "revoking the client makes its next call 401 (test); on stage and prod POST /mcp without a key answers 401"
+  gates: []

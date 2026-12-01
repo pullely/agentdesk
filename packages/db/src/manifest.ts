@@ -228,5 +228,14 @@ export const manifest: MigrationManifest = {
       description:
         "One over-plan notice per Slack user per month (AD-19)",
     },
+    {
+      id: "250_agent_mcp",
+      context: "agents",
+      path: "250_agent_mcp/up.sql",
+      checksum:
+        "9fc062dbfb7b4596bcff6fa8ca0d8f5aa10c2731d1aad3227c2d054fbd77258a",
+      description:
+        "Agents over MCP (AD-20): connected clients and the agents each may act as, per-agent MCP capabilities, the agent_inbox metadata index, ask-first approvals, and the client on each run",
+    },
   ],
 };

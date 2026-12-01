@@ -9,6 +9,10 @@ describe("agents routes", () => {
     expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/sync")).toBe("CONNECTORS_WORKER");
     expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/authorize")).toBe("CONNECTORS_WORKER");
     expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/other")).toBeNull();
+    expect(agentsTarget("/v1/organizations/org_x/agents/prj_1/mcp")).toBe("AGENT_MCP_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/agents/prj_1/mcp/keys")).toBe("AGENT_MCP_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/agents/prj_1/mcp/approvals/mca_1")).toBe("AGENT_MCP_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/mcp/clients/mcc_1")).toBe("AGENT_MCP_WORKER");
   });
 });
 

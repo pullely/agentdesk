@@ -92,6 +92,10 @@
           "service": "agentdesk-connectors-worker-stage"
         },
         {
+          "binding": "AGENT_MCP_WORKER",
+          "service": "agentdesk-agent-mcp-worker-stage"
+        },
+        {
           "binding": "WEBHOOKS_WORKER",
           "service": "agentdesk-webhooks-worker-stage"
         },
@@ -172,6 +176,10 @@
         {
           "binding": "CONNECTORS_WORKER",
           "service": "agentdesk-connectors-worker-prod"
+        },
+        {
+          "binding": "AGENT_MCP_WORKER",
+          "service": "agentdesk-agent-mcp-worker-prod"
         },
         {
           "binding": "WEBHOOKS_WORKER",

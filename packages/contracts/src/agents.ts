@@ -158,6 +158,35 @@ export interface AgentSlackApp {
   installUrl?: string;
 }
 
+/** Agents over MCP (AD-20). */
+export type McpCapabilityName = "slack.read" | "slack.post" | "agent.ask" | "tools.use";
+export type McpCapabilityMode = "off" | "allow" | "approve";
+export interface AgentMcpClient {
+  id: string;
+  name: string;
+  kind: "key" | "oauth";
+  grantedBy: string;
+  allAgents: boolean;
+  agents: string[];
+  keyPrefix: string | null;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+export interface AgentMcpApproval {
+  id: string;
+  client: string;
+  clientName: string | null;
+  tool: string;
+  input: Record<string, unknown>;
+  requestedAt: string;
+}
+export interface AgentMcp {
+  endpoint: string;
+  capabilities: Record<McpCapabilityName, McpCapabilityMode>;
+  clients: AgentMcpClient[];
+  approvals: AgentMcpApproval[];
+}
+
 export interface SlackInstallation {
   teamId: string;
   teamName: string | null;

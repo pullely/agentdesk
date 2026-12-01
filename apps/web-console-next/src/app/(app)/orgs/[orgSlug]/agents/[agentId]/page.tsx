@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import type { AgentRun, BotConfigVersion, GrantMode, SlackBinding, ToolGrant } from "@saas/contracts/agents";
+import type { AgentMcp, McpCapabilityMode, McpCapabilityName, AgentRun, BotConfigVersion, GrantMode, SlackBinding, ToolGrant } from "@saas/contracts/agents";
 import { OrgScope } from "@/components/shell/org-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,6 +91,7 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
               <TabsTrigger value="agent">Instructions &amp; model</TabsTrigger>
               <TabsTrigger value="tools">Tools</TabsTrigger>
               <TabsTrigger value="channels">Channels</TabsTrigger>
+              <TabsTrigger value="mcp">MCP</TabsTrigger>
               <TabsTrigger value="runs">Runs</TabsTrigger>
               <TabsTrigger value="versions">Versions</TabsTrigger>
             </TabsList>
@@ -114,6 +115,9 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
             </TabsContent>
             <TabsContent value="channels">
               <ChannelsTab orgId={orgId} projectId={projectId} />
+            </TabsContent>
+            <TabsContent value="mcp">
+              <McpTab orgId={orgId} agentId={projectId} />
             </TabsContent>
             <TabsContent value="runs">
               <RunsTab orgId={orgId} projectId={projectId} />
@@ -700,6 +704,150 @@ function VersionsTab({ orgId, projectId, onChanged }: { orgId: string; projectId
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const MCP_CAPS: { key: McpCapabilityName; label: string; hint: string }[] = [
+  { key: "slack.read", label: "Read where it is present", hint: "inbox_list, thread_read, channel_list — its mentions, DMs and threads only" },
+  { key: "slack.post", label: "Post as the agent", hint: "message_post, reaction_add — in channels it is in, with a \"via\" line" },
+  { key: "agent.ask", label: "Ask the agent", hint: "agent_ask — run the agent itself and return its answer" },
+  { key: "tools.use", label: "Use its tools", hint: "the agent's granted tools, under the same grants" },
+];
+
+/** Agents over MCP (AD-20): any MCP client can act as this agent, within what it allows here. */
+function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
+  const { client } = useSession();
+  const { toast } = useToast();
+  const mcp = useApiQuery(["agents", "mcp", orgId, agentId], () => wrap(() => client.agents.getAgentMcp(orgId, agentId)));
+  const [name, setName] = React.useState("");
+  const [fresh, setFresh] = React.useState<{ key: string; endpoint: string } | null>(null);
+  const setMode = async (cap: McpCapabilityName, mode: McpCapabilityMode) => {
+    const r = await wrap(() => client.agents.setAgentMcpCapabilities(orgId, agentId, { [cap]: mode }));
+    if (!r.ok) return toast({ kind: "error", title: "Not saved", description: r.error.message });
+    mcp.reload();
+  };
+  const createKey = async () => {
+    const r = await wrap(() => client.agents.createAgentMcpKey(orgId, agentId, name.trim()));
+    if (!r.ok) return toast({ kind: "error", title: "Key not created", description: r.error.message });
+    setFresh({ key: r.data.key, endpoint: r.data.endpoint });
+    setName("");
+    mcp.reload();
+  };
+  const remove = async (id: string) => {
+    if (!window.confirm("Remove this agent from the client? A client left with no agents is revoked.")) return;
+    const r = await wrap(() => client.agents.removeAgentMcpClient(orgId, agentId, id));
+    if (!r.ok) return toast({ kind: "error", title: "Not removed", description: r.error.message });
+    mcp.reload();
+  };
+  const decide = async (id: string, approved: boolean) => {
+    const r = await wrap(() => client.agents.decideAgentMcpApproval(orgId, agentId, id, approved));
+    if (!r.ok) return toast({ kind: "error", title: "Not decided", description: r.error.message });
+    toast({ kind: "success", title: approved ? "Approved — posted" : "Denied" });
+    mcp.reload();
+  };
+  const data: AgentMcp | null = mcp.data ?? null;
+  const snippet = fresh ? `claude mcp add --transport http agentdesk ${fresh.endpoint} --header "Authorization: Bearer ${fresh.key}"` : "";
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>Over MCP</CardTitle>
+          <CardDescription>
+            Claude Code, Cursor or any MCP client can act as this agent — only where it is present in Slack, and only with what you allow here. Every call shows in Runs.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {data ? (
+            <>
+              <p>
+                Endpoint <span className="font-mono">{data.endpoint}</span>
+              </p>
+              <ul className="divide-y rounded-md border">
+                {MCP_CAPS.map((c) => (
+                  <li key={c.key} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                    <span>
+                      <span className="font-bold">{c.label}</span>
+                      <br />
+                      <span className="text-xs text-muted-foreground">{c.hint}</span>
+                    </span>
+                    <select className="h-9 rounded-md border bg-background px-2 text-sm" value={data.capabilities[c.key]} onChange={(e) => setMode(c.key, e.target.value as McpCapabilityMode)}>
+                      <option value="off">Off</option>
+                      <option value="allow">Allow</option>
+                      <option value="approve">Ask first</option>
+                    </select>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-muted-foreground">{mcp.loading ? "Loading…" : mcp.error?.message}</p>
+          )}
+        </CardContent>
+      </Card>
+
+      {data && data.approvals.length ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Waiting for you</CardTitle>
+            <CardDescription>Calls set to ask first. Only the person who connected the client can decide.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border text-sm">
+              {data.approvals.map((a) => (
+                <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 p-3">
+                  <span className="min-w-0">
+                    <span className="font-bold">{a.clientName ?? "A client"}</span> wants <span className="font-mono">{a.tool}</span>
+                    <pre className="mt-1 max-w-xl overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{JSON.stringify(a.input, null, 1)}</pre>
+                  </span>
+                  <span className="flex gap-2">
+                    <Button size="sm" onClick={() => decide(a.id, true)}>Approve</Button>
+                    <Button size="sm" variant="ghost" onClick={() => decide(a.id, false)}>Deny</Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Connected clients</CardTitle>
+          <CardDescription>Clients that can act as this agent. An API key is for a headless client; it acts with your access, re-checked on every call.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {data?.clients.length ? (
+            <ul className="divide-y rounded-md border">
+              {data.clients.map((c) => (
+                <li key={c.id} className="flex items-center justify-between gap-2 p-3">
+                  <span>
+                    <span className="font-bold">{c.name}</span> <Badge variant="outline">{c.kind === "key" ? `key ${c.keyPrefix ?? ""}…` : "OAuth"}</Badge>{" "}
+                    <span className="text-xs text-muted-foreground">{c.lastUsedAt ? `last used ${new Date(c.lastUsedAt).toLocaleString()}` : "never used"}</span>
+                  </span>
+                  <Button size="sm" variant="ghost" onClick={() => remove(c.id)}>Remove</Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-muted-foreground">No clients yet.</p>
+          )}
+          {fresh ? (
+            <div className="space-y-2 rounded-md border border-primary p-3">
+              <p className="font-bold">Copy this key now — it is not shown again.</p>
+              <pre className="overflow-auto rounded bg-muted p-2 text-xs">{fresh.key}</pre>
+              <p className="text-xs text-muted-foreground">For Claude Code:</p>
+              <pre className="overflow-auto rounded bg-muted p-2 text-xs">{snippet}</pre>
+              <Button size="sm" variant="outline" onClick={() => setFresh(null)}>Done</Button>
+            </div>
+          ) : (
+            <div className="flex gap-2">
+              <Input placeholder="Client name, e.g. Claude Code" value={name} onChange={(e) => setName(e.target.value)} />
+              <Button onClick={createKey} disabled={!name.trim()}>Create API key</Button>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

@@ -59,6 +59,7 @@ const ORG_ROLE_PERMISSIONS: Record<OrganizationRole, readonly string[]> = {
     "project.repo_link.write",
     "bot.config.write",
     "bot.publish",
+    "agent.mcp.manage",
     "connector.manage",
     "provider_key.manage",
     "run.read",
@@ -105,6 +106,7 @@ const ORG_ROLE_PERMISSIONS: Record<OrganizationRole, readonly string[]> = {
     "project.repo_link.write",
     "bot.config.write",
     "bot.publish",
+    "agent.mcp.manage",
     "connector.manage",
     "provider_key.manage",
     "run.read",
@@ -166,6 +168,7 @@ const PROJECT_ROLE_PERMISSIONS: Record<ProjectRole, readonly string[]> = {
     "project.webhook.write",
     "bot.config.write",
     "bot.publish",
+    "agent.mcp.manage",
     "run.read",
   ],
   project_builder: [
@@ -217,6 +220,7 @@ const PROJECT_SCOPED_ACTIONS: ReadonlySet<string> = new Set([
   // are always asked about one project.
   "bot.config.write",
   "bot.publish",
+  "agent.mcp.manage",
   "run.read",
 ]);
 
@@ -274,6 +278,7 @@ const ALL_KNOWN_ACTIONS: ReadonlySet<string> = new Set([
   // agentdesk (AD-2)
   "bot.config.write",
   "bot.publish",
+  "agent.mcp.manage",
   "connector.manage",
   "provider_key.manage",
   "run.read",
