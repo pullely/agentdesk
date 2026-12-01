@@ -224,6 +224,15 @@ export class ThreadAgent extends DurableObject<Env> {
   /** Post the run's answer — or park it on its "ask first" calls. */
   private async settle(slack: SlackClient, bot: LoadedBot, turn: SlackTurn, result: TurnResult, messages: ModelMessage[], placeholderTs: string | null): Promise<void> {
     const identity = this.identity(bot);
+    // Connect-your-account links go only to the person who asked (AD-9).
+    for (const link of result.authLinks) {
+      await slack.postEphemeral({
+        channel: turn.channelId,
+        user: turn.slackUserId,
+        thread_ts: turn.threadTs,
+        text: `To let ${bot.displayName} use ${link.server} as you, connect your account: <${link.authorizeUrl}|Connect ${link.server}> (the link works once, for 10 minutes).`,
+      });
+    }
     if (result.status === "suspended" && result.pending.length) {
       const id = result.pending[0]!.approvalId;
       const expiresAt = Date.now() + APPROVAL_TTL_MS;

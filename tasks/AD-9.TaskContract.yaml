@@ -1,0 +1,26 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-9
+  title: "OAuth 2.1 connectors and per-Slack-user tokens"
+spec:
+  goal: "An admin adds an MCP connector that signs in with OAuth 2.1 from the console: agentdesk discovers the server's authorization server, registers itself, sends the admin through PKCE, and syncs the tools on return. A connector can act as the org or as each Slack user; a person who has not connected gets a private one-use link in Slack, and calls then use only their token. Tokens are sealed in the vault and refreshed before they expire; the callback is the one public route, safe by its one-use state."
+  affects:
+    - "apps/connectors-worker/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "tests/connectors-worker/**"
+    - "tests/agent-runtime-worker/**"
+    - "tests/api-edge/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "an oauth connector completes discovery, registration, PKCE and the callback, and its tools sync (tests against a fake authorization server)"
+    - "a user-oauth connector returns a private connect link for a person without a token and then acts only as that person"
+    - "migration 220 applies on stage and prod; GET /v1/connectors/oauth/callback answers without a session (400 for an unknown state)"
+    - "AD2 is recorded as landed in IMPLEMENTATION-STATUS"
+  gates: []

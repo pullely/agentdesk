@@ -6,8 +6,8 @@ the code departed from `design.md`.
 | Milestone | State | PR |
 |---|---|---|
 | AD0 — the spec | ✅ Shipped 2026-11-22 | pullely/agentdesk#3 |
-| AD1 — MVP | Landed on stage and prod; end-to-end Slack and playground verification waits on two human steps (`WAITING.md`) | #5 (AD-2), #6 (AD-3), #7 (AD-11), #8 (AD-4), #9 (AD-12), #10 (AD-5), #11 (AD-6), AD-7 (this PR) |
-| AD2 — approvals and catalog connectors | Not started | |
+| AD1 — MVP | ✅ Landed on stage and prod 2026-12-01; end-to-end Slack and playground verification waits on two human steps (`WAITING.md`) | #5 (AD-2), #6 (AD-3), #7 (AD-11), #8 (AD-4), #9 (AD-12), #10 (AD-5), #11 (AD-6), #12 (AD-7), #13 (BASE-4); re-plan #14 (AD-13), #15 (AD-15), #16 (AD-14), #17 (AD-16) |
+| AD2 — approvals and catalog connectors | ✅ Landed on stage and prod 2026-12-01; a live Slack approval and a live OAuth provider wait on the same human steps | #18 (AD-8), AD-9 (this PR) |
 | AD3 — custom apps, publishing, plans | Not started | |
 | AD4 — hardening | Not started | |
 
@@ -30,6 +30,39 @@ agentdesk itself is not possible yet: the baseline sends magic links from an
 unverified example domain and no OAuth provider is configured. Both steps are
 in `WAITING.md`.
 
+## AD1 re-plan (AD-13) — what changed in the product
+
+Agents replace projects and environments (design §1): an agent is backed by
+a hidden project (#16), a channel runs an agent's draft or its published
+version (`slack_bindings.runs`, migration `210`), and the console is
+agent-first (#17): Agents home, New agent from a template, the builder with
+a live test chat and a publish diff, Runs across agents, Connections.
+Verified live on both environments: `/orgs/{org}/agents`, `/agents/new`,
+`/runs`, `/connections` answer 200; `GET /v1/organizations/{org}/runs`
+answers 401 without a session.
+
+## AD2 — what is live
+
+| Piece | Where | Verified |
+|---|---|---|
+| Approvals in Slack (AD-8, #18) | agent-core `pauseOnApproval`; `ThreadAgent` parks the run (`suspended`), posts Approve / Deny, holds the thread, resumes on the requester's click, expires after 15 minutes; `/internal/approval`; gateway `/slack/interactivity` | deployed on both; agent-core 30, runtime 14, gateway 16 tests (approve runs once, deny never, other users refused, cross-org/team buttons 403, forged 401). Live `/slack/interactivity` answers 503 `slack_not_configured` until the shared Slack app's signing secret exists — it fails closed |
+| OAuth 2.1 connectors (AD-9) | connectors-worker `oauth.ts` (RFC 9728 → 8414/OIDC discovery, RFC 7591 registration, PKCE S256, RFC 8707 resource), `tokens.ts` (vault-sealed token sets, refresh a minute early); migration `220_connectors_oauth`; `POST …/connectors/{id}/authorize`; public `GET /v1/connectors/oauth/callback` through api-edge | connectors 12 tests against a fake authorization server and MCP server that enforce PKCE and the resource; api-edge 3 |
+| Per-Slack-user tokens (AD-9) | `user-oauth` connectors: one `McpSession` per org:server:user; a person without a token gets a private connect link (ephemeral, one-use, 10 minutes) and the model is told only to ask them to connect | runtime test: the link goes only to the requester, never into the thread |
+| Console | Connections → Connectors: sign-in choice (none, bearer, OAuth for the org, OAuth per person), Authorize / Re-authorize | `next build`, 272 console tests |
+
+**AD2 departures.**
+
+- Only the requester can decide an approval. The design also allows "a role
+  named in policy"; that waits for AD5's policy surface and is not built.
+- One approval is pending per thread at a time; later turns in the thread
+  queue behind it. Several ask-first calls in one model step are shown and
+  decided together.
+- No hand-picked "catalog": any MCP server that publishes OAuth metadata and
+  allows dynamic client registration can be added. Servers that need a
+  pre-registered client are refused with a clear error (`oauth_unsupported`).
+- A `user-oauth` connector also keeps the admin's own authorization, used
+  only to list and sync its tools — never to act for someone in Slack.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The
@@ -51,8 +84,8 @@ in `WAITING.md`.
    (`env.AI.gateway(id).getUrl()`), so the runtime holds no account id (#9).
 6. **Thread compaction is a bounded digest**, not a model summary: past 40
    messages the oldest fold into a 6 KB digest the next turn reads.
-7. **`approve` grants are refused in AD1** with a reason; the Slack approval
-   flow is AD2.
+7. **`approve` grants were refused in AD1**; AD-8 (#18) made them real in
+   Slack. The playground still refuses them: there is no one to ask.
 8. **Solo mode is off** (`SOLO_MODE=false`, `NEXT_PUBLIC_SOLO_MODE=false`):
    the baseline shipped single-user; agentdesk needs orgs and projects.
 9. **New**: `@saas/worker-kit` (auth, envelopes, audit for the new Workers)

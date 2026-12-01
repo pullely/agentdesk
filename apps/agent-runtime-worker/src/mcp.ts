@@ -5,7 +5,8 @@ import type { Env } from "./env.js";
 
 // MCP tools for one turn: the bot's granted tools on the org's registered
 // servers, from connectors-worker's tool cache, each executed through
-// connectors-worker (which holds the McpSession and the server's token).
+// connectors-worker (which holds the McpSession and the server's token — or,
+// for a user-scoped connector, the calling Slack user's token).
 // Until connectors-worker is deployed (AD-6) a bot has built-ins only.
 
 const MAX_OUTPUT = 64 * 1024;
@@ -17,6 +18,7 @@ export async function mcpToolsFor(
   projectId: string,
   mcpGrants: GrantRow[],
   grants: Grants,
+  person: { slackUserId?: string | undefined; onAuthNeeded?: (server: string, authorizeUrl: string) => void } = {},
 ): Promise<ToolSet> {
   if (mcpGrants.length === 0) return {};
   const servers = new Map((await repo.listServers(orgId)).filter((s) => s.status !== "disabled").map((s) => [s.id, s]));
@@ -46,9 +48,16 @@ export async function mcpToolsFor(
           const res = await env.CONNECTORS_WORKER.fetch("https://connectors.internal/internal/call", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ orgId, projectId, serverId: server.id, tool: t.name, arguments: args }),
+            body: JSON.stringify({ orgId, projectId, serverId: server.id, tool: t.name, arguments: args, slackUserId: person.slackUserId ?? null }),
           });
-          const body = (await res.json().catch(() => null)) as { data?: { content?: unknown; isError?: boolean }; error?: { message?: string } } | null;
+          const body = (await res.json().catch(() => null)) as { data?: { content?: unknown; isError?: boolean }; error?: { code?: string; message?: string; authorizeUrl?: string | null } } | null;
+          // A connector that acts as each person, and this person has not
+          // connected yet (AD-9): they get a private link; the model is told
+          // to ask them to connect, never given the link.
+          if (res.status === 409 && body?.error?.code === "user_auth_required") {
+            if (body.error.authorizeUrl) person.onAuthNeeded?.(server.name, body.error.authorizeUrl);
+            throw new Error(`The person has not connected their ${server.name} account yet. ${body.error.authorizeUrl ? "They were sent a private link to connect it; ask them to try again once connected." : "It can only be used from Slack."}`);
+          }
           if (!res.ok || !body?.data) throw new Error(body?.error?.message ?? `MCP call failed (${res.status})`);
           let out = JSON.stringify(body.data.content ?? null);
           if (out.length > MAX_OUTPUT) out = `${out.slice(0, MAX_OUTPUT)}…[truncated]`;

@@ -23,6 +23,14 @@ export default function ConnectionsPage() {
   return <OrgScope slug={orgSlug}>{(org) => <Inner orgId={org.id} />}</OrgScope>;
 }
 
+type AuthChoice = McpServer["authType"];
+const AUTH_LABEL: Record<AuthChoice, string> = {
+  none: "No sign-in",
+  bearer: "Bearer token",
+  oauth: "OAuth — one org account",
+  "user-oauth": "OAuth — each person's account",
+};
+
 const PROVIDERS: { value: ModelKeyProvider; label: string }[] = [
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
@@ -90,23 +98,36 @@ function Inner({ orgId }: { orgId: string }) {
   };
 
   // ── Connectors ──
-  const [mcp, setMcp] = React.useState({ name: "", url: "", token: "" });
+  const [mcp, setMcp] = React.useState<{ name: string; url: string; token: string; auth: AuthChoice }>({ name: "", url: "", token: "", auth: "none" });
   const [savingMcp, setSavingMcp] = React.useState(false);
+  const returnTo = () => (typeof window === "undefined" ? "" : `${window.location.origin}${window.location.pathname}`);
   const addConnector = async () => {
     setSavingMcp(true);
+    const oauth = mcp.auth === "oauth" || mcp.auth === "user-oauth";
     const r = await wrap(() =>
       client.agents.addConnector(orgId, {
         name: mcp.name.trim(),
         url: mcp.url.trim(),
-        authType: mcp.token.trim() ? "bearer" : "none",
-        ...(mcp.token.trim() ? { token: mcp.token.trim() } : {}),
+        authType: mcp.auth,
+        ...(mcp.auth === "bearer" ? { token: mcp.token.trim() } : {}),
+        ...(oauth ? { returnTo: returnTo() } : {}),
       }),
     );
     setSavingMcp(false);
     if (!r.ok) return toast({ kind: "error", title: "Connector not added", description: r.error.message });
-    setMcp({ name: "", url: "", token: "" });
+    setMcp({ name: "", url: "", token: "", auth: "none" });
+    // OAuth: the provider asks you to sign in and approve, then sends you back here.
+    if (r.data.authorizeUrl) {
+      window.location.assign(r.data.authorizeUrl);
+      return;
+    }
     toast({ kind: "success", title: `Added ${r.data.name} — ${r.data.tools.length} tools` });
     connectors.reload();
+  };
+  const authorize = async (s: McpServer) => {
+    const r = await wrap(() => client.agents.authorizeConnector(orgId, s.id, returnTo()));
+    if (!r.ok) return toast({ kind: "error", title: "Could not start authorization", description: r.error.message });
+    window.location.assign(r.data.authorizeUrl);
   };
   const sync = async (s: McpServer) => {
     const r = await wrap(() => client.agents.syncConnector(orgId, s.id));
@@ -223,10 +244,15 @@ function Inner({ orgId }: { orgId: string }) {
                   <div className="flex items-center justify-between gap-2">
                     <span>
                       <span className="font-medium">{s.name}</span> <span className="text-muted-foreground">{s.url}</span>{" "}
-                      <Badge variant={s.status === "active" ? "success" : "destructive"}>{s.status}</Badge> <Badge variant="outline">{s.authType}</Badge>
+                      <Badge variant={s.status === "active" ? "success" : "destructive"}>{s.status}</Badge> <Badge variant="outline">{AUTH_LABEL[s.authType]}</Badge>
                     </span>
                     <span className="flex gap-1">
-                      <Button variant="outline" size="sm" onClick={() => sync(s)}>Sync</Button>
+                      {s.authType === "oauth" || s.authType === "user-oauth" ? (
+                        <Button variant={s.authorized ? "ghost" : "default"} size="sm" onClick={() => authorize(s)}>
+                          {s.authorized ? "Re-authorize" : "Authorize"}
+                        </Button>
+                      ) : null}
+                      <Button variant="outline" size="sm" onClick={() => sync(s)} disabled={s.authorized === false}>Sync</Button>
                       <Button variant="ghost" size="sm" onClick={() => removeConnector(s)}>Remove</Button>
                     </span>
                   </div>
@@ -241,9 +267,23 @@ function Inner({ orgId }: { orgId: string }) {
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Name (slug)" value={mcp.name} onChange={(v) => setMcp({ ...mcp, name: v })} />
             <Field label="URL (https)" value={mcp.url} onChange={(v) => setMcp({ ...mcp, url: v })} />
-            <Field label="Bearer token (optional)" type="password" value={mcp.token} onChange={(v) => setMcp({ ...mcp, token: v })} />
+            <div className="space-y-1">
+              <Label htmlFor="mcp-auth">Sign-in</Label>
+              <select id="mcp-auth" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={mcp.auth} onChange={(e) => setMcp({ ...mcp, auth: e.target.value as AuthChoice })}>
+                {(Object.keys(AUTH_LABEL) as AuthChoice[]).map((a) => (
+                  <option key={a} value={a}>{AUTH_LABEL[a]}</option>
+                ))}
+              </select>
+            </div>
           </div>
-          <Button onClick={addConnector} disabled={!mcp.name || !mcp.url || savingMcp}>{savingMcp ? "Connecting…" : "Add connector"}</Button>
+          {mcp.auth === "bearer" ? <Field label="Bearer token" type="password" value={mcp.token} onChange={(v) => setMcp({ ...mcp, token: v })} /> : null}
+          {mcp.auth === "oauth" ? <p className="text-xs text-muted-foreground">You'll sign in to the provider once; every agent granted its tools acts with that authorization.</p> : null}
+          {mcp.auth === "user-oauth" ? (
+            <p className="text-xs text-muted-foreground">You'll sign in once so agentdesk can list the tools. In Slack, each person connects their own account the first time an agent needs it, and the agent acts as them.</p>
+          ) : null}
+          <Button onClick={addConnector} disabled={!mcp.name || !mcp.url || (mcp.auth === "bearer" && !mcp.token.trim()) || savingMcp}>
+            {savingMcp ? "Connecting…" : mcp.auth === "oauth" || mcp.auth === "user-oauth" ? "Add and authorize" : "Add connector"}
+          </Button>
         </CardContent>
       </Card>
     </div>

@@ -251,6 +251,46 @@ describe("ThreadAgent", () => {
     });
   });
 
+  it("sends a private connect-your-account link when a user-scoped connector needs the person (AD-9)", async () => {
+    const { env, repo } = await setup({ publish: false });
+    const server = await repo.insertServer({ orgId: ORG, name: "gh", url: "https://mcp.example.com/mcp", transport: "streamable-http", authType: "user-oauth", secretId: null });
+    await repo.updateServerTools(ORG, server.id, { tools: [{ name: "whoami", description: "Who am I", inputSchema: { type: "object", properties: {} }, descriptionHash: "h1" }] });
+    await repo.replaceGrants(ORG, PRJ, [{ serverId: server.id, toolName: "*", mode: "allow" }], null);
+    await repo.updateDraft(ORG, PRJ, { systemPrompt: "You are {{bot_name}}.", params: { maxSteps: 4 } }, null);
+    await repo.publishDraft(ORG, PRJ, await repo.listGrants(ORG, PRJ));
+    const calls: any[] = [];
+    env.CONNECTORS_WORKER = {
+      fetch: async (_u: string, init?: RequestInit) => {
+        calls.push(JSON.parse(String(init?.body)));
+        return Response.json({ error: { code: "user_auth_required", message: "connect", authorizeUrl: "https://auth.example.com/authorize?state=s1" } }, { status: 409 });
+      },
+    } as unknown as Fetcher;
+    // The fake model calls the MCP tool when asked to "use gh".
+    const ai = env.AI as unknown as { run: (m: string, i: any) => Promise<any> };
+    const original = ai.run.bind(ai);
+    ai.run = async (model, inputs) => {
+      const msgs: any[] = inputs.messages ?? [];
+      const last = msgs[msgs.length - 1];
+      const names = (inputs.tools ?? []).map((t: any) => t?.function?.name ?? t?.name);
+      const toolName = names.find((n: string) => n?.includes("whoami"));
+      if (last?.role === "user" && toolName && String(last.content).includes("use gh")) {
+        return { choices: [{ message: { role: "assistant", content: "", tool_calls: [{ id: "c1", type: "function", function: { name: toolName, arguments: "{}" } }] }, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
+      }
+      return original(model, inputs);
+    };
+    const { agent, turn } = await agentFor(env, repo);
+    await agent.fetch(new Request("https://t/turn", { method: "POST", body: JSON.stringify(turn("<@B1> use gh", "2.0", "2.0")) }));
+    await agent.alarm();
+    expect(calls[0]).toMatchObject({ serverId: server.id, tool: "whoami", slackUserId: "U1" });
+    const eph = slackCalls.filter((c) => c.method === "chat.postEphemeral");
+    expect(eph).toHaveLength(1);
+    expect(eph[0]!.body).toMatchObject({ channel: "C1", user: "U1", thread_ts: "2.0" });
+    expect(eph[0]!.body.text).toContain("https://auth.example.com/authorize?state=s1");
+    // The public thread never carries the link.
+    const publicText = slackCalls.filter((c) => c.method !== "chat.postEphemeral").map((c) => JSON.stringify(c.body)).join(" ");
+    expect(publicText).not.toContain("state=s1");
+  });
+
   it("names threads by tenant", () => {
     expect(threadName({ orgId: "o", projectId: "p", teamId: "T", channelId: "C", threadTs: "1.2" })).toBe("o:p:T:C:1.2");
   });

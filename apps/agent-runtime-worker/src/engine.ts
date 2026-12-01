@@ -77,11 +77,19 @@ export interface TurnInput {
   pauseOnApproval?: boolean;
 }
 
+/** A user-scoped connector the person must connect before it can act as them (AD-9). */
+export interface AuthLink {
+  server: string;
+  authorizeUrl: string;
+}
+
 export interface TurnResult {
   /** Calls waiting for a person; non-empty only with pauseOnApproval. */
   pending: PendingApproval[];
   /** The model messages this turn produced, to resume from. */
   responseMessages: ModelMessage[];
+  /** Connect-your-account links for the person (posted privately). */
+  authLinks: AuthLink[];
   runId: string;
   reply: string;
   status: "completed" | "failed" | "suspended";
@@ -116,6 +124,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
   });
 
   let result: TurnResult;
+  const authLinks: AuthLink[] = [];
   try {
     const ring = kekRingFromEnv(env as unknown as Record<string, unknown>);
     const vault = ring ? createVault(repo, ring) : null;
@@ -146,7 +155,12 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     }
     const tools: ToolSet = {
       ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}) })),
-      ...(await mcpToolsFor(env, repo, input.orgId, input.projectId, mcpGrants, grants)),
+      ...(await mcpToolsFor(env, repo, input.orgId, input.projectId, mcpGrants, grants, {
+        slackUserId: input.slackUserId,
+        onAuthNeeded: (server, authorizeUrl) => {
+          if (!authLinks.some((l) => l.server === server)) authLinks.push({ server, authorizeUrl });
+        },
+      })),
     };
 
     const system = buildSystemPrompt({
@@ -181,6 +195,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     result = {
       pending: agent.pending,
       responseMessages: agent.responseMessages,
+      authLinks,
       runId,
       reply: agent.pending.length ? agent.text : formatReply(agent.text, agent.outcomes),
       status: agent.pending.length ? "suspended" : "completed",
@@ -195,6 +210,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     result = {
       pending: [],
       responseMessages: [],
+      authLinks,
       runId,
       reply: "⚠️ I couldn't answer that — the run failed. An admin can see why in agentdesk (Runs).",
       status: "failed",

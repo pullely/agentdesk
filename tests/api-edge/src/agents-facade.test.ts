@@ -1,0 +1,41 @@
+import { agentsTarget, handleConnectorsCallback, isConnectorsCallback } from "@api-edge/agents-facade";
+
+// agentdesk: the agents route table, and the one public route (AD-9) — the
+// MCP connector OAuth callback, forwarded with its query and nothing else.
+
+describe("agents routes", () => {
+  it("sends a connector's sync and authorize to connectors-worker", () => {
+    expect(agentsTarget("/v1/organizations/org_x/connectors")).toBe("CONNECTORS_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/sync")).toBe("CONNECTORS_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/authorize")).toBe("CONNECTORS_WORKER");
+    expect(agentsTarget("/v1/organizations/org_x/connectors/mcs_1/other")).toBeNull();
+  });
+});
+
+describe("connector OAuth callback", () => {
+  it("matches only the callback path, which needs no session", () => {
+    expect(isConnectorsCallback("/v1/connectors/oauth/callback")).toBe(true);
+    expect(isConnectorsCallback("/v1/connectors/oauth/callback/x")).toBe(false);
+    expect(agentsTarget("/v1/connectors/oauth/callback")).toBeNull();
+  });
+
+  it("forwards GET with the query string and no credentials; refuses other methods", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const env = {
+      CONNECTORS_WORKER: {
+        fetch: async (url: string, init: RequestInit) => {
+          calls.push({ url, init });
+          return new Response("<html>ok</html>", { headers: { "content-type": "text/html" } });
+        },
+      },
+    } as never;
+    const req = new Request("https://api.example/v1/connectors/oauth/callback?code=c1&state=s1", { headers: { cookie: "session=secret", authorization: "Bearer x" } });
+    const res = await handleConnectorsCallback(req, env, "req_1");
+    expect(res.status).toBe(200);
+    expect(calls[0]!.url).toBe("https://agents.internal/v1/connectors/oauth/callback?code=c1&state=s1");
+    const headers = new Headers(calls[0]!.init.headers);
+    expect(headers.get("cookie")).toBeNull();
+    expect(headers.get("authorization")).toBeNull();
+    expect((await handleConnectorsCallback(new Request("https://api.example/v1/connectors/oauth/callback", { method: "POST" }), env, "req_2")).status).toBe(405);
+  });
+});

@@ -1,5 +1,5 @@
 // Rendered to wrangler.jsonc by tooling/wire/render.mjs (BF6 deploy-time wiring).
-// Runtime secret: VAULT_KEK_V1 (decrypts MCP bearer tokens).
+// Runtime secret: VAULT_KEK_V1 (decrypts MCP bearer tokens and OAuth token sets).
 {
   "name": "agentdesk-connectors-worker",
   "compatibility_date": "2025-05-01",
@@ -26,7 +26,9 @@
     "stage": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "stage"
+        "ENVIRONMENT": "stage",
+        "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.agentdesk.example.com,https://agentdesk-web-console-next-stage.openproduct.workers.dev"
       },
       "d1_databases": [
         {
@@ -47,7 +49,9 @@
     "prod": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "prod"
+        "ENVIRONMENT": "prod",
+        "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://prod.agentdesk.example.com,https://agentdesk-web-console-next-prod.openproduct.workers.dev"
       },
       "d1_databases": [
         {
