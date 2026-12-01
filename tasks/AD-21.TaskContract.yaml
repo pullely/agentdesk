@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-21
+  title: "OAuth 2.1 for MCP clients, with agent picking on a consent screen"
+spec:
+  goal: "An MCP client such as Claude Code connects to an agentdesk agent with no pasted key: agent-mcp-worker publishes protected-resource and authorization-server metadata, registers public clients dynamically, and runs the authorization-code flow with PKCE S256. The person consents in the console, picking the organization and the agents they can act as (view-only agents cannot be picked; all-agents is opt-in). Codes are one-use, access tokens last an hour, refresh tokens rotate; the connection is an MCP client like a key, so revoking it ends every token."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/api-edge/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/sdk/**"
+    - "tests/agent-mcp-worker/**"
+    - "tests/api-edge/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "a client completes register → authorize → consent → token with PKCE and lists only the picked agent (test)"
+    - "codes are one-use, refresh tokens rotate, and revoking the connection makes its access token 401 (test)"
+    - "on stage and prod the metadata endpoints answer and /mcp without a token answers 401 naming the metadata"
+  gates: []

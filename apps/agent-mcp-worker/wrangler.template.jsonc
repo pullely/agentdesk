@@ -22,7 +22,8 @@
       "workers_dev": true,
       "vars": {
         "ENVIRONMENT": "stage",
-        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-stage.openproduct.workers.dev"
+        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-stage.openproduct.workers.dev",
+        "CONSOLE_URL": "https://agentdesk-web-console-next-stage.openproduct.workers.dev"
       },
       "d1_databases": [
         {
@@ -40,7 +41,8 @@
       "workers_dev": true,
       "vars": {
         "ENVIRONMENT": "prod",
-        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-prod.openproduct.workers.dev"
+        "PUBLIC_HOST": "agentdesk-agent-mcp-worker-prod.openproduct.workers.dev",
+        "CONSOLE_URL": "https://agentdesk-web-console-next-prod.openproduct.workers.dev"
       },
       "d1_databases": [
         {
