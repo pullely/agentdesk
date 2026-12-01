@@ -3,7 +3,7 @@ import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { authorize, parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { clientFromAccessToken } from "./oauth.js";
-import { agentSummary, publicAgentId, runTool, ToolError, TOOLS, type Agent } from "./tools.js";
+import { agentSummary, grantedTools, NeedsApproval, publicAgentId, runTool, ToolError, TOOLS, type Agent, type ToolDef } from "./tools.js";
 
 // POST /mcp — Streamable HTTP (MCP 2025-06-18), JSON responses. A client
 // authenticates with an agent API key (or, AD-21, an OAuth access token) and
@@ -103,13 +103,25 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
     case "tools/list": {
       // A tool is offered when at least one granted agent allows its capability.
       const offered = TOOLS.filter((t) => t.capability === null || agents.some((a) => capsOf.get(a.projectId)![t.capability!] !== "off"));
-      return respond(rpcResult(msg.id, { tools: offered.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })) }));
+      const list = offered.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+      // The agents' own granted tools, under their own names (tools.use).
+      const seen = new Set(list.map((t) => t.name));
+      for (const a of agents) {
+        if (capsOf.get(a.projectId)!["tools.use"] === "off") continue;
+        for (const t of await grantedTools(env, orgId, a.projectId)) {
+          if (seen.has(t.name)) continue;
+          seen.add(t.name);
+          const schema = { ...t.inputSchema, properties: { ...((t.inputSchema.properties as object) ?? {}), agent: { type: "string", description: "Which agent's tool: its id (prj_…) or name." } } };
+          list.push({ name: t.name, description: t.description, inputSchema: schema });
+        }
+      }
+      return respond(rpcResult(msg.id, { tools: list }));
     }
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
       const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
-      const def = TOOLS.find((t) => t.name === name);
-      if (!def) return respond(rpcError(msg.id, -32602, `Unknown tool: ${name}`));
+      const def: ToolDef = TOOLS.find((t) => t.name === name) ?? { name, capability: "tools.use", write: true, description: "", inputSchema: {} };
+      if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(name)) return respond(rpcError(msg.id, -32602, `Unknown tool: ${name}`));
       if (name === "agent_list") return respond(rpcResult(msg.id, textResult(agents.map((a) => agentSummary(a, capsOf.get(a.projectId)!)))));
       if (name === "approval_status") {
         const id = parsePublicId(String(args.id ?? ""), "mca");
@@ -124,12 +136,15 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       if (!agent) return respond(rpcResult(msg.id, textResult(want ? `This connection cannot act as "${want}".` : "Several agents are granted: say which with the agent argument (see agent_list).", true)));
       const mode = capsOf.get(agent.projectId)![def.capability!];
       const input = Object.fromEntries(Object.entries(args).filter(([k]) => k !== "agent"));
+      // agent_ask and the agent's own tools run inside agent-runtime, which
+      // records the run itself; this records one only when nothing runs.
+      const runtimeBacked = name === "agent_ask" || !TOOLS.some((t) => t.name === name);
       const started = Date.now();
-      const published = await repo.getVersionByStatus(orgId, agent.projectId, "published");
-      const runId = await repo.startRun({ orgId, projectId: agent.projectId, configVersionId: published?.id ?? null, env: "prod", source: "api", model: `mcp:${client.name}`.slice(0, 120) });
-      await mcp.setRunClient(orgId, runId, client.id);
-      const finish = async (status: "completed" | "failed" | "suspended", decision: "allow" | "deny" | "approve", io: unknown, error: string | null = null) =>
-        repo.finishRun(orgId, runId, {
+      const record = async (status: "completed" | "failed" | "suspended", decision: "allow" | "deny" | "approve", io: unknown, error: string | null = null) => {
+        const published = await repo.getVersionByStatus(orgId, agent.projectId, "published");
+        const runId = await repo.startRun({ orgId, projectId: agent.projectId, configVersionId: published?.id ?? null, env: "prod", source: "api", model: `mcp:${client.name}`.slice(0, 120) });
+        await mcp.setRunClient(orgId, runId, client.id);
+        await repo.finishRun(orgId, runId, {
           status,
           tokensIn: 0,
           tokensOut: 0,
@@ -137,33 +152,36 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
           error,
           steps: [{ kind: "tool", tool: `mcp.${name}`, policyDecision: decision, durationMs: Date.now() - started, io: io as never }],
         });
-
-      if (mode === "off") {
-        await finish("failed", "deny", { input }, "capability off");
-        return respond(rpcResult(msg.id, textResult(`${agent.name} does not allow ${def.capability} over MCP.`, true)));
-      }
-      if (mode === "approve" && def.write) {
+      };
+      const askFirst = async (why: string) => {
         const approval = await mcp.createApproval({ orgId, projectId: agent.projectId, clientId: client.id, tool: name, input });
-        await finish("suspended", "approve", { input, approval: toPublicId("mca", approval.id) });
+        await record("suspended", "approve", { input, approval: toPublicId("mca", approval.id) });
         return respond(
           rpcResult(
             msg.id,
             textResult({
               status: "waiting_for_approval",
               id: toPublicId("mca", approval.id),
-              message: `${agent.name} asks first before ${name}: the person who connected ${client.name} approves it on the agent's MCP tab in agentdesk. Check with approval_status.`,
+              message: `${why} The person who connected ${client.name} approves it on ${agent.name}'s MCP tab in agentdesk. Check with approval_status.`,
             }),
           ),
         );
+      };
+
+      if (mode === "off") {
+        await record("failed", "deny", { input }, "capability off");
+        return respond(rpcResult(msg.id, textResult(`${agent.name} does not allow ${def.capability} over MCP.`, true)));
       }
+      if (mode === "approve" && def.write) return askFirst(`${agent.name} asks first before ${name}.`);
       try {
         const out = await runTool(env, { repo, mcp, orgId, client, agents }, agent, name, input);
-        await finish("completed", "allow", { input, output: def.write ? out : "(read)" });
+        if (!runtimeBacked) await record("completed", "allow", { input, output: def.write ? out : "(read)" });
         return respond(rpcResult(msg.id, textResult(out)));
       } catch (e) {
+        if (e instanceof NeedsApproval) return askFirst(`${agent.name}'s ${name} asks first.`);
         const message = e instanceof ToolError ? e.message : "The call failed.";
         if (!(e instanceof ToolError)) console.error("agent-mcp: tool failed", (e as Error).message);
-        await finish("failed", "allow", { input }, message);
+        if (!runtimeBacked) await record("failed", "allow", { input }, message);
         return respond(rpcResult(msg.id, textResult(message, true)));
       }
     }

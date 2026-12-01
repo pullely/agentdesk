@@ -58,6 +58,13 @@ export const TOOLS: ToolDef[] = [
     inputSchema: obj({ channel: { type: "string" }, ts: { type: "string" }, name: { type: "string", description: "emoji name without colons" } }, ["channel", "ts", "name"]),
   },
   {
+    name: "agent_ask",
+    capability: "agent.ask",
+    write: true,
+    description: "Ask the agent itself: it answers with its own instructions, model and tools (its published version), as it would in Slack.",
+    inputSchema: obj({ question: { type: "string", maxLength: 8000 } }, ["question"]),
+  },
+  {
     name: "approval_status",
     capability: null,
     write: false,
@@ -67,6 +74,28 @@ export const TOOLS: ToolDef[] = [
 ];
 
 export class ToolError extends Error {}
+
+/** The agent's own policy says this call asks first (a tool granted "ask first"). */
+export class NeedsApproval extends Error {}
+
+/** A call into the agent itself, through agent-runtime (AD-22). */
+export async function runtime(env: Env, path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (!env.AGENT_RUNTIME) throw new ToolError("The agent runtime is not reachable in this environment.");
+  const res = await env.AGENT_RUNTIME.fetch(`https://agent-runtime.internal${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const out = (await res.json().catch(() => null)) as { data?: Record<string, unknown>; error?: { message?: string } } | null;
+  if (!res.ok || !out?.data) throw new ToolError(out?.error?.message ?? `The agent could not run (${res.status}).`);
+  return out.data;
+}
+
+/** The agent's granted tools, as MCP tools (each takes the agent argument too). */
+export async function grantedTools(env: Env, orgId: string, projectId: string): Promise<{ name: string; description: string; inputSchema: Record<string, unknown> }[]> {
+  try {
+    const data = await runtime(env, "/internal/mcp/tools", { orgId, projectId });
+    return ((data.tools as { name: string; description: string; inputSchema: Record<string, unknown> }[]) ?? []).filter((t) => !TOOLS.some((d) => d.name === t.name));
+  } catch {
+    return [];
+  }
+}
 
 const str = (v: unknown, name: string, max = 4000): string => {
   if (typeof v !== "string" || !v.trim()) throw new ToolError(`${name} is required`);
@@ -81,6 +110,7 @@ export async function runTool(
   agent: Agent,
   tool: string,
   args: Record<string, unknown>,
+  opts: { approved?: boolean } = {},
 ): Promise<unknown> {
   const { repo, mcp, orgId, client } = ctx;
   const inChannel = async (channel: string) => (await mcp.agentChannels(orgId, agent.projectId)).find((c) => c.channelId === channel) ?? null;
@@ -134,8 +164,20 @@ export async function runTool(
       if (!out.ok && out.error !== "already_reacted") throw new ToolError(`Slack: ${out.error ?? "error"}`);
       return { reacted: true };
     }
-    default:
-      throw new ToolError(`Unknown tool ${tool}`);
+    case "agent_ask": {
+      const data = await runtime(env, "/internal/mcp/ask", { orgId, projectId: agent.projectId, question: str(args.question, "question", 8000), client: client.name });
+      if (typeof data.runId === "string") await mcp.setRunClient(orgId, data.runId, client.id);
+      return { answer: data.reply, status: data.status };
+    }
+    default: {
+      // One of the agent's granted tools, through its own policy.
+      const data = await runtime(env, "/internal/mcp/tool", { orgId, projectId: agent.projectId, tool, arguments: args, approved: opts.approved === true, client: client.name });
+      if (data.decision === "deny") throw new ToolError(String(data.reason ?? "The agent's policy does not allow this call."));
+      if (data.decision === "approve") throw new NeedsApproval(String(data.reason ?? "This tool asks first."));
+      if (typeof data.runId === "string") await mcp.setRunClient(orgId, data.runId, client.id);
+      if (typeof data.error === "string") throw new ToolError(data.error);
+      return data.output;
+    }
   }
 }
 

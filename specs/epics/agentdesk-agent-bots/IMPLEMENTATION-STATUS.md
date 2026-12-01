@@ -8,7 +8,8 @@ the code departed from `design.md`.
 | AD0 — the spec | ✅ Shipped 2026-11-22 | pullely/agentdesk#3 |
 | AD1 — MVP | ✅ Landed on stage and prod 2026-12-01; end-to-end Slack and playground verification waits on two human steps (`WAITING.md`) | #5 (AD-2), #6 (AD-3), #7 (AD-11), #8 (AD-4), #9 (AD-12), #10 (AD-5), #11 (AD-6), #12 (AD-7), #13 (BASE-4); re-plan #14 (AD-13), #15 (AD-15), #16 (AD-14), #17 (AD-16) |
 | AD2 — approvals and catalog connectors | ✅ Landed on stage and prod 2026-12-01; a live Slack approval and a live OAuth provider wait on the same human steps | #18 (AD-8), #19 (AD-9) |
-| AD3 — custom apps, publishing, plans | ✅ Landed on stage and prod 2026-12-01; a real own-app creation needs a person's Slack configuration token | #21 (AD-17), #20 (AD-18), AD-19 (this PR) |
+| AD3 — custom apps, publishing, plans | ✅ Landed on stage and prod 2026-12-01; a real own-app creation needs a person's Slack configuration token | #21 (AD-17), #20 (AD-18), #22 (AD-19) |
+| AD5 — agents over MCP | ✅ Landed on stage and prod 2026-12-01; a real Claude Code sign-in needs a signed-in agentdesk user | #23 (AD-20), #24 (AD-21), AD-22 (this PR) |
 | AD4 — hardening | Not started | |
 
 ## AD1 — what is live
@@ -86,6 +87,32 @@ answers 401 without a session.
 - A real `apps.manifest.create` call is unverified live (it needs a
   person's configuration token); its request and response follow Slack's
   docs as read on 2026-12-01, and the App Manifest API is marked beta.
+
+## AD5 — what is live
+
+| Piece | Where | Verified |
+|---|---|---|
+| agent-mcp-worker (AD-20, #23) | `https://agentdesk-agent-mcp-worker-{stage,prod}.openproduct.workers.dev/mcp` (Streamable HTTP, MCP 2025-06-18); agent API keys (`adk_`, hash only); `agent_list`, `inbox_list`, `thread_read`, `channel_list`, `message_post`, `reaction_add`, `approval_status`; per-agent capabilities; the person's access re-checked per call; ask-first approvals on the MCP tab; every call a run; migration `250_agent_mcp`; `agent.mcp.manage`; console MCP tab | deployed on both; `/mcp` without a key 401, `/health` 200; 7 tests at merge |
+| OAuth 2.1 (AD-21, #24) | RFC 9728/8414 metadata, RFC 7591 registration (public clients, https or loopback), code + PKCE S256 → one-use codes, 1 h access / rotating 30-day refresh tokens (hashed, migration `260`); console consent `/mcp/authorize` with agent picking (view-only greyed, all-agents opt-in) | 5 tests (one-use codes, rotation, revoke → 401) |
+| The agent itself (AD-22) | runtime `/internal/mcp/{tools,ask,tool}`: `agent_ask` runs the published version; the agent's granted tools re-exposed under their own names and run through its OPA policy; a tool granted ask-first waits for the person, and approval never widens a deny | runtime 19, agent-mcp 15 tests |
+
+**AD5 departures.**
+
+- **Ask first is decided on the agent's MCP tab, not in a Slack DM.** A
+  console person has no known Slack identity to DM; the tab's "Waiting for
+  you" list is the person who connected the client, and only they can
+  decide. A Slack DM can follow once people link their Slack user.
+- **The "via" line is fixed** (`_via <client> (MCP)_`), not configurable,
+  and does not name the person.
+- **An org admin cannot yet disable "all agents I can access"** for the
+  org; it is off by default on the consent screen.
+- **Per-client post rate limits** are not built; posts are bounded by
+  ask-first and the plan's run quota at the gateway does not apply to MCP
+  calls yet (AD4).
+- **MCP runs are `source = api`** with `model = mcp:<client>` and
+  `mcp_client_id`: widening the `source` CHECK would rebuild `agent_runs`.
+- **The consent page loses its place on sign-in**: a person who is not
+  signed in signs in, then starts again from the client.
 
 ## Departures from the design
 

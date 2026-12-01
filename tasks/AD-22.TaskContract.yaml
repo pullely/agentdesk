@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-22
+  title: "agent_ask and the agent's own tools over MCP"
+spec:
+  goal: "An MCP client can ask the agent itself (agent_ask runs its published version — instructions, model, tools) and use the agent's granted tools under their own names, each through the agent's own OPA policy. A tool granted ask-first waits for the person who connected the client; approval never widens a deny. Each call is one run in the agent's Runs naming the client. Records AD5 as landed."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/agent-runtime-worker/**"
+    - "tests/agent-mcp-worker/**"
+    - "tests/agent-runtime-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "agent_ask returns the agent's answer from its published version (runtime test)"
+    - "a granted tool runs through the policy; an ask-first tool waits and then runs approved; a denied call stays denied (runtime + agent-mcp tests)"
+    - "agent-mcp-worker deploys with its AGENT_RUNTIME binding on stage and prod"
+  gates: []

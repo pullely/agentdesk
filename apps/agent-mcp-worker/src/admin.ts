@@ -158,7 +158,7 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
           const project = (await repo.projectInOrg(g.orgId, g.projectId))!;
           let result: unknown;
           try {
-            result = await runTool(env, { repo, mcp, orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input);
+            result = await runTool(env, { repo, mcp, orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
           } catch (e) {
             result = { error: e instanceof ToolError ? e.message : "The call failed." };
           }

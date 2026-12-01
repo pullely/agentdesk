@@ -105,7 +105,7 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "agentdesk" } });
     expect(init.headers.get("mcp-session-id")).toBeTruthy();
     const tools = (await rpc(env, created.key, "tools/list")).json.result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "approval_status"]);
+    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "approval_status"]);
     const listed = await call(env, created.key, "agent_list");
     expect(listed.value).toEqual([{ id: AGENT, name: "Ops bot", slug: "ops", capabilities: { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow" } }]);
     const tab = ((await (await worker.fetch(admin("GET", base), env)).json()) as any).data;
@@ -175,6 +175,71 @@ describe("agent-mcp-worker (AD-20)", () => {
     denied.clear();
     expect((await worker.fetch(admin("DELETE", `${base}/clients/${created.client.id}`), env)).status).toBe(200);
     expect((await rpc(env, created.key, "tools/list")).status).toBe(401);
+  });
+
+  describe("the agent itself (AD-22)", () => {
+    const runtimeFake = (db: DatabaseSync) => {
+      const calls: { path: string; body: any }[] = [];
+      const fetcher = {
+        fetch: jest.fn(async (url: string, init?: RequestInit) => {
+          const path = new URL(url).pathname;
+          const body = JSON.parse(String(init?.body));
+          calls.push({ path, body });
+          const run = () => {
+            const id = crypto.randomUUID();
+            db.prepare("INSERT INTO agent_runs (id, org_id, project_id, source, status) VALUES (?, ?, ?, 'api', 'completed')").run(id, ORG, PRJ);
+            return id;
+          };
+          if (path === "/internal/mcp/tools") return Response.json({ data: { tools: [{ name: "getWeather", description: "Weather", inputSchema: { type: "object", properties: { city: { type: "string" } } } }, { name: "bash", description: "Shell", inputSchema: { type: "object", properties: {} } }] } });
+          if (path === "/internal/mcp/ask") return Response.json({ data: { reply: `Answer to: ${body.question}`, status: "completed", runId: run() } });
+          if (body.tool === "getWeather") return Response.json({ data: { decision: "allow", output: "sunny", runId: run() } });
+          if (body.tool === "bash") return Response.json({ data: body.approved ? { decision: "allow", output: "ran", runId: run() } : { decision: "approve", reason: "bash asks first" } });
+          return Response.json({ data: { decision: "deny", reason: "not allowed" } });
+        }),
+      } as unknown as Fetcher;
+      return { calls, fetcher };
+    };
+
+    it("asks the agent and offers its granted tools, each call one run naming the client", async () => {
+      const { env, db, repo } = await setup();
+      const rt = runtimeFake(db);
+      env.AGENT_RUNTIME = rt.fetcher;
+      const { key } = await newKey(env);
+      const tools = (await rpc(env, key, "tools/list")).json.result.tools;
+      expect(tools.map((t: any) => t.name)).toEqual(expect.arrayContaining(["agent_ask", "getWeather", "bash"]));
+      expect(tools.find((t: any) => t.name === "getWeather").inputSchema.properties).toHaveProperty("agent");
+      expect((await call(env, key, "agent_ask", { question: "status?" })).value).toEqual({ answer: "Answer to: status?", status: "completed" });
+      expect((await call(env, key, "getWeather", { city: "Kochi" })).text).toBe("sunny");
+      expect(rt.calls.find((c) => c.path === "/internal/mcp/tool")!.body).toMatchObject({ projectId: PRJ, tool: "getWeather", arguments: { city: "Kochi" }, approved: false, client: "Claude Code" });
+      // The runtime's runs carry the client; no second run per call.
+      const runs = await repo.listRuns(ORG, PRJ);
+      expect(runs).toHaveLength(2);
+      expect(db.prepare("SELECT COUNT(*) AS n FROM agent_runs WHERE mcp_client_id IS NOT NULL").get()).toMatchObject({ n: 2 });
+      expect((await call(env, key, "writeFile", {})).isError).toBe(true);
+    });
+
+    it("a tool granted ask-first waits for the person, then runs approved", async () => {
+      const { env, db } = await setup();
+      const rt = runtimeFake(db);
+      env.AGENT_RUNTIME = rt.fetcher;
+      const { key } = await newKey(env);
+      const asked = await call(env, key, "bash", { command: "ls" });
+      expect(asked.value).toMatchObject({ status: "waiting_for_approval" });
+      const r = await worker.fetch(admin("POST", `${base}/approvals/${asked.value.id}`, { approved: true }), env);
+      expect(((await r.json()) as any).data.result).toBe("ran");
+      expect(rt.calls.filter((c) => c.body.tool === "bash").map((c) => c.body.approved)).toEqual([false, true]);
+    });
+
+    it("tools.use off hides the agent's tools", async () => {
+      const { env, db } = await setup();
+      env.AGENT_RUNTIME = runtimeFake(db).fetcher;
+      const { key } = await newKey(env);
+      await worker.fetch(admin("PUT", base, { capabilities: { "tools.use": "off", "agent.ask": "off" } }), env);
+      const names = (await rpc(env, key, "tools/list")).json.result.tools.map((t: any) => t.name);
+      expect(names).not.toContain("getWeather");
+      expect(names).not.toContain("agent_ask");
+      expect((await call(env, key, "getWeather", {})).isError).toBe(true);
+    });
   });
 
   it("lists and revokes the org's clients", async () => {

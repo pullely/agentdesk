@@ -4,6 +4,7 @@ import { fail, invalid, ok, readJson, requestIdOf, toPublicId } from "@saas/work
 import type { Env } from "./env.js";
 import { loadBot, repoFor, runTurn } from "./engine.js";
 import { threadName, type SlackTurn } from "./thread-agent.js";
+import { handleMcpDoor } from "./mcp-door.js";
 
 export { ThreadAgent } from "./thread-agent.js";
 
@@ -60,6 +61,10 @@ export default {
         });
         return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
       }
+
+      // The agent behind its MCP door (AD-22): its tools, a turn, one tool call.
+      const door = await handleMcpDoor(request, env, pathname, requestId);
+      if (door) return door;
 
       if (request.method === "POST" && pathname === "/internal/playground") {
         const body = await readJson<{ orgId?: string; projectId?: string; messages?: ModelMessage[]; userName?: string }>(request);
