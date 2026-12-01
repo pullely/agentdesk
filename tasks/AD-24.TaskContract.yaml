@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-24
+  title: "Load test: the Slack ack and the ThreadAgent FIFO, with the report committed"
+spec:
+  goal: "Two in-process harnesses drive the real gateway and ThreadAgent code under bursts — thousands of signed events across hundreds of channels, and hundreds of threads each sent a burst of turns — measuring ack latency, hand-off latency, queue depth and drain throughput, and asserting every event is acked once and every turn answered once in order. They run small in CI; the report size numbers are committed with what they do not measure."
+  affects:
+    - "tests/slack-gateway-worker/**"
+    - "tests/agent-runtime-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the load test report (turns/s, p95 ack latency, queue depth) is committed (specs/epics/agentdesk-agent-bots/load-test.md)"
+    - "both harnesses run in CI at a small size and pass"
+  gates: []
