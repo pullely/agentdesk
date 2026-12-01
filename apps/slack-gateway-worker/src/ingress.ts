@@ -119,17 +119,17 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
 
   // Which bot answers here. A BYO app is one bot; the shared app routes by binding.
   let projectId: string | null = null;
-  let envName: "stage" | "prod" = "prod";
+  let runs: "draft" | "published" = "published";
   if (inst.mode === "byo" && inst.projectId) {
     projectId = inst.projectId;
     const b = await v.repo.resolveBinding(inst.orgId, inst.teamId, trigger === "dm" ? "" : event.channel, trigger);
-    if (b) envName = b.env;
+    if (b) runs = b.runs;
     else if (trigger === "all") return text("ok");
   } else {
     const b = await v.repo.resolveBinding(inst.orgId, inst.teamId, trigger === "dm" ? "" : event.channel, trigger);
     if (!b) return text("ok");
     projectId = b.projectId;
-    envName = b.env;
+    runs = b.runs;
   }
   // A plain channel message with only a mention binding is the app_mention's job.
   if (trigger === "all" && inst.botUserId && event.text?.includes(`<@${inst.botUserId}>`)) return text("ok");
@@ -138,7 +138,8 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
   await handOff(env, ctx, {
     orgId: inst.orgId,
     projectId: projectId!,
-    env: envName,
+    env: runs === "draft" ? "stage" : "prod",
+    runs,
     apiAppId: inst.apiAppId,
     teamId: inst.teamId,
     channelId: event.channel,
@@ -186,7 +187,8 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
       await handOff(env, ctx, {
         orgId: inst.orgId,
         projectId: binding.projectId,
-        env: binding.env,
+        env: binding.runs === "draft" ? "stage" : "prod",
+        runs: binding.runs,
         apiAppId: inst.apiAppId,
         teamId: inst.teamId,
         channelId: channel,

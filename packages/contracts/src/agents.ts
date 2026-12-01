@@ -149,7 +149,37 @@ export interface SlackBinding {
   teamId: string;
   /** "" = the bot's DMs. */
   channelId: string;
-  env: "stage" | "prod";
+  /** Which version this channel runs (AD-14). */
+  runs: "draft" | "published";
   trigger: "mention" | "all" | "command" | "dm";
   commandSlug: string | null;
+}
+
+/** An agent: a bot backed by a hidden project (AD-14). `id` is the project's public id. */
+export interface AgentSummary {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  description: string | null;
+  status: "draft" | "live";
+  draftVersion: number | null;
+  publishedVersion: number | null;
+  hasUnpublishedChanges: boolean;
+  channels: SlackBinding[];
+  toolsGranted: number;
+  runsThisWeek: number;
+  createdAt: string;
+}
+
+export interface AgentTemplate {
+  id: string;
+  name: string;
+  description: string;
+  tools: string;
+}
+
+export interface CreateAgentRequest {
+  name: string;
+  template?: string;
+  channel?: { teamId: string; channelId?: string; trigger: "mention" | "all" | "dm" | "command"; commandSlug?: string };
 }

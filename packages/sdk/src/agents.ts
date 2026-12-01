@@ -1,5 +1,8 @@
 import type {
   AgentRun,
+  AgentSummary,
+  AgentTemplate,
+  CreateAgentRequest,
   Bot,
   BotConfigVersion,
   BotProfile,
@@ -28,6 +31,20 @@ const p = (orgId: string, projectId: string) => `${o(orgId)}/projects/${encodeUR
  */
 export class AgentsClient {
   constructor(private readonly transport: Transport) {}
+
+  // ── agents (AD-14) ────────────────────────────────────────
+  listAgents(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentSummary[]>({ method: "GET", path: `${o(orgId)}/agents` }, opts);
+  }
+  listTemplates(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentTemplate[]>({ method: "GET", path: `${o(orgId)}/agent-templates` }, opts);
+  }
+  createAgent(orgId: string, body: CreateAgentRequest, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; name: string; template: string; status: "draft" }>({ method: "POST", path: `${o(orgId)}/agents`, body }, opts);
+  }
+  deleteAgent(orgId: string, agentId: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; deleted: boolean }>({ method: "DELETE", path: `${o(orgId)}/agents/${encodeURIComponent(agentId)}` }, opts);
+  }
 
   // ── bots ──────────────────────────────────────────────────
   listBots(orgId: string, opts: RequestOptions = {}) {

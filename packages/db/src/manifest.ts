@@ -192,5 +192,14 @@ export const manifest: MigrationManifest = {
       description:
         "agentdesk agent bots foundation (AD-2) — per-org vault keys and envelope-encrypted secrets, BYOK model keys, bot profiles and versioned configs, Slack installations and bindings, MCP connector servers, grants and user tokens, agent runs and their steps",
     },
+    {
+      id: "210_agents_binding_runs",
+      context: "agents",
+      path: "210_agents_binding_runs/up.sql",
+      checksum:
+        "597ff4b73a947136ef1f691369b9ccf74316f9b789163469772d688d5d649dcb",
+      description:
+        "Slack bindings say which version a channel runs (draft | published) instead of an environment (AD-14); env kept in step for compatibility",
+    },
   ],
 };

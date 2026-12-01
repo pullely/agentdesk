@@ -3,6 +3,8 @@ export interface Env {
   PLATFORM_DB?: D1Database;
   MEMBERSHIP_WORKER?: Fetcher;
   POLICY_WORKER?: Fetcher;
+  /** projects-worker: an agent's hidden project is created and archived there (AD-14). */
+  PROJECTS_WORKER?: Fetcher;
   /** agent-runtime-worker: runs the playground on the draft config (AD-4). */
   AGENT_RUNTIME?: Fetcher;
 }

@@ -121,7 +121,7 @@ describe("agents repository (200_agents_foundation)", () => {
       { teamId: "T1", channelId: "", env: "prod", trigger: "dm", commandSlug: null },
       { teamId: "T1", channelId: "", env: "prod", trigger: "command", commandSlug: "ops" },
     ]);
-    expect((await r.resolveBinding("o1", "T1", "C1", "mention"))!.projectId).toBe("p1");
+    expect((await r.resolveBinding("o1", "T1", "C1", "mention"))!).toMatchObject({ projectId: "p1", runs: "published" });
     expect(await r.resolveBinding("o1", "T1", "C9", "mention")).toBeNull();
     expect((await r.resolveBinding("o1", "T1", "", "dm"))!.projectId).toBe("p1");
     expect((await r.resolveCommand("o1", "T1", "ops"))!.projectId).toBe("p1");
