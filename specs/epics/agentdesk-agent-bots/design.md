@@ -8,16 +8,37 @@ baseline's and is reused unchanged.
 
 ## 1. Tenancy
 
-Cirrus models **org → projects → environments**; agentdesk maps onto it
-without a new hierarchy.
+Cirrus models **org → projects → environments**. agentdesk keeps the org and
+the project and drops the environment from the product (revised in AD-13,
+2026-12-01):
 
-| Cirrus entity | Bot meaning | Owner |
+| Concept the user sees | What backs it | Owner |
 |---|---|---|
-| Organization (`membership-worker`) | the customer: members, roles, plan, BYOK keys, MCP connections, Slack installations | existing |
-| Project (`projects-worker`) | **one bot**: profile, versioned config, tool grants, Slack bindings | existing + `bots-worker` |
-| Environment `stage` / `prod` | `stage` runs the **draft** config (playground, a test channel); `prod` runs the **published** one | existing |
-| Slack workspace installation | linked to one org; one workspace can hold several of its bots | new, `slack-gateway-worker` |
-| Channel / DM binding | which bot answers where | new, `slack-gateway-worker` |
+| **Organization** — the customer: members, roles, plan, model keys, connectors, **Slack connections** | Cirrus organization (`membership-worker`) | existing |
+| **Agent** — one bot: name, avatar, instructions, model, tool grants, channels, MCP access | **one Cirrus project per agent**, created and archived with it; the word "project" never appears in the UI | existing + `bots-worker` |
+| **Draft** and **published versions** of an agent | `bots_config_versions` (one draft, immutable published history, roll back) | `bots-worker` |
+| **Slack connection** — a Slack workspace connected to the org | `slack_installations` (org-owned) | `slack-gateway-worker` |
+| **Channel** — where an agent answers, and whether it runs the draft or the published version | `slack_bindings` | `slack-gateway-worker` |
+
+- **Agent = project.** The project keeps what it already gives: per-agent
+  roles (`project_admin` on one agent only), usage and billing per agent
+  (`metering` resource id), an audit subject. A new agent creates its
+  project; deleting the agent archives it. Grouping agents later is tags,
+  not another level.
+- **No environments for agents.** Stage/prod remain how agentdesk itself is
+  deployed, nothing more. What a user meant by "stage" is the **draft**: the
+  test chat, and any channel bound with *runs the draft* (e.g.
+  `#ops-sandbox`). Every other channel runs the **published** version.
+  `slack_bindings.env` (`stage`/`prod`) is read as `runs: draft|published`;
+  the column is renamed `runs` in the AD-14 migration. No
+  `projects_environments` rows are created for agents.
+- **Slack is connected to the organization**, never to an agent or a
+  person. One org may connect several workspaces; **a Slack workspace (team)
+  belongs to one org at a time** — a second org's install is refused, naming
+  the org that holds it, so two customers' agents can never share a
+  workspace. The installer is recorded but the connection outlives them;
+  only `provider_key.manage` holders disconnect it. Enterprise Grid keeps
+  `enterprise_id` for later.
 
 Rules, enforced in three places:
 
@@ -40,6 +61,35 @@ Rules, enforced in three places:
 **Config is versioned and immutable once published.** A thread pins the
 version it started with, so an edit mid-conversation never changes a turn in
 flight.
+
+## 1b. An agent's identity in Slack: shared app first, its own app as an upgrade
+
+- **Default — no manifest, no registration.** A new agent answers through
+  the org's connection to the shared **agentdesk** app as soon as it is
+  published, with its own name and icon on every message
+  (`chat:write.customize`). This keeps "first answer in one sitting".
+  Constraint: every agent shares one @handle, so a channel binds **one**
+  agent for @mentions; a second agent in that channel is reached with
+  `/agent <name>`.
+- **Upgrade — "Give this agent its own Slack app"** (paid tier, from the
+  agent's Channels tab): its own @handle, avatar, DMs and App Home.
+  1. agentdesk **generates the agent's manifest**: display name,
+     description, minimal bot scopes, and request URLs scoped to the agent
+     (`/slack/apps/{agent}/events`, `/commands`, `/interactivity`,
+     `/oauth/callback`).
+  2. **Preferred:** the admin pastes a Slack *app configuration token*
+     once (short-lived, never stored after use); agentdesk calls
+     `apps.manifest.create`, then the admin clicks **Install** and OAuth
+     returns the bot token — no credential is copied by hand. The app's
+     client secret and signing secret come back from the API and go to the
+     vault.
+  3. **Fallback:** "Create in Slack" opens Slack's create-from-manifest
+     page with the manifest prefilled (exact link format verified before
+     build), the admin installs, then pastes the bot token and signing
+     secret.
+  4. Both store an installation with `mode = byo`, `project_id` = the agent,
+     secrets in the vault; routing is by `api_app_id`. Removing the upgrade
+     returns the agent to the shared app.
 
 ## 2. The resources
 
@@ -268,7 +318,7 @@ the account (AI Gateway auto-creates a gateway named in the request). Workers
 AI models are allow-listed to tool-calling ones. Keys are verified on save
 with a model-list call.
 
-## 6. MCP connectivity
+## 6. MCP connectivity — agents as MCP clients
 
 The org registers a remote MCP server once (`connectors_servers`); each bot
 is granted a subset of its tools (`connectors_grants`). `agent-runtime` is
@@ -290,7 +340,66 @@ tokens are reused across turns.
   sandboxed bash/readFile/writeFile, searchWeb with a BYO Exa key) are
   offered through the same grant model as a server named `builtin`.
 
-## 7. The console
+## 7. Agents over MCP — every agent is also an MCP server
+
+Anything an agent can do in Slack, a client connected over MCP can do **as
+that agent**: Claude Code, Cursor, another company agent, a script. The
+agent stays the unit of identity, permission and audit; MCP is a second door
+to it, beside Slack.
+
+**The server.** A new `agent-mcp-worker` serves Streamable HTTP at
+`https://<agentdesk>/mcp` (one endpoint for every org). A connection is
+authorised **for one agent**:
+- **OAuth 2.1** (the MCP authorization spec, with dynamic client
+  registration): the user signs in to agentdesk, picks the agent and the
+  capabilities to allow, and the token carries `(org, agent, scopes,
+  granted_by)`.
+- **Agent API keys** for headless clients: a service principal bound to one
+  agent, created on the agent's MCP tab, shown once.
+
+**The tools**, offered only when the capability is on and filtered by the
+agent's grants:
+
+| Tool | Capability | Reads / writes |
+|---|---|---|
+| `inbox_list({since?, kind?})` — messages that @mention the agent, DMs to it, and new replies in threads it is in | `slack.read` | read |
+| `thread_read({channel, thread_ts})` — a thread **the agent is part of** | `slack.read` | read |
+| `channel_list()` — channels the agent is bound to or a member of | `slack.read` | read |
+| `message_post({channel, text, thread_ts?})` — post as the agent | `slack.post` | write |
+| `reaction_add({channel, ts, name})` | `slack.post` | write |
+| `agent_ask({question, thread?})` — run the agent itself (its instructions, model and tools) and return its answer | `agent.ask` | runs a turn |
+| the agent's granted tools (built-in and connector), re-exposed under the same names | `tools.use` | as granted |
+
+**The boundary — where the agent is present, nothing wider.** Reads are
+limited to mentions of the agent, its DMs, threads it has posted in, and
+channels it is bound to; never arbitrary channel history. Writes go only to
+those channels. The gateway already sees every event for bound channels;
+it writes a metadata row per relevant message (`agent_inbox`: org, agent,
+channel, ts, thread_ts, author, kind — no text), and text is fetched on
+demand with the agent's token, or from the `ThreadAgent`'s memory for
+threads it answered. Retention follows the plan (7–90 days).
+
+**Same gate, same record.** Every MCP call goes through the agent's OPA
+policy with `source: "mcp"` and the client's name in the input:
+- per-capability modes on the MCP tab: **Off / Allow / Ask first**;
+  defaults: `slack.read` allow, `agent.ask` allow, `slack.post` **ask
+  first**, `tools.use` follows each tool's own grant (an *ask first* tool
+  asks the person who authorised the client, in Slack DM);
+- messages posted over MCP carry a small context line ("via Claude Code ·
+  on behalf of @priya"), configurable but on by default;
+- Slack text returned to a client is marked untrusted, exactly as in the
+  agent loop;
+- per-client rate limits (posts/minute) and the plan's run quota apply;
+- every call is a run (`source = mcp`, client, granted_by) with its steps,
+  in the agent's Runs.
+
+**Data.** `agent_mcp_clients` (id, org, agent, name, kind oauth|key,
+scopes, granted_by, last_used_at, revoked_at), `agent_inbox` (above);
+tokens in the vault. New permission `agent.mcp.manage` (owner, admin,
+project admin of that agent).
+
+
+## 8. The console
 
 Org level, a new **Agents** area:
 - **Slack** — connected workspaces, "Add to Slack" (shared app), uninstall.
@@ -298,7 +407,8 @@ Org level, a new **Agents** area:
 - **Connectors** — add a remote MCP URL (none/bearer), its tools, sync, health.
 - **Usage** — runs, tokens, tool calls by bot (`metering-worker`).
 
-Project level, the project page becomes a **bot builder**:
+Project level, the project page becomes the **agent builder** (the console
+calls it an agent; the project is hidden):
 - **Agent** — name, description, avatar URL; system prompt editor with
   variables; model picker (only providers with a valid key); temperature;
   max steps.
@@ -307,8 +417,11 @@ Project level, the project page becomes a **bot builder**:
 - **Playground** — chat with the draft config, with the tool-call trace.
 - **Runs** — list with status, model, tokens, latency; a run's step trace.
 - **Publish** — publish the draft (AD1); diff and rollback (AD3).
+- **Channels** also offers **Give this agent its own Slack app** (§1b).
+- **MCP access** — the endpoint, connected clients (revoke), per-capability
+  Off / Allow / Ask first, and Connect a client (§7).
 
-## 8. Events, secrets and integrations
+## 9. Events, secrets and integrations
 
 Audit events to `events-worker`: `bot.config.updated`, `bot.published`,
 `bot.rolled_back`, `model_key.added|removed|verified`,
@@ -322,7 +435,7 @@ Worker secrets (set with `orun secrets set`, by name only): `VAULT_KEK_V1`
 (slack-gateway-worker; the shared app). Slack `app_uninstalled` /
 `tokens_revoked` wipe the installation's tokens.
 
-## 9. The alternative rejected
+## 10. The alternative rejected
 
 **Keep ai-slackbot's single Worker and add tenancy to it** — one Hono app
 answering `/api/events` with `waitUntil`, a table of workspaces, and env-var
@@ -339,11 +452,11 @@ Workers), and **AI Gateway stored provider keys** instead of our vault (removes
 the vault from the model path but per-org keys at our tenant count need
 checking against its limits; revisit in AD3).
 
-## 10. Out of scope
+## 11. Out of scope
 
 - Hosted customer-written MCP servers (Workers for Platforms) — later epic.
 - Teams, Discord, email channels — the `ThreadAgent` is channel-agnostic, the
   adapters are not built.
-- Exposing a bot as an MCP server or `POST /v1/bots/:id/chat` — later.
+- A plain HTTP chat API (`POST /v1/bots/:id/chat`) — MCP (§7) covers it.
 - Python/JS in the bash tool (Cloudflare Sandbox) — later, as a paid tool.
 - A template gallery of starter agents — AD4 ships the prompts as docs only.

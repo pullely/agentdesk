@@ -66,6 +66,24 @@ gateway with one ephemeral notice.
 - `POST …/bot/rollback {version: 1}` changes the next turn's behaviour
 - a free org past its monthly runs gets one ephemeral notice and no run
 
+## AD5 — agents over MCP (proposed 2026-12-01, AD-13)
+
+Every agent is also an MCP server (design §7): `agent-mcp-worker` with
+OAuth 2.1 and agent API keys; `inbox_list`, `thread_read`, `channel_list`,
+`message_post`, `reaction_add`, `agent_ask` and the agent's granted tools;
+the `agent_inbox` metadata index written by the gateway; the MCP access tab;
+`agent.mcp.manage`. The same OPA gate with `source: mcp`; posts default to
+ask first.
+
+**Done when**
+- Claude Code connects to `…/mcp`, completes OAuth for one agent, and lists
+  only the tools that agent's capabilities and grants allow
+- `inbox_list` returns a message that @mentioned the agent and nothing from
+  a channel the agent is not in
+- `message_post` posts as the agent after the authorising person approves it,
+  with the "via" line, and the call shows in the agent's Runs
+- revoking the client on the MCP tab makes its next call 401
+
 ## AD4 — hardening
 
 Prompt-injection suite (tool output and Slack content that try to exfiltrate
@@ -89,7 +107,16 @@ AD-6 can land after AD-4 in either order with AD-5; the runtime treats a bot
 with no MCP grants as built-ins only. AD-7 lands last in AD1 because it is the
 surface over all of them. AD2 needs AD-5's interactivity route and AD-6's
 grants. AD3's BYO app needs AD-5's installation model; its quotas need
-metering from AD-4. AD4 hardens what exists.
+metering from AD-4. AD5 (agents over MCP) needs AD2's approvals, because
+posting as the agent defaults to ask first; it can run in parallel with AD3.
+AD4 hardens what exists, the MCP door included.
+
+**AD-13 (2026-12-01) re-plan.** Agents replace projects and environments in
+the product (design §1): AD-14 renames `slack_bindings.env` to `runs`
+(draft|published), creates an agent's project with it, stops creating
+environments for agents, and moves the console's wording; it lands before
+AD2. The own-Slack-app upgrade (§1b) is AD3's BYO app, now with the
+generated manifest and the configuration-token path.
 
 A real Slack round trip needs a Slack app created by a human (the shared
 app's signing secret, client id and client secret). Until it exists the
