@@ -107,6 +107,30 @@ export function repoFor(env: Env): { db: SqlExecutor; repo: AgentsRepository } {
   return { db, repo: createAgentsRepository(db) };
 }
 
+/** The bot's granted tools (built-in and connector) and the grants the policy reads. */
+export async function toolsFor(
+  env: Env,
+  repo: AgentsRepository,
+  vault: ReturnType<typeof createVault> | null,
+  bot: LoadedBot,
+  orgId: string,
+  projectId: string,
+  person: { slackUserId?: string | undefined; onAuthNeeded?: (server: string, authorizeUrl: string) => void } = {},
+): Promise<{ tools: ToolSet; grants: Grants }> {
+  const { grants, builtinGranted, mcpGrants } = compileGrants(bot.grants);
+  let searchWeb;
+  if (builtinGranted.includes("searchWeb") && vault) {
+    const exa = (await repo.listModelKeys(orgId)).find((k) => k.provider === "exa" && k.status === "valid");
+    const exaKey = exa ? await vault.get(orgId, exa.secretId) : null;
+    searchWeb = exaSearch(exaKey);
+  }
+  const tools: ToolSet = {
+    ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}) })),
+    ...(await mcpToolsFor(env, repo, orgId, projectId, mcpGrants, grants, person)),
+  };
+  return { tools, grants };
+}
+
 export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promise<TurnResult> {
   const { db, repo } = repoFor(env);
   const started = Date.now();
@@ -146,22 +170,12 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     });
 
     // The tools: only granted ones reach the model.
-    const { grants, builtinGranted, mcpGrants } = compileGrants(bot.grants);
-    let searchWeb;
-    if (builtinGranted.includes("searchWeb") && vault) {
-      const exa = (await repo.listModelKeys(input.orgId)).find((k) => k.provider === "exa" && k.status === "valid");
-      const exaKey = exa ? await vault.get(input.orgId, exa.secretId) : null;
-      searchWeb = exaSearch(exaKey);
-    }
-    const tools: ToolSet = {
-      ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}) })),
-      ...(await mcpToolsFor(env, repo, input.orgId, input.projectId, mcpGrants, grants, {
-        slackUserId: input.slackUserId,
-        onAuthNeeded: (server, authorizeUrl) => {
-          if (!authLinks.some((l) => l.server === server)) authLinks.push({ server, authorizeUrl });
-        },
-      })),
-    };
+    const { tools, grants } = await toolsFor(env, repo, vault, bot, input.orgId, input.projectId, {
+      slackUserId: input.slackUserId,
+      onAuthNeeded: (server, authorizeUrl) => {
+        if (!authLinks.some((l) => l.server === server)) authLinks.push({ server, authorizeUrl });
+      },
+    });
 
     const system = buildSystemPrompt({
       botPrompt: bot.version.systemPrompt,

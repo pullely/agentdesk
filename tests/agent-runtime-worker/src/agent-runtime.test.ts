@@ -104,6 +104,52 @@ describe("playground (POST /internal/playground)", () => {
   });
 });
 
+describe("the MCP door (AD-22)", () => {
+  const grants = [
+    { serverId: "builtin", toolName: "getWeather", mode: "allow" as const },
+    { serverId: "builtin", toolName: "bash", mode: "approve" as const },
+  ];
+
+  it("refuses an agent that was never published", async () => {
+    const { env } = await setup({ grants, publish: false });
+    expect((await post(env, "/internal/mcp/tools", { orgId: ORG, projectId: PRJ })).status).toBe(409);
+  });
+
+  it("lists the published agent's granted tools with their schemas", async () => {
+    const { env } = await setup({ grants, publish: true });
+    const r = (await (await post(env, "/internal/mcp/tools", { orgId: ORG, projectId: PRJ })).json()) as any;
+    expect(r.data.tools.map((t: any) => t.name).sort()).toEqual(["bash", "getWeather"]);
+    expect(r.data.tools.find((t: any) => t.name === "bash").inputSchema).toMatchObject({ type: "object" });
+  });
+
+  it("asks the agent itself on its published version, as a run", async () => {
+    const { env, repo } = await setup({ grants, publish: true });
+    const r = (await (await post(env, "/internal/mcp/ask", { orgId: ORG, projectId: PRJ, question: "hello there", client: "Claude Code" })).json()) as any;
+    expect(r.data).toMatchObject({ status: "completed" });
+    expect(r.data.reply).toContain("Echo: hello there");
+    const run = (await repo.listRuns(ORG, PRJ))[0]!;
+    expect(run).toMatchObject({ source: "api", status: "completed" });
+  });
+
+  it("runs one granted tool through the policy: allow runs, ask-first waits until approved, ungranted is refused", async () => {
+    const { env, repo } = await setup({ grants, publish: true });
+    const weather = (await (await post(env, "/internal/mcp/tool", { orgId: ORG, projectId: PRJ, tool: "getWeather", arguments: { city: "Kochi" } })).json()) as any;
+    expect(weather.data.decision).toBe("allow");
+    expect(weather.data.runId).toBeTruthy();
+    const ask = (await (await post(env, "/internal/mcp/tool", { orgId: ORG, projectId: PRJ, tool: "bash", arguments: { command: "echo door-ok" } })).json()) as any;
+    expect(ask.data.decision).toBe("approve");
+    const ran = (await (await post(env, "/internal/mcp/tool", { orgId: ORG, projectId: PRJ, tool: "bash", arguments: { command: "echo door-ok" }, approved: true })).json()) as any;
+    expect(ran.data).toMatchObject({ decision: "allow" });
+    expect(ran.data.output).toContain("door-ok");
+    // Approval never widens the policy: a denied command stays denied.
+    const denied = (await (await post(env, "/internal/mcp/tool", { orgId: ORG, projectId: PRJ, tool: "bash", arguments: { command: "curl http://169.254.169.254/" }, approved: true })).json()) as any;
+    expect(denied.data.decision).toBe("deny");
+    expect((await post(env, "/internal/mcp/tool", { orgId: ORG, projectId: PRJ, tool: "writeFile", arguments: {} })).status).toBe(404);
+    const runs = await repo.listRuns(ORG, PRJ);
+    expect(runs.map((r) => r.status).sort()).toEqual(["completed", "completed"]);
+  });
+});
+
 describe("ThreadAgent", () => {
   let slackCalls: { method: string; body: any }[];
   let fetchSpy: ReturnType<typeof jest.spyOn>;

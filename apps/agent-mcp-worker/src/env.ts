@@ -7,6 +7,8 @@ export interface Env {
   PLATFORM_DB?: D1Database;
   MEMBERSHIP_WORKER?: Fetcher;
   POLICY_WORKER?: Fetcher;
+  /** agent-runtime-worker: agent_ask and the agent's own tools (AD-22). */
+  AGENT_RUNTIME?: Fetcher;
   /** Vault key-encryption keys (the agent's Slack token). */
   VAULT_KEK_V1?: string;
   VAULT_KEK_V2?: string;
