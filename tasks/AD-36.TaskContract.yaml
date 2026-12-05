@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-36
+  title: "Make tools granted after publishing reach the playground and Publish"
+spec:
+  goal: "On stage, BrokeCRM tools allowed on an agent after v2 was published never reached the model: with no draft the playground ran the published version on its frozen (empty) grant snapshot, and a grant change opened no draft, so the console showed nothing to publish and Slack could never get them. The playground now runs on the live grants even when it falls back to the published version, a grant change that differs from what is live opens a draft, and the console refreshes the header after saving tools."
+  affects:
+    - "apps/agent-runtime-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
+    - "tests/agent-runtime-worker/**"
+    - "tests/bots-worker/**"
+    - "tasks/**"
+  doneWhen:
+    - "with no draft, the playground offers the model the live grants; the published snapshot is unchanged"
+    - "a grant change that differs from the published grants opens a draft carrying the published prompt; the same grants do not"
+    - "after the deploy, on stage the agent's playground calls a BrokeCRM tool"
+  gates: []

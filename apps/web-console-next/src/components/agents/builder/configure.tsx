@@ -241,6 +241,8 @@ function useGrants(orgId: string, projectId: string) {
       return false;
     }
     queryClient.setQueryData(key, r.data);
+    // A change opens a draft (AD-36): refetch the agent so the header offers Publish.
+    void queryClient.invalidateQueries({ queryKey: ["agents", "bot", orgId, projectId] });
     return true;
   };
   return { grants, save };

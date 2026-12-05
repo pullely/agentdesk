@@ -120,6 +120,25 @@ describe("bots-worker (AD-3)", () => {
     expect(audited.n).toBe(2);
   });
 
+  it("opens a draft when the grants change after publishing, so Publish can take them live (AD-36)", async () => {
+    const { env, repo } = setup();
+    const weather = [{ serverId: "builtin", toolName: "getWeather", mode: "allow" }];
+    await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "first" });
+    await call(env, "PUT", `${base}/grants`, { grants: weather });
+    await call(env, "POST", `${base}/bot/publish`);
+    expect(await repo.getVersionByStatus(ORG_A, PRJ_A, "draft")).toBeNull();
+    // The same grants again, in any order: nothing to publish.
+    await call(env, "PUT", `${base}/grants`, { grants: weather });
+    expect(await repo.getVersionByStatus(ORG_A, PRJ_A, "draft")).toBeNull();
+    // A real change: a draft opens, carrying the published prompt.
+    await call(env, "PUT", `${base}/grants`, { grants: [...weather, { serverId: "builtin", toolName: "throwDice", mode: "allow" }] });
+    const draft = await repo.getVersionByStatus(ORG_A, PRJ_A, "draft");
+    expect(draft).toMatchObject({ version: 2, systemPrompt: "first" });
+    const r = await call(env, "POST", `${base}/bot/publish`);
+    expect(r.status).toBe(200);
+    expect((await repo.getVersionByStatus(ORG_A, PRJ_A, "published"))!.toolGrants.map((g) => g.toolName).sort()).toEqual(["getWeather", "throwDice"]);
+  });
+
   it("rolls back to an earlier published version, keeping the draft (AD-18)", async () => {
     const { env, db } = setup();
     await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "first" });

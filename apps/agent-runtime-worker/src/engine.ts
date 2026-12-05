@@ -50,8 +50,12 @@ export async function loadBot(repo: AgentsRepository, orgId: string, projectId: 
   if (!version || version.projectId !== projectId) return null;
   const [profile, project] = await Promise.all([repo.getProfile(orgId, projectId), repo.projectInOrg(orgId, projectId)]);
   // The draft runs on the live grants (what the builder is editing); a
-  // published version on the grants snapshotted when it was published.
-  const grants = version.status === "draft" ? await repo.listGrants(orgId, projectId) : version.toolGrants;
+  // published version on the grants snapshotted when it was published. The
+  // playground asks for the draft and, when there is none, runs the published
+  // prompt and model — still on the live grants, so a tool just granted can be
+  // tried before it is published (AD-36).
+  const live = choice.kind === "draft" || version.status === "draft";
+  const grants = live ? await repo.listGrants(orgId, projectId) : version.toolGrants;
   return {
     version,
     displayName: profile?.displayName ?? project?.name ?? "agentdesk bot",
