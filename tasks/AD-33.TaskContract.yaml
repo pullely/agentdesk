@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-33
+  title: "Make Save draft show at once, and keep toasts off the playground"
+spec:
+  goal: "On stage, Save draft took ~4 s to show: the console wrote the profile, then the draft (~2.8 s), then refetched the bot, so the version line and Publish button looked stuck. Saving now writes both together (an unchanged profile is not written) and puts the saved draft into the cache at once. Toasts move from bottom-right, where 'Draft saved' covered the playground's Send button, to top-centre under the top bar."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "saveDraft starts both writes before either ends, skips an unchanged profile, names which write failed; withSavedDraft puts the draft in the cached bot"
+    - "after the deploy, on stage the header shows the new draft version as soon as the save returns, and the toast leaves the playground uncovered"
+  gates: []

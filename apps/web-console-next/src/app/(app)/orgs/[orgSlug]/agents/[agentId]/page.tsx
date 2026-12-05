@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import type { AgentMcp, McpCapabilityMode, McpCapabilityName, AgentRun, BotConfigVersion, GrantMode, SlackBinding, ToolGrant } from "@saas/contracts/agents";
+import type { AgentMcp, McpCapabilityMode, McpCapabilityName, AgentRun, Bot, BotConfigVersion, BotProfile, GrantMode, SlackBinding, ToolGrant } from "@saas/contracts/agents";
+import { useQueryClient } from "@tanstack/react-query";
 import { OrgScope } from "@/components/shell/org-scope";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { agentColor, initials } from "@/components/agents/identity";
+import { saveDraft, withSavedDraft } from "@/components/agents/save-draft";
 
 // agentdesk (AD-16) — the agent builder: its instructions and model, tools,
 // channels and runs on the left, a live test of the draft on the right, and
@@ -42,7 +44,9 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
   const { client } = useSession();
   const { toast } = useToast();
   const router = useRouter();
-  const bot = useApiQuery(["agents", "bot", orgId, projectId], () => wrap(() => client.agents.getBot(orgId, projectId)));
+  const queryClient = useQueryClient();
+  const botKey = ["agents", "bot", orgId, projectId];
+  const bot = useApiQuery(botKey, () => wrap(() => client.agents.getBot(orgId, projectId)));
   const keys = useApiQuery(["agents", "keys", orgId], () => wrap(() => client.agents.listModelKeys(orgId)));
   const draft = bot.data?.draft ?? bot.data?.published ?? null;
   const name = bot.data?.profile?.displayName ?? "Agent";
@@ -111,7 +115,11 @@ function Builder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string
                 displayName={name}
                 avatarUrl={bot.data?.profile?.avatarUrl ?? ""}
                 keys={(keys.data ?? []).filter((k) => k.provider !== "exa" && k.status === "valid")}
-                onSaved={() => {
+                profileExists={Boolean(bot.data?.profile)}
+                onSaved={(saved) => {
+                  // AD-33: show the saved draft at once (version line, Publish
+                  // button), then confirm with a refetch.
+                  queryClient.setQueryData<Bot>(botKey, (old) => withSavedDraft(old, saved));
                   bot.reload();
                   toast({ kind: "success", title: "Draft saved" });
                 }}
@@ -227,7 +235,8 @@ function AgentTab(props: {
   displayName: string;
   avatarUrl: string;
   keys: { id: string; label: string; provider: string; last4: string }[];
-  onSaved: () => void;
+  profileExists: boolean;
+  onSaved: (saved: { draft: BotConfigVersion; profile: BotProfile | null }) => void;
 }) {
   const { client } = useSession();
   const { toast } = useToast();
@@ -243,19 +252,21 @@ function AgentTab(props: {
 
   const save = async () => {
     setSaving(true);
-    const profile = await wrap(() => client.agents.updateProfile(props.orgId, props.projectId, { displayName: name, ...(avatar ? { avatarUrl: avatar } : {}) }));
-    const r = await wrap(() =>
-      client.agents.updateDraft(props.orgId, props.projectId, {
-        systemPrompt: prompt,
-        modelRef,
-        providerKeyId: byok ? keyId || null : null,
-        params: { temperature: Number(temperature), maxSteps: Number(maxSteps) },
-      }),
+    const r = await saveDraft(
+      {
+        updateProfile: (body) => wrap(() => client.agents.updateProfile(props.orgId, props.projectId, body)),
+        updateDraft: (body) => wrap(() => client.agents.updateDraft(props.orgId, props.projectId, body)),
+      },
+      {
+        profileExists: props.profileExists,
+        before: { displayName: props.displayName, avatarUrl: props.avatarUrl },
+        profile: { displayName: name, avatarUrl: avatar },
+        draft: { systemPrompt: prompt, modelRef, providerKeyId: byok ? keyId || null : null, params: { temperature: Number(temperature), maxSteps: Number(maxSteps) } },
+      },
     );
     setSaving(false);
-    if (!profile.ok) return toast({ kind: "error", title: "Profile not saved", description: profile.error.message });
-    if (!r.ok) return toast({ kind: "error", title: "Draft not saved", description: r.error.message });
-    props.onSaved();
+    if (!r.ok) return toast({ kind: "error", title: r.title, description: r.message });
+    props.onSaved({ draft: r.draft, profile: r.profile });
   };
 
   return (
