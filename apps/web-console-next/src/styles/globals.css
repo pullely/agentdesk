@@ -4,87 +4,17 @@
 
 @layer base {
   :root {
-    /* agentdesk (AD-16): Lato, an ink-navy rail, coral actions, teal for
-       allowed/live, indigo for ask-first — none of Slack's own colours. */
-    --font-sans: var(--font-lato), "Helvetica Neue", Helvetica, Arial, sans-serif;
+    /* agentdesk console redesign (CR-2): Inter, neutral greys, blue actions,
+       an orange brand mark. The colour tokens live in styles/theme.ts and are
+       inlined by the root layout for light (:root) and dark (.dark). */
+    --font-sans: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
-
-    /* Light theme — "paper" surface */
-    --background: 0 0% 100%;
-    --foreground: 300 2% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 300 2% 11%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 300 2% 11%;
-    --primary: 21 88% 40%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 97%;
-    --secondary-foreground: 300 2% 11%;
-    --muted: 0 0% 97%;
-    --muted-foreground: 300 1% 38%;
-    --accent: 0 0% 95%;
-    --accent-foreground: 300 2% 11%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 26 83% 14%;
-    --success: 175 77% 26%;
-    --success-foreground: 0 0% 100%;
-    --border: 0 0% 87%;
-    --input: 0 0% 80%;
-    --ring: 21 88% 40%;
-    --radius: 0.5rem;
-  }
-
-  .dark {
-    /* Dark theme — "Linear/Vercel" carbon */
-    --background: 240 10% 4%;
-    --foreground: 0 0% 98%;
-    --card: 240 8% 7%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 8% 7%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 21 90% 58%;
-    --primary-foreground: 240 10% 4%;
-    --secondary: 240 6% 12%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 6% 12%;
-    --muted-foreground: 240 5% 64%;
-    --accent: 240 6% 14%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 75% 60%;
-    --destructive-foreground: 0 0% 98%;
-    --warning: 38 95% 60%;
-    --warning-foreground: 26 83% 10%;
-    --success: 174 60% 45%;
-    --success-foreground: 0 0% 100%;
-    --border: 240 6% 16%;
-    --input: 240 6% 16%;
-    --ring: 21 90% 58%;
-  }
-
-  /* The rail: an ink-navy scope. Components inside it keep their classes;
-     the variables they read change. */
-  .app-rail,
-  .dark .app-rail {
-    --background: 209 52% 16%;
-    --card: 209 52% 16%;
-    --foreground: 0 0% 100%;
-    --card-foreground: 0 0% 100%;
-    --muted: 209 40% 22%;
-    --muted-foreground: 209 25% 80%;
-    --accent: 209 40% 24%;
-    --accent-foreground: 0 0% 100%;
-    --border: 209 35% 26%;
-    --input: 209 35% 30%;
-    --secondary: 209 40% 22%;
-    --secondary-foreground: 0 0% 100%;
-    background-color: hsl(209 52% 16%);
-    color: hsl(0 0% 100%);
+    --radius: 0.375rem;
   }
 
   h1, h2, h3 {
-    font-weight: 900;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 
   * {
@@ -94,6 +24,7 @@
   body {
     @apply bg-background text-foreground antialiased;
     font-family: var(--font-sans);
+    font-size: 14px;
     -webkit-font-smoothing: antialiased;
   }
   ::selection {

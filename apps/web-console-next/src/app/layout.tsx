@@ -1,12 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Lato } from "next/font/google";
+import { Inter } from "next/font/google";
 import "../styles/globals.css";
+import { themeCss } from "../styles/theme";
 import { Providers } from "./providers";
 import { headers } from "next/headers";
 import { consoleTitle, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
 
-// agentdesk's type (AD-16), self-hosted by next/font at build time.
-const lato = Lato({ weight: ["400", "700", "900"], subsets: ["latin"], variable: "--font-lato", display: "swap" });
+// The console's type (CR-2), self-hosted by next/font at build time.
+const inter = Inter({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 // The product's identity for this request, from the Worker's `vars` (OpenNext
 // copies them into process.env per request), falling back to the compiled-in
@@ -41,7 +42,7 @@ export const viewport: Viewport = {
   viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+    { media: "(prefers-color-scheme: dark)", color: "#1d1d1d" },
   ],
 };
 
@@ -57,7 +58,11 @@ export const dynamic = "force-dynamic";
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const config = await requestConfig();
   return (
-    <html lang="en" suppressHydrationWarning className={lato.variable}>
+    <html lang="en" suppressHydrationWarning className={inter.variable}>
+      <head>
+        {/* Colour tokens for light and dark (styles/theme.ts), before first paint. */}
+        <style dangerouslySetInnerHTML={{ __html: themeCss() }} />
+      </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         {/*
           esbuild's `keepNames` helper (`__name`) is referenced by the

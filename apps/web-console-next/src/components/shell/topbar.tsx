@@ -25,6 +25,11 @@ export function Topbar() {
   const router = useRouter();
   const { theme, setTheme } = useTheme();
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
+  // next-themes only knows the theme after mount; until then render the
+  // dark default's label so the server and first client render agree.
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+  const isDark = !mounted || theme === "dark";
 
   return (
     <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md pt-safe">
@@ -53,8 +58,17 @@ export function Topbar() {
             {isLocked ? `locked · ${target.name}` : `target · ${target.name}`}
           </Badge>
 
-          {/* Theme toggle lives in the profile menu (sidebar account chip on
-              desktop; account menu / drawer on mobile), not the topbar. */}
+          {/* CR-2: Light/Dark sits in the top bar; the account menus keep theirs. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light" : "Switch to dark"}
+            className="hidden gap-1.5 sm:inline-flex"
+          >
+            {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+            {isDark ? "Light" : "Dark"}
+          </Button>
 
           {/* Account lives in the sidebar chip on desktop; the topbar account
               menu is mobile-only (the sidebar is a drawer there). */}

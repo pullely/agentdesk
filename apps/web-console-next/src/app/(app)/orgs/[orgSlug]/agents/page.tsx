@@ -69,7 +69,7 @@ function Inner({ orgId, orgSlug }: { orgId: string; orgSlug: string }) {
               {setup.map((s) => (
                 <Link key={s.title} href={`/orgs/${orgSlug}/connections`} className="rounded-lg border p-3 transition-colors hover:border-primary">
                   <div className="flex items-center gap-2 text-sm font-bold">
-                    <span className={s.done ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-success text-white" : "inline-block h-5 w-5 rounded-full border-2 border-input"}>
+                    <span className={s.done ? "inline-flex h-5 w-5 items-center justify-center rounded-full bg-success text-success-foreground" : "inline-block h-5 w-5 rounded-full border-2 border-input"}>
                       {s.done ? <Check className="h-3 w-3" /> : null}
                     </span>
                     {s.title}
