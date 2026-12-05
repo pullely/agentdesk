@@ -9,7 +9,7 @@
 <style>
 /* VOICE: a shipped product screen, quiet and exact; the console's own Cloudflare-style tokens.
    IDEA: the agentdesk console itself, opened on crmAgent, once at desktop width and once on a phone.
-   PICTURE: the builder at full width (outline | form | test pane), and a phone running the native layout.
+   PICTURE: the builder at full width (sub-tabs | section | test pane), and a phone running the native layout.
    COLOUR and TYPE: theme.ts greys, blue #0051c3 / #82b6ff actions, orange #f6821f brand mark; Inter 400/500/600.
    LAYOUT: review bar, then the chosen view filling the pane; on a real phone the phone layout runs full screen. */
 :root{color-scheme:light dark;
@@ -55,12 +55,13 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tabs button{padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--sub);white-space:nowrap}
 .tabs button.on{border-color:var(--pri);color:var(--ink);font-weight:500}.tabs small{color:var(--sub);margin-left:5px}
 .work{display:grid;grid-template-columns:176px minmax(0,1fr) clamp(360px,30vw,560px);gap:20px;padding:16px 24px 0;overflow:hidden}
-.outline{list-style:none;margin:0;padding:0;font-size:13px}
-.outline a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--sub);text-decoration:none}
-.outline a:hover{background:var(--accent);color:var(--ink)}
-.dot{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--card)}.dot svg{width:10px;height:10px;stroke-width:3.5}
+.subtabs{display:flex;flex-direction:column;gap:2px;font-size:14px;align-self:start;border-left:1px solid var(--line)}
+.subtabs button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--sub);text-align:left}
+.subtabs button:hover{color:var(--ink);background:var(--accent)}
+.subtabs button.on{border-left-color:var(--pri);color:var(--ink);font-weight:500;background:color-mix(in srgb,var(--pri) 8%,transparent)}
+.subtabs small{font-size:12px;color:var(--sub);font-weight:400}
 .form{overflow-y:auto;padding-bottom:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
-@media(min-width:1500px){.form{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-column:1/-1}}
+.form .sec[hidden]{display:none}.form .it2{min-height:min(52vh,520px)}
 .sec{background:var(--card);border:1px solid var(--line);border-radius:8px}
 .sec>header{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
 .sec h3{margin:0;font-size:15px;font-weight:600}.sec header span{margin-left:auto;color:var(--sub);font-size:13px}
@@ -159,7 +160,7 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
 <header class="rv">
   <h1>Agent builder · review</h1>
   <div class="seg" role="group" aria-label="View"><button id="vD" aria-pressed="true">Desktop</button><button id="vP" aria-pressed="false">Phone</button></div>
-  <p>Desktop: the builder fills the screen, with a wider test pane and a two-column form on wide screens. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
+  <p>Desktop: the builder fills the screen, with a wider test pane, and Configure uses sub-tabs (one section at a time) instead of a checklist. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
 </header>
 
 <main>
@@ -176,22 +177,22 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
     </div>
     <div class="tabs" role="tablist"><button class="on">Configure</button><button>Runs<small>32</small></button><button>Versions</button><button>MCP access</button></div>
     <div class="work">
-      <ol class="outline">
-        <li><a href="#d-details"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Details</a></li><li><a href="#d-instr"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Instructions</a></li>
-        <li><a href="#d-model"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Model</a></li><li><a href="#d-tools"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Tools</a></li>
-        <li><a href="#d-where"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Where it answers</a></li>
-      </ol>
+      <div class="subtabs" role="tablist" aria-label="Configure sections" aria-orientation="vertical">
+        <button role="tab" class="on" data-p="d-details">Details</button><button role="tab" data-p="d-instr">Instructions</button>
+        <button role="tab" data-p="d-model">Model<small class="mdl">glm-5.3</small></button><button role="tab" data-p="d-tools">Tools<small>7</small></button>
+        <button role="tab" data-p="d-where">Where it answers<small>2</small></button>
+      </div>
       <div class="form">
         <section class="sec" id="d-details"><header><h3>Details</h3></header><div class="sb">
           <div class="two"><label class="f">Name in Slack<input class="in nmi" value="crmAgent"></label><label class="f">Avatar URL (https)<input class="in" value="https://api.dicebear.com/9.x/bottts/svg?seed=crm"></label></div>
           <label class="f">Description<input class="in" placeholder="What it does, in a line. Shown in the Agents list."></label></div></section>
-        <section class="sec" id="d-model"><header><h3>Model</h3><span>Workers AI · included</span></header><div class="sb"><div class="models" id="dModels"></div>
+        <section class="sec" id="d-model" hidden><header><h3>Model</h3><span>Workers AI · included</span></header><div class="sb"><div class="models" id="dModels"></div>
           <div class="two"><label class="f">Temperature<input class="in" value="0.3"></label><label class="f">Max steps<input class="in" value="8"></label></div></div></section>
-        <section class="sec wide" id="d-instr"><header><h3>Instructions</h3><span class="cc">95 characters</span></header><div class="sb">
+        <section class="sec" id="d-instr" hidden><header><h3>Instructions</h3><span class="cc">95 characters</span></header><div class="sb">
           <textarea class="in mono it2" aria-label="Instructions">You are {{bot_name}}, a helpful assistant for the Sourceplane team. Answer briefly and clearly.</textarea>
           <div class="vars">Variables: <code class="u">{{bot_name}}</code><code>{{user_name}}</code><code>{{channel}}</code><code>{{date}}</code><span style="margin-left:auto">agentdesk puts its safety preamble first.</span></div></div></section>
-        <section class="sec" id="d-tools"><header><h3>Tools</h3><span>7 granted</span></header><div class="sb"><div class="rows" id="dTools"></div><div><button class="btn o">+ Add tools</button></div></div></section>
-        <section class="sec" id="d-where"><header><h3>Where it answers</h3><span>2 in Slack</span></header><div class="sb"><div class="rows">
+        <section class="sec" id="d-tools" hidden><header><h3>Tools</h3><span>7 granted</span></header><div class="sb"><div class="rows" id="dTools"></div><div><button class="btn o">+ Add tools</button></div></div></section>
+        <section class="sec" id="d-where" hidden><header><h3>Where it answers</h3><span>2 in Slack</span></header><div class="sb"><div class="rows">
           <div class="row"><span class="nm">@mention in #sales<small>Runs the published version</small></span></div>
           <div class="row"><span class="nm">Direct messages<small>Runs the published version</small></span></div></div><div><button class="btn o">+ Add a channel</button></div></div></section>
       </div>
@@ -218,10 +219,10 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
       <div class="grp"><label class="li"><span>Name</span><input class="nmi" value="crmAgent"></label><label class="li"><span>Avatar</span><input value="dicebear.com/…" readonly></label><button class="li" data-s="desc"><span class="k">Description<small>Not set</small></span><svg class="i chev"><use href="#i-r"/></svg></button></div>
       <p class="gh">How it works</p>
       <div class="grp">
-        <button class="li" data-s="instr"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Instructions<small class="ip">You are {{bot_name}}, a helpful assistant…</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
-        <button class="li" data-s="model"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Model<small class="mp">glm-5.3 · Workers AI</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
-        <button class="li" data-s="tools"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Tools<small class="tp">7 granted · 2 ask first</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
-        <button class="li" data-s="where"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Where it answers<small>@mention in #sales, DMs</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="instr"><span class="k">Instructions<small class="ip">You are {{bot_name}}, a helpful assistant…</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="model"><span class="k">Model<small class="mp">glm-5.3 · Workers AI</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="tools"><span class="k">Tools<small class="tp">7 granted · 2 ask first</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="where"><span class="k">Where it answers<small>@mention in #sales, DMs</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
       </div>
       <p class="gh">&nbsp;</p>
       <div class="grp"><button class="li bad">Delete agent</button></div>
@@ -245,7 +246,7 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
     <ol>
       <li><b>The breadcrumb names the agent.</b> It reads tetete › Agents › crmAgent, and the back button returns to Agents.</li>
       <li><b>The app bar holds the identity:</b> mark, name, Live and version. The tabs become pills you can scroll.</li>
-      <li><b>Grouped rows replace the long form.</b> Short fields edit inline. Instructions, Model, Tools and Where it answers each open a full-height sheet with Cancel and Done.</li>
+      <li><b>Grouped rows replace the long form, with no checkmarks.</b> Short fields edit inline. Instructions, Model, Tools and Where it answers each open a full-height sheet with Cancel and Done.</li>
       <li><b>Tools:</b> tapping a mode opens an action sheet (Allow, Ask first, Off), instead of a three-way control too small to tap.</li>
       <li><b>Test, Save and Publish sit in a bar pinned above the home indicator.</b> Test opens the test pane full screen (right).</li>
       <li>Inputs use 16px text so iOS doesn't zoom, and every target is at least 44px.</li>
@@ -273,7 +274,7 @@ try{if(localStorage.getItem("abv")==="p")show(true)}catch(e){}
 
 /* desktop */
 const drawModels=()=>{$("#dModels").innerHTML=MODELS.map(([n,s],i)=>`<button class="mc${i===model?" on":""}" data-i="${i}" role="radio" aria-checked="${i===model}"><i></i><span>${n}<small>${s}</small></span></button>`).join("")};
-$("#dModels").onclick=e=>{const b=e.target.closest(".mc");if(!b)return;model=+b.dataset.i;drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;markDirty()};
+$("#dModels").onclick=e=>{const b=e.target.closest(".mc");if(!b)return;model=+b.dataset.i;drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];markDirty()};
 const drawTools=()=>{$("#dTools").innerHTML=TOOLS.map(([n,d,m],i)=>`<div class="row"><span style="color:var(--sub)">${ico("w")}</span><span class="nm"><span class="mono">${n}</span><small>brokecrm · ${d}</small></span><span class="ms" role="radiogroup" aria-label="${n} mode">${["allow","approve","off"].map(k=>`<button data-i="${i}" data-m="${k}" class="${m===k?{allow:"a",approve:"q",off:"x"}[k]:""}" aria-checked="${m===k}" role="radio">${LBL[k]}</button>`).join("")}</span></div>`).join("");
   const n=TOOLS.filter(t=>t[2]!=="off").length,q=TOOLS.filter(t=>t[2]==="approve").length;$(".tp").textContent=`${n} granted · ${q} ask first`};
 $("#dTools").onclick=e=>{const b=e.target.closest("button[data-m]");if(!b)return;TOOLS[+b.dataset.i][2]=b.dataset.m;drawTools()};
@@ -300,12 +301,16 @@ const close=()=>{$("#sheet").classList.remove("open");cur=null};
 $("#ph1").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(b)open(b.dataset.s)});
 $("#shC").onclick=close;$("#sheet").onclick=e=>{if(e.target.id==="sheet")close()};
 $("#shD").onclick=()=>{const x=$("#sx");if(cur==="instr"&&x){$(".it2").value=x.value;$(".it2").dispatchEvent(new Event("input"))}if(cur==="desc"&&x){$('[data-s=desc] small').textContent=x.value||"Not set";markDirty()}close()};
-$("#shB").onclick=e=>{const p=e.target.closest(".pick");if(p){model=+p.dataset.i;$$(".pick",$("#shB")).forEach(x=>x.classList.toggle("on",x===p));drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;markDirty()}
+$("#shB").onclick=e=>{const p=e.target.closest(".pick");if(p){model=+p.dataset.i;$$(".pick",$("#shB")).forEach(x=>x.classList.toggle("on",x===p));drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];markDirty()}
  const t=e.target.closest(".mode");if(t){asI=+t.dataset.t;$("#asT").textContent=`${TOOLS[asI][0]}: what can crmAgent do with it?`;$("#as").classList.add("open");$("#scrim").classList.add("open")}};
 let asI=-1;const asClose=()=>{$("#as").classList.remove("open");$("#scrim").classList.remove("open")};
 $("#as").onclick=e=>{const b=e.target.closest("button[data-m]");if(b){TOOLS[asI][2]=b.dataset.m;drawTools();$("#shB").innerHTML=S.tools[1]()}asClose()};
 $("#asC").onclick=asClose;$("#scrim").onclick=asClose;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){asClose();close()}});
+const subs=[...document.querySelectorAll(".subtabs button")];
+const showSub=id=>{subs.forEach(b=>{const on=b.dataset.p===id;b.classList.toggle("on",on);b.setAttribute("aria-selected",on)});document.querySelectorAll(".form .sec").forEach(x=>x.hidden=x.id!==id)};
+subs.forEach((b,i)=>{b.addEventListener("click",()=>showSub(b.dataset.p));b.addEventListener("keydown",e=>{const d=e.key==="ArrowDown"?1:e.key==="ArrowUp"?-1:0;if(d){e.preventDefault();const n=subs[(i+d+subs.length)%subs.length];n.focus();showSub(n.dataset.p)}})});
+showSub("d-details");
 drawModels();drawTools();
 }
 </script>
