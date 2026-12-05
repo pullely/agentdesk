@@ -182,12 +182,12 @@ export class AgentsClient {
   }
   /** The consent screen for an MCP client's sign-in (AD-21). */
   getMcpConsent(orgId: string, requestId: string, opts: RequestOptions = {}) {
-    return this.transport.request<{ client: { name: string; redirectHost: string }; agents: { id: string; name: string; canAct: boolean }[]; expiresAt: string }>(
+    return this.transport.request<{ client: { name: string; redirectHost: string }; agents: { id: string; name: string; canAct: boolean }[]; builderAvailable?: boolean; expiresAt: string }>(
       { method: "GET", path: `${o(orgId)}/mcp/authorize/${encodeURIComponent(requestId)}` },
       opts,
     );
   }
-  decideMcpConsent(orgId: string, requestId: string, body: { approve: boolean; agents?: string[]; allAgents?: boolean }, opts: RequestOptions = {}) {
+  decideMcpConsent(orgId: string, requestId: string, body: { approve: boolean; agents?: string[]; allAgents?: boolean; builder?: boolean }, opts: RequestOptions = {}) {
     return this.transport.request<{ redirectTo: string }>({ method: "POST", path: `${o(orgId)}/mcp/authorize/${encodeURIComponent(requestId)}`, body }, opts);
   }
   listMcpClients(orgId: string, opts: RequestOptions = {}) {
