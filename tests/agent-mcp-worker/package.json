@@ -37,6 +37,8 @@
       "^@saas/contracts$": "<rootDir>/../../packages/contracts/src/index.ts",
       "^@saas/contracts/(.*)$": "<rootDir>/../../packages/contracts/src/$1.ts",
       "^@agent-mcp-worker/(.*)$": "<rootDir>/../../apps/agent-mcp-worker/src/$1.ts",
+      "^@bots-worker/(.*)$": "<rootDir>/../../apps/bots-worker/src/$1.ts",
+      "^@slack-gateway-worker/(.*)$": "<rootDir>/../../apps/slack-gateway-worker/src/$1.ts",
       "^cloudflare:workers$": "<rootDir>/src/cf-workers-stub.ts",
       "^@saas/worker-kit$": "<rootDir>/../../packages/worker-kit/src/index.ts",
       "^@saas/agent-core/(.*)$": "<rootDir>/../../packages/agent-core/src/$1.ts",

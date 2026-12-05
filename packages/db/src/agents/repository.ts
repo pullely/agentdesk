@@ -102,6 +102,8 @@ export interface BotConfigVersion {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
+  /** "mcp:<client>" while the draft's last edit came over MCP (AD-38); null otherwise. */
+  editedVia: string | null;
 }
 
 function mapProfile(r: SqlRow): BotProfile {
@@ -133,6 +135,7 @@ function mapVersion(r: SqlRow): BotConfigVersion {
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
     publishedAt: str(r.published_at),
+    editedVia: str(r.edited_via),
   };
 }
 
@@ -141,6 +144,8 @@ export interface DraftInput {
   modelRef?: string;
   providerKeyId?: string | null;
   params?: BotParams;
+  /** Who made this edit: "mcp:<client>" over MCP, null (the default) in the console. */
+  editedVia?: string | null;
 }
 
 // ── Slack ──────────────────────────────────────────────────
@@ -601,7 +606,8 @@ export function createAgentsRepository(db: SqlExecutor) {
              model_ref = COALESCE($4, model_ref),
              provider_key_id = CASE WHEN $5 = 1 THEN $6 ELSE provider_key_id END,
              params_json = json_patch(params_json, $7),
-             updated_at = $8
+             updated_at = $8,
+             edited_via = $9
            WHERE org_id = $1 AND project_id = $2 AND status = 'draft'
            RETURNING *`,
           [
@@ -613,6 +619,7 @@ export function createAgentsRepository(db: SqlExecutor) {
             input.providerKeyId ?? null,
             JSON.stringify(input.params ?? {}),
             now(),
+            input.editedVia ?? null,
           ],
         );
         return rows[0] ? mapVersion(rows[0]) : null;
@@ -621,6 +628,10 @@ export function createAgentsRepository(db: SqlExecutor) {
       if (updated) return updated;
       await this.ensureDraft(orgId, projectId, actor);
       return (await apply())!;
+    },
+    /** Record who last changed the draft (AD-38): "mcp:<client>", or null for the console. */
+    async setDraftEditedVia(orgId: string, projectId: string, via: string | null): Promise<void> {
+      await db.execute(`UPDATE bots_config_versions SET edited_via = $3 WHERE org_id = $1 AND project_id = $2 AND status = 'draft'`, [orgId, projectId, via]);
     },
     /**
      * Publish the draft: the published version becomes superseded, the draft

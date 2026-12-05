@@ -3,6 +3,7 @@ import { createSqlExecutor } from "@saas/db/d1";
 import { actorOf, actorUuid, authorize, dispatch, fail, invalid, list, notFound, ok, parsePublicId, readJson, recordAudit, toPublicId, unauthenticated, unavailable } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { sha256Hex } from "./mcp.js";
+import { isBuilderTool, runBuilderTool } from "./builder.js";
 import { publicAgentId, runTool, ToolError } from "./tools.js";
 
 // The MCP tab (through api-edge): what MCP clients may do with an agent, its
@@ -28,6 +29,7 @@ export const publicClient = (c: McpClient) => ({
   kind: c.kind,
   grantedBy: toPublicId("usr", c.grantedBy),
   allAgents: c.allAgents,
+  builder: c.builder,
   agents: c.agents.map(publicAgentId),
   keyPrefix: c.keyPrefix,
   lastUsedAt: c.lastUsedAt,
@@ -158,7 +160,14 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
           const project = (await repo.projectInOrg(g.orgId, g.projectId))!;
           let result: unknown;
           try {
-            result = await runTool(env, { repo, mcp, orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
+            if (isBuilderTool(approval.tool)) {
+              // A tool or channel change (AD-38): applied as the connecting
+              // person, who is the one approving it, and only if the
+              // connection still holds the builder permission.
+              if (!client.builder) throw new ToolError("That connection can no longer build agents.");
+              const { change: _shown, ...input } = approval.input as Record<string, unknown>;
+              result = await runBuilderTool(env, { repo, orgId: g.orgId, client }, approval.tool, { ...input, agent: publicAgentId(g.projectId) }, { approved: true });
+            } else result = await runTool(env, { repo, mcp, orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
           } catch (e) {
             result = { error: e instanceof ToolError ? e.message : "The call failed." };
           }

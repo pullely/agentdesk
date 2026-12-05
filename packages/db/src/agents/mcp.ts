@@ -21,6 +21,8 @@ export interface McpClient {
   kind: "key" | "oauth";
   grantedBy: string;
   allAgents: boolean;
+  /** May also create agents and edit drafts for its person (AD-38). */
+  builder: boolean;
   keyPrefix: string | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -61,6 +63,7 @@ const mapClient = (r: SqlRow, agents: string[]): McpClient => ({
   kind: r.kind as McpClient["kind"],
   grantedBy: String(r.granted_by),
   allAgents: Number(r.all_agents) === 1,
+  builder: Number(r.builder ?? 0) === 1,
   keyPrefix: str(r.key_prefix),
   lastUsedAt: str(r.last_used_at),
   revokedAt: str(r.revoked_at),
@@ -88,12 +91,12 @@ export function createAgentMcpRepository(db: SqlExecutor) {
     return rows.map((r) => String(r.project_id));
   };
   return {
-    async createClient(c: { orgId: string; name: string; kind: "key" | "oauth"; grantedBy: string; allAgents: boolean; secretHash: string | null; keyPrefix: string | null; agents: string[] }): Promise<McpClient> {
+    async createClient(c: { orgId: string; name: string; kind: "key" | "oauth"; grantedBy: string; allAgents: boolean; builder?: boolean; secretHash: string | null; keyPrefix: string | null; agents: string[] }): Promise<McpClient> {
       const id = crypto.randomUUID();
       await executeBatch(db, [
         {
-          text: `INSERT INTO agent_mcp_clients (id, org_id, name, kind, granted_by, all_agents, secret_hash, key_prefix) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          params: [id, c.orgId, c.name, c.kind, c.grantedBy, c.allAgents ? 1 : 0, c.secretHash, c.keyPrefix],
+          text: `INSERT INTO agent_mcp_clients (id, org_id, name, kind, granted_by, all_agents, secret_hash, key_prefix, builder) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+          params: [id, c.orgId, c.name, c.kind, c.grantedBy, c.allAgents ? 1 : 0, c.secretHash, c.keyPrefix, c.builder ? 1 : 0],
         },
         ...c.agents.map((p) => ({ text: `INSERT INTO agent_mcp_client_agents (client_id, org_id, project_id) VALUES ($1,$2,$3)`, params: [id, c.orgId, p] })),
       ]);

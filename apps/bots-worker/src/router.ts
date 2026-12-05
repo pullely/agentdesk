@@ -64,6 +64,10 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
   if (!env.PLATFORM_DB) return unavailable(requestId);
   const db = createSqlExecutor(env.PLATFORM_DB);
   const repo = createAgentsRepository(db);
+  // Set by agent-mcp-worker for a builder tool (AD-38); the edge never
+  // forwards it from outside, so only a service binding can send it.
+  const viaHeader = request.headers.get("x-agentdesk-via");
+  const via = viaHeader && /^mcp:[^\n]{1,120}$/.test(viaHeader) ? viaHeader : null;
 
   // Resolve org + project from the path, check the project is the org's,
   // and ask policy about `action` on that project. Deny reads as not found.
@@ -233,6 +237,7 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
                 ...(body.modelRef !== undefined ? { modelRef: body.modelRef } : {}),
                 ...(providerKeyId !== undefined ? { providerKeyId } : {}),
                 params,
+                editedVia: via,
               },
               actorUuid(actor),
             ),
@@ -349,6 +354,7 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
             const live = await repo.getVersionByStatus(orgId, projectId, "published");
             if (!live || !sameGrants(live.toolGrants, saved)) await repo.ensureDraft(orgId, projectId, actorUuid(actor));
           }
+          await repo.setDraftEditedVia(orgId, projectId, via);
           await audit(orgId, "grant.changed", projectId, { grants: saved.length });
           return list(saved.map(publicGrant), requestId);
         },
