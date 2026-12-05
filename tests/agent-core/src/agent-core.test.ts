@@ -14,6 +14,8 @@ import {
   resolveModel,
   runAgent,
   slackSignature,
+  stripReplyFooter,
+  withoutReplyFooters,
   stripMention,
   untrusted,
 } from "@saas/agent-core";
@@ -361,6 +363,53 @@ describe("Workers AI stream de-duplication (AD-29)", () => {
     const gateway = (id: string) => ({ id });
     const wrapped = dedupeWorkersAiStream({ run: async () => ({}), gateway }) as unknown as { gateway: typeof gateway };
     expect(wrapped.gateway("g")).toEqual({ id: "g" });
+  });
+});
+
+describe("reply footers in history (AD-31)", () => {
+  it("strips one or several footers from a past reply, and nothing else", () => {
+    expect(stripReplyFooter("Four.\n\n_🔧 none_")).toBe("Four.");
+    expect(stripReplyFooter("Four.\n\n_🔧 none_\n\n_🔧 none_")).toBe("Four.");
+    expect(stripReplyFooter("Found it.\n\n_🔧 mcp__docs__search, bash (blocked by policy)_")).toBe("Found it.");
+    expect(stripReplyFooter("Use _🔧 tools_ inline? fine.")).toBe("Use _🔧 tools_ inline? fine.");
+  });
+
+  it("leaves user turns alone and cleans assistant text parts", () => {
+    const out = withoutReplyFooters([
+      { role: "user", content: "hi\n\n_🔧 none_" },
+      { role: "assistant", content: "hello\n\n_🔧 none_" },
+      { role: "assistant", content: [{ type: "text", text: "again\n\n_🔧 none_" }] },
+    ]);
+    expect(out).toEqual([
+      { role: "user", content: "hi\n\n_🔧 none_" },
+      { role: "assistant", content: "hello" },
+      { role: "assistant", content: [{ type: "text", text: "again" }] },
+    ]);
+  });
+
+  it("the model never sees the footer of an earlier reply", async () => {
+    const { approval } = await realPolicy();
+    let prompt: unknown;
+    const model = new MockLanguageModelV4({
+      doStream: async (opts: { prompt: unknown }) => {
+        prompt = opts.prompt;
+        return textTurn("Five.") as never;
+      },
+    } as never);
+    const r = await runAgent({
+      model,
+      system: "s",
+      messages: [
+        { role: "user", content: "2+2?" },
+        { role: "assistant", content: "Four.\n\n_🔧 none_" },
+        { role: "user", content: "2+3?" },
+      ],
+      tools: {},
+      runtimeContext: ctx({}),
+      toolApproval: approval,
+    });
+    expect(JSON.stringify(prompt)).not.toContain("🔧");
+    expect(formatReply(r.text, r.outcomes).match(/🔧/g)).toHaveLength(1);
   });
 });
 

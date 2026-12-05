@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-31
+  title: "Keep reply footers out of the model's history"
+spec:
+  goal: "formatReply ends every reply with a '_🔧 …_' footer for people. The playground sends replies back as history and a Slack thread stores them, so the model saw its past turns ending with the footer, began writing it itself, and stage replies came out with two. runAgent now strips footers from assistant turns before the model sees them."
+  affects:
+    - "packages/agent-core/**"
+    - "tests/agent-core/**"
+    - "tasks/**"
+  doneWhen:
+    - "the model's prompt carries no footer from an earlier reply; a reply has exactly one footer"
+    - "after the deploy, a multi-turn stage playground chat shows one footer per reply"
+  gates: []
