@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   buildSystemPrompt,
   checkRemoteUrl,
+  dedupeWorkersAiStream,
   formatReply,
   isValidSlackRequest,
   parseModelRef,
@@ -307,3 +308,53 @@ describe("prompts and redaction", () => {
     expect(String(redactIo("x".repeat(5000))).length).toBeLessThan(2100);
   });
 });
+
+describe("Workers AI stream de-duplication (AD-29)", () => {
+  // A newer model's SSE: each chunk carries its text as `response` and as an
+  // OpenAI delta; workers-ai-provider 4.0.1 emitted both ("HelloHello").
+  const sse = [
+    { response: "Hello", choices: [{ index: 0, delta: { content: "Hello" } }] },
+    { response: " there", choices: [{ index: 0, delta: { content: " there" } }] },
+    { response: "", choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: { prompt_tokens: 3, completion_tokens: 2 } },
+  ]
+    .map((c) => `data: ${JSON.stringify(c)}\n\n`)
+    .join("") + "data: [DONE]\n\n";
+
+  function binding(body: string, pieces = 7) {
+    const bytes = new TextEncoder().encode(body);
+    return {
+      async run(_model: string, inputs: { stream?: boolean }) {
+        if (!inputs?.stream) return { response: "Hello there" };
+        // Split at awkward byte boundaries, mid-line and mid-JSON.
+        return new ReadableStream<Uint8Array>({
+          start(c) {
+            for (let i = 0; i < bytes.length; i += pieces) c.enqueue(bytes.slice(i, i + pieces));
+            c.close();
+          },
+        });
+      },
+    };
+  }
+
+  it("a chunk carrying both shapes is read once", async () => {
+    const { approval } = await realPolicy();
+    const { model } = resolveModel({ modelRef: "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct", ai: binding(sse) as never });
+    const r = await runAgent({ model, system: "s", messages: [{ role: "user", content: "hi" }], tools: {}, runtimeContext: ctx({}), toolApproval: approval });
+    expect(r.text).toBe("Hello there");
+  });
+
+  it("an older model's response-only chunks still stream", async () => {
+    const { approval } = await realPolicy();
+    const old = ["Hello", " there"].map((t) => `data: ${JSON.stringify({ response: t })}\n\n`).join("") + "data: [DONE]\n\n";
+    const { model } = resolveModel({ modelRef: "workers-ai:@cf/meta/llama-4-scout-17b-16e-instruct", ai: binding(old, 5) as never });
+    const r = await runAgent({ model, system: "s", messages: [{ role: "user", content: "hi" }], tools: {}, runtimeContext: ctx({}), toolApproval: approval });
+    expect(r.text).toBe("Hello there");
+  });
+
+  it("the wrapper keeps the binding's other methods", () => {
+    const gateway = (id: string) => ({ id });
+    const wrapped = dedupeWorkersAiStream({ run: async () => ({}), gateway }) as unknown as { gateway: typeof gateway };
+    expect(wrapped.gateway("g")).toEqual({ id: "g" });
+  });
+});
+
