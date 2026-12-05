@@ -42,7 +42,7 @@ const ORG_RUNS = /^\/v1\/organizations\/([^/]+)\/runs$/;
 
 const MAX_PROMPT = 20_000;
 
-export async function route(request: Request, env: Env): Promise<Response> {
+export async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const requestId = requestIdOf(request);
   const url = new URL(request.url);
   if (url.pathname === "/health") {
@@ -210,21 +210,25 @@ export async function route(request: Request, env: Env): Promise<Response> {
             else params.maxOutputTokens = p.maxOutputTokens as number;
           }
           if (Object.keys(fields).length) return invalid(requestId, fields);
-          if (!(await repo.getProfile(g.orgId, g.projectId))) {
-            await repo.upsertProfile({ orgId: g.orgId, projectId: g.projectId, displayName: g.project.name });
-          }
-          const draft = await repo.updateDraft(
-            g.orgId,
-            g.projectId,
-            {
-              ...(body.systemPrompt !== undefined ? { systemPrompt: body.systemPrompt } : {}),
-              ...(body.modelRef !== undefined ? { modelRef: body.modelRef } : {}),
-              ...(providerKeyId !== undefined ? { providerKeyId } : {}),
-              params,
-            },
-            actorUuid(actor),
-          );
-          await audit(g.orgId, "bot.config.updated", g.projectId, { version: draft.version, modelRef: draft.modelRef });
+          // AD-34: the profile and the draft are written side by side, and the
+          // audit record is written after the response has gone.
+          const [, draft] = await Promise.all([
+            repo.ensureProfile({ orgId: g.orgId, projectId: g.projectId, displayName: g.project.name }),
+            repo.updateDraft(
+              g.orgId,
+              g.projectId,
+              {
+                ...(body.systemPrompt !== undefined ? { systemPrompt: body.systemPrompt } : {}),
+                ...(body.modelRef !== undefined ? { modelRef: body.modelRef } : {}),
+                ...(providerKeyId !== undefined ? { providerKeyId } : {}),
+                params,
+              },
+              actorUuid(actor),
+            ),
+          ]);
+          const recorded = audit(g.orgId, "bot.config.updated", g.projectId, { version: draft.version, modelRef: draft.modelRef });
+          if (ctx) ctx.waitUntil(recorded);
+          else await recorded;
           return ok(publicVersion(draft), requestId);
         },
       ],

@@ -88,6 +88,38 @@ describe("bots-worker (AD-3)", () => {
     expect(r.status).toBe(200);
   });
 
+  it("saves a draft with one statement on the draft and leaves the audit write to waitUntil (AD-34)", async () => {
+    const { env, db } = setup();
+    await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "first" });
+    // Count what reaches D1 on the next save, the common case: a draft exists.
+    const statements: string[] = [];
+    const inner = env.PLATFORM_DB as unknown as { prepare(q: string): unknown; batch(s: unknown[]): Promise<unknown> };
+    env.PLATFORM_DB = {
+      prepare: (q: string) => (statements.push(q.trim().split(/\s+/).slice(0, 3).join(" ")), inner.prepare(q)),
+      batch: (s: unknown[]) => inner.batch(s),
+    } as unknown as D1Database;
+    const deferred: Promise<unknown>[] = [];
+    const res = await route(
+      new Request(`https://bots.internal${base}/bot/draft`, {
+        method: "PUT",
+        headers: { "x-actor-subject-id": "usr_00000000000040008000000000000009", "x-actor-subject-type": "user", "content-type": "application/json" },
+        body: JSON.stringify({ systemPrompt: "second", params: { temperature: 0.4 } }),
+      }),
+      env,
+      { waitUntil: (p: Promise<unknown>) => void deferred.push(p) },
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as any).data).toMatchObject({ systemPrompt: "second", params: { temperature: 0.4 } });
+    // Besides the audit (handed to waitUntil): the project check, then the
+    // profile and the draft side by side — one statement on the draft table.
+    const work = statements.filter((q) => !/events_/.test(q));
+    expect(work).toEqual(["SELECT id, name,", "INSERT INTO bots_profiles", "UPDATE bots_config_versions SET"]);
+    expect(deferred).toHaveLength(1);
+    await Promise.all(deferred);
+    const audited = db.prepare("SELECT COUNT(*) AS n FROM events_event_log WHERE type = 'bot.config.updated'").get() as { n: number };
+    expect(audited.n).toBe(2);
+  });
+
   it("rolls back to an earlier published version, keeping the draft (AD-18)", async () => {
     const { env, db } = setup();
     await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "first" });

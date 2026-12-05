@@ -93,6 +93,28 @@ describe("agents repository (200_agents_foundation)", () => {
     expect((await r.getVersionByStatus("o1", "p1", "published"))!.version).toBe(2);
   });
 
+  it("updates the draft in place: left-out fields keep their value, params merge, a null key clears (AD-34)", async () => {
+    const r = repo();
+    await r.updateDraft("o1", "p1", { systemPrompt: "base", modelRef: "openai:gpt-4o", providerKeyId: "k1", params: { temperature: 0.5, maxSteps: 4 } }, "u1");
+    const kept = await r.updateDraft("o1", "p1", { params: { maxSteps: 6 } }, "u1");
+    expect(kept).toMatchObject({ version: 1, systemPrompt: "base", modelRef: "openai:gpt-4o", providerKeyId: "k1" });
+    expect(kept.params).toEqual({ temperature: 0.5, maxSteps: 6 });
+    const cleared = await r.updateDraft("o1", "p1", { modelRef: "workers-ai:@cf/zai-org/glm-5.3", providerKeyId: null }, "u1");
+    expect(cleared).toMatchObject({ systemPrompt: "base", modelRef: "workers-ai:@cf/zai-org/glm-5.3", providerKeyId: null });
+    expect(cleared.params).toEqual({ temperature: 0.5, maxSteps: 6 });
+    // Another org's draft for the same project id is never touched.
+    await expect(r.getVersionByStatus("o2", "p1", "draft")).resolves.toBeNull();
+  });
+
+  it("gives an agent a profile once and never overwrites it (AD-34)", async () => {
+    const r = repo();
+    await r.ensureProfile({ orgId: "o1", projectId: "p1", displayName: "Project name" });
+    expect((await r.getProfile("o1", "p1"))!.displayName).toBe("Project name");
+    await r.upsertProfile({ orgId: "o1", projectId: "p1", displayName: "Chosen name", avatarUrl: "https://x/a.png" });
+    await r.ensureProfile({ orgId: "o1", projectId: "p1", displayName: "Project name" });
+    expect(await r.getProfile("o1", "p1")).toMatchObject({ displayName: "Chosen name", avatarUrl: "https://x/a.png" });
+  });
+
   it("scopes every read by org", async () => {
     const r = repo();
     await r.upsertProfile({ orgId: "o1", projectId: "p1", displayName: "A" });
