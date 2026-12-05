@@ -17,6 +17,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
 import { agentColor, initials } from "../identity";
 import { saveDraft, withSavedDraft } from "../save-draft";
+import { editedViaClient } from "../builder-mcp";
 import { ConfigureForm, Outline, bindingsKey, grantsKey, type ConfigForm } from "./configure";
 import { currentModel, draftChanges, sectionsDone } from "./model";
 import { McpTab } from "./panels";
@@ -174,6 +175,11 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
             {data.draft && changes.length > 0 ? (
               <span className="text-warning-foreground">
                 · {changes.length} unpublished {changes.length === 1 ? "change" : "changes"}
+              </span>
+            ) : null}
+            {editedViaClient(data.draft?.editedVia) ? (
+              <span className="text-warning-foreground" title="The last change to this draft came over MCP. Review it before you publish.">
+                · Draft edited by {editedViaClient(data.draft?.editedVia)} over MCP
               </span>
             ) : null}
             {dirty ? <span className="text-primary">· Unsaved edits</span> : null}
