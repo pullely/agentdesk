@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { SOLO_MODE, orgHomePath } from "@/lib/solo-mode";
+import { orgHomePath } from "@/lib/solo-mode";
 
-// Solo suppresses projects at the edge, so every page under here could only
-// show "Route not found: /v1/organizations/<id>/projects". A stale link or a
-// bookmark lands on the org's Account surface instead.
+// The Projects pages are disabled: agents are the product, and an agent's
+// page is its builder. A stale link or a bookmark lands on the org's home
+// (the Agents list; the Account surface in Solo) instead.
 export default function ProjectsLayout({
   children,
   params,
@@ -11,6 +11,6 @@ export default function ProjectsLayout({
   children: React.ReactNode;
   params: { orgSlug: string };
 }) {
-  if (SOLO_MODE) redirect(orgHomePath(params.orgSlug));
+  redirect(orgHomePath(params.orgSlug));
   return children;
 }

@@ -2,11 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useParams, usePathname } from "next/navigation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useOrgBySlug } from "@/lib/use-org";
+import { wrap } from "@/lib/api";
+import { useApiQuery } from "@/lib/query";
+import { useSession } from "@/lib/session";
 import { readLastOrgSlug, clearLastOrgSlug } from "@/lib/last-org";
 import { buildBreadcrumbs } from "./breadcrumbs";
 import { AlertTriangle, ChevronRight } from "lucide-react";
@@ -83,7 +86,7 @@ export function OrgScope({
     <div className="space-y-6">
       {/* CR-3: the desktop top bar carries the trail; phones keep it here. */}
       <div className="md:hidden">
-        <OrgBreadcrumbs orgSlug={org.slug} orgName={org.name} />
+        <OrgBreadcrumbs orgId={org.id} orgSlug={org.slug} orgName={org.name} />
       </div>
       {children(org)}
     </div>
@@ -94,9 +97,18 @@ export function OrgScope({
  * Persistent wayfinding: a real breadcrumb `<nav>` derived from the URL (the
  * source of truth for scope), replacing the old `slug-chip + name` echo.
  */
-function OrgBreadcrumbs({ orgSlug, orgName }: { orgSlug: string; orgName: string }) {
+function OrgBreadcrumbs({ orgId, orgSlug, orgName }: { orgId: string; orgSlug: string; orgName: string }) {
   const pathname = usePathname();
-  const crumbs = buildBreadcrumbs({ orgSlug, orgName, pathname });
+  const { client } = useSession();
+  const agentId = useParams<{ agentId?: string }>()?.agentId ?? null;
+  // CR-7: name the agent, not its id. The builder loads this query; this only reads it.
+  const bot = useApiQuery(
+    ["agents", "bot", orgId, agentId ?? ""],
+    () => wrap(() => client.agents.getBot(orgId, agentId!)),
+    { enabled: false },
+  ).data;
+  const names: Record<string, string> = agentId && bot?.profile ? { [agentId]: bot.profile.displayName } : {};
+  const crumbs = buildBreadcrumbs({ orgSlug, orgName, pathname, names });
 
   return (
     <nav aria-label="Breadcrumb">

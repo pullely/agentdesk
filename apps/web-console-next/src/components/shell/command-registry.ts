@@ -1,4 +1,3 @@
-import { SOLO_MODE } from "../../lib/solo-mode";
 
 /**
  * Pure command registry for the Cmd-K palette (Task 0127 / U11).
@@ -67,7 +66,7 @@ export interface CommandContext {
   isLocked: boolean;
   /** available API targets for the Target group (empty when locked). */
   targets: { name: string }[];
-  /** Solo profile: projects are suppressed at the edge (defaults to the build flag). */
+  /** Solo profile. Kept for callers; no command depends on it since the Projects page was disabled (CR-7). */
   soloMode?: boolean;
 }
 
@@ -82,7 +81,6 @@ export interface CommandContext {
 export function buildBaseCommands(ctx: CommandContext): CommandDescriptor[] {
   const out: CommandDescriptor[] = [];
   const orgBase = ctx.orgSlug ? `/orgs/${ctx.orgSlug}` : null;
-  const soloMode = ctx.soloMode ?? SOLO_MODE;
   const projectBase =
     ctx.orgSlug && ctx.projectSlug ? `/orgs/${ctx.orgSlug}/projects/${ctx.projectSlug}` : null;
 
@@ -118,11 +116,7 @@ export function buildBaseCommands(ctx: CommandContext): CommandDescriptor[] {
 
   if (orgBase) {
     const settingsBase = `${orgBase}/settings`;
-    if (!soloMode) {
-      out.push(
-        navItem("nav.projects", "Projects", `${orgBase}/projects`, "FolderKanban", ["project"]),
-      );
-    }
+    // The Projects page is disabled (agents are the product): no command for it.
     out.push(
       navItem("nav.usage", "Usage & quota", `${orgBase}/usage`, "Gauge", [
         "usage",
@@ -195,9 +189,6 @@ export function buildBaseCommands(ctx: CommandContext): CommandDescriptor[] {
   });
   if (orgBase) {
     out.push(
-      ...(soloMode
-        ? []
-        : [navItem("create.project", "Create project", `${orgBase}/projects?new=1`, "PlusCircle", ["new", "project"], "Create")]),
       navItem("create.invitation", "Create invitation", `${orgBase}/settings/invitations?new=1`, "UserPlus", ["invite", "new"], "Create"),
       navItem("create.api-key", "Create API key", `${orgBase}/settings/api-keys?new=1`, "KeyRound", ["key", "new"], "Create"),
     );

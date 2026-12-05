@@ -16,7 +16,7 @@ import { cn } from "@/lib/cn";
 import { useSession } from "@/lib/session";
 import { wrap } from "@/lib/api";
 import { useApiQuery, qk } from "@/lib/query";
-import { SOLO_MODE } from "@/lib/solo-mode";
+import { SOLO_MODE, orgHomePath } from "@/lib/solo-mode";
 
 /**
  * URL-driven scope switcher.
@@ -86,7 +86,7 @@ function ScopeSwitcherInner() {
             <>
               <DropdownMenuLabel>Organizations</DropdownMenuLabel>
               {orgs.map((o) => (
-                <DropdownMenuItem key={o.id} onSelect={() => router.push(`/orgs/${o.slug}/projects`)}>
+                <DropdownMenuItem key={o.id} onSelect={() => router.push(orgHomePath(o.slug))}>
                   <Building2 className="h-4 w-4 opacity-70" /> {o.name}
                   <span className="ml-auto text-[10px] text-muted-foreground">{o.slug}</span>
                 </DropdownMenuItem>

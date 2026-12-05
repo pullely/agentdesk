@@ -293,3 +293,33 @@ export function toolCalls(steps: readonly Pick<RunStep, "kind" | "policyDecision
     asked: tools.filter((s) => s.policyDecision === "approve" || s.kind === "approval").length,
   };
 }
+
+/* ---------- summaries (CR-7: sub-tabs, phone rows and the summary column) ---------- */
+
+/** "7 granted · 2 ask first"; "None yet" with no grants. */
+export function grantSummary(grants: readonly ToolGrant[]): string {
+  if (grants.length === 0) return "None yet";
+  const { approve } = grantCounts(grants);
+  return `${grants.length} granted${approve ? ` · ${approve} ask first` : ""}`;
+}
+
+/** Where it answers, as one line: "@mention in C1, Direct messages". */
+export function answersSummary(bindings: readonly SlackBinding[]): string {
+  return bindings.length ? bindings.map(bindingLabel).join(", ") : "Not in Slack yet";
+}
+
+/** "95 characters · 1 variable"; "Not written yet" when empty. */
+export function instructionsSummary(prompt: string): string {
+  if (!prompt.trim()) return "Not written yet";
+  const n = variablesUsed(prompt).length;
+  return `${prompt.length} characters${n ? ` · ${n} ${n === 1 ? "variable" : "variables"}` : ""}`;
+}
+
+/** A short relative time: "just now", "4 min ago", "3 h ago", "2 d ago". */
+export function timeAgo(iso: string, now: number = Date.now()): string {
+  const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return `${Math.floor(s / 86400)} d ago`;
+}
