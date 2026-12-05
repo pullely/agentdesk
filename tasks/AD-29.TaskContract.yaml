@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-29
+  title: "Stop doubled replies from newer Workers AI models"
+spec:
+  goal: "Newer Workers AI models stream each chunk's text twice — as `response` and as `choices[0].delta.content` — and workers-ai-provider 4.0.1 (latest) emits both, so every reply on stage read 'HelloHello rah rahulul…'. agent-core now wraps the AI binding and, in a stream chunk that has both, keeps only the OpenAI-shaped delta."
+  affects:
+    - "packages/agent-core/**"
+    - "tests/agent-core/**"
+    - "tasks/**"
+  doneWhen:
+    - "a stream whose chunks carry both shapes yields the text once, even split mid-line; response-only streams still work; the binding's other methods survive the wrapper"
+    - "after the deploy, a stage playground reply is not doubled"
+  gates: []

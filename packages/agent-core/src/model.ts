@@ -52,6 +52,64 @@ function gatewayBase(g?: GatewayConfig): string | null {
   return `https://gateway.ai.cloudflare.com/v1/${g.accountId}/${g.gatewayId}`;
 }
 
+/**
+ * AD-29: newer Workers AI models stream chunks carrying the same text twice —
+ * as `response` and as `choices[0].delta.content` — and workers-ai-provider
+ * 4.0.1 emits both, so every reply came out doubled ("HelloHello"). Wrap the
+ * binding so such a chunk keeps only the OpenAI-shaped delta.
+ */
+export function dedupeWorkersAiStream<T>(ai: T): T {
+  const binding = ai as unknown as { run?: (...args: unknown[]) => Promise<unknown> };
+  if (!binding || typeof binding.run !== "function") return ai;
+  return new Proxy(binding, {
+    get(target, prop, receiver) {
+      if (prop !== "run") {
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === "function" ? v.bind(target) : v;
+      }
+      return async (...args: unknown[]) => {
+        const out = await target.run!(...args);
+        return out instanceof ReadableStream ? out.pipeThrough(dedupeSse()) : out;
+      };
+    },
+  }) as unknown as T;
+}
+
+/** Rewrites `data: {…}` SSE lines, dropping `response` when the chunk also has a content delta. */
+export function dedupeSse(): TransformStream<Uint8Array, Uint8Array> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = "";
+  const fix = (line: string): string => {
+    if (!line.startsWith("data:")) return line;
+    const data = line.slice(5).trim();
+    if (!data.startsWith("{")) return line;
+    try {
+      const chunk = JSON.parse(data) as { response?: unknown; choices?: { delta?: { content?: unknown } }[] };
+      const content = chunk.choices?.[0]?.delta?.content;
+      if (chunk.response != null && chunk.response !== "" && typeof content === "string" && content.length > 0) {
+        delete chunk.response;
+        return `data: ${JSON.stringify(chunk)}`;
+      }
+    } catch {
+      /* not JSON: pass through */
+    }
+    return line;
+  };
+  return new TransformStream({
+    transform(bytes, controller) {
+      buffer += decoder.decode(bytes, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      if (lines.length) controller.enqueue(encoder.encode(lines.map(fix).join("\n") + "\n"));
+    },
+    flush(controller) {
+      buffer += decoder.decode();
+      if (buffer) controller.enqueue(encoder.encode(fix(buffer)));
+    },
+  });
+}
+
 export function resolveModel(input: ResolveModelInput): ResolvedModel {
   const ref = parseModelRef(input.modelRef);
   const headers: Record<string, string> = {};
@@ -61,7 +119,7 @@ export function resolveModel(input: ResolveModelInput): ResolvedModel {
   if (ref.provider === "workers-ai") {
     if (!input.ai) throw new Error("Workers AI binding is missing");
     const workersAi = createWorkersAI({
-      binding: input.ai as never,
+      binding: dedupeWorkersAiStream(input.ai) as never,
       ...(input.gateway?.gatewayId
         ? { gateway: { id: input.gateway.gatewayId, metadata: input.metadata } as never }
         : {}),
