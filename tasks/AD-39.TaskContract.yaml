@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-39
+  title: "Console for building over MCP: builder consent, approval changes, the edited-over-MCP mark"
+spec:
+  goal: "The MCP consent page offers 'let it create and edit agents' (off by default) and says what it allows and what stays manual. A builder approval shows the exact change it makes. The agent page marks a draft edited over MCP. The connected-clients list shows which connections are builders."
+  affects:
+    - "apps/web-console-next/**"
+    - "packages/sdk/**"
+    - "packages/contracts/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "the consent page sends builder only when ticked (test)"
+    - "on stage, Claude creates an agent over MCP, a tool change is approved in the console, and a person publishes it there"
+  gates: []
