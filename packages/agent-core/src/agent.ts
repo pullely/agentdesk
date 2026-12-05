@@ -152,6 +152,9 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   };
 
   let stepStarted = Date.now();
+  // The SDK reports a failed model call on the stream, not by throwing, and
+  // ends the text with "No output generated" — keep the real cause.
+  const streamErrors: unknown[] = [];
   const result = streamText({
     model: input.model,
     system: input.system,
@@ -163,6 +166,9 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     runtimeContext: input.runtimeContext as never,
     toolApproval: toolApproval as never,
     ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+    onError: ({ error }: { error: unknown }) => {
+      streamErrors.push(error);
+    },
     onStepFinish: () => {
       const now = Date.now();
       steps.push({ kind: "llm", durationMs: now - stepStarted });
@@ -171,10 +177,17 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   });
 
   let text = "";
-  for await (const delta of result.textStream) {
-    text += delta;
-    if (input.onText) await input.onText(text);
+  try {
+    for await (const delta of result.textStream) {
+      text += delta;
+      if (input.onText) await input.onText(text);
+    }
+    await result.steps;
+  } catch (e) {
+    if (streamErrors.length) throw new Error(describeModelError(streamErrors[0]), { cause: e });
+    throw e;
   }
+  if (!text && streamErrors.length) throw new Error(describeModelError(streamErrors[0]));
 
   const outcomes: ToolOutcome[] = [];
   const allSteps = (await result.steps) ?? [];
@@ -259,4 +272,16 @@ export function toSlackMrkdwn(text: string): string {
 function toolLabel(outcome: ToolOutcome): string {
   if (outcome.status === "used") return outcome.toolName;
   return `${outcome.toolName} (${outcome.status === "denied" ? "blocked by policy" : "failed"})`;
+}
+
+/** The first useful line of a model-call failure: provider message, status, cause. */
+export function describeModelError(error: unknown): string {
+  const e = error as { message?: string; statusCode?: number; responseBody?: string; cause?: unknown; name?: string };
+  const parts: string[] = [];
+  if (e?.statusCode) parts.push(`HTTP ${e.statusCode}`);
+  parts.push(e?.message || String(error));
+  if (e?.responseBody) parts.push(String(e.responseBody).slice(0, 200));
+  const cause = e?.cause as { message?: string } | undefined;
+  if (cause?.message && cause.message !== e?.message) parts.push(`cause: ${cause.message}`);
+  return `model call failed: ${parts.join(" — ")}`.slice(0, 400);
 }
