@@ -11,7 +11,8 @@
     "./prompt": "./src/prompt.ts",
     "./ssrf": "./src/ssrf.ts",
     "./verify": "./src/verify.ts",
-    "./refs": "./src/refs.ts"
+    "./refs": "./src/refs.ts",
+    "./prompts": "./src/prompts.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",
