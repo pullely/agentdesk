@@ -151,6 +151,22 @@ describe("agents repository (200_agents_foundation)", () => {
     expect((await r.getInstallation("A1", "T1"))!.status).toBe("revoked");
   });
 
+  it("lets several agents each have their own /agent command in one workspace (AD-40)", async () => {
+    const r = repo();
+    await r.replaceBindings("o1", "p1", [{ teamId: "T1", channelId: "", env: "prod", trigger: "command", commandSlug: "crm" }]);
+    // Found on stage: a second agent's /agent newt failed beside /agent crm.
+    await r.replaceBindings("o1", "p2", [{ teamId: "T1", channelId: "", env: "prod", trigger: "command", commandSlug: "newt" }]);
+    expect((await r.resolveCommand("o1", "T1", "crm"))!.projectId).toBe("p1");
+    expect((await r.resolveCommand("o1", "T1", "newt"))!.projectId).toBe("p2");
+    // The same name, a channel or the DMs still belong to one agent.
+    await expect(r.replaceBindings("o1", "p3", [{ teamId: "T1", channelId: "", env: "prod", trigger: "command", commandSlug: "crm" }])).rejects.toThrow();
+    await r.replaceBindings("o1", "p1", [{ teamId: "T1", channelId: "", env: "prod", trigger: "command", commandSlug: "crm" }, { teamId: "T1", channelId: "C1", env: "prod", trigger: "mention", commandSlug: null }, { teamId: "T1", channelId: "", env: "prod", trigger: "dm", commandSlug: null }]);
+    await expect(r.replaceBindings("o1", "p2", [{ teamId: "T1", channelId: "C1", env: "prod", trigger: "mention", commandSlug: null }])).rejects.toThrow();
+    await expect(r.replaceBindings("o1", "p2", [{ teamId: "T1", channelId: "", env: "prod", trigger: "dm", commandSlug: null }])).rejects.toThrow();
+    // A failed save leaves the agent's earlier bindings as they were.
+    expect((await r.resolveCommand("o1", "T1", "newt"))!.projectId).toBe("p2");
+  });
+
   it("keeps connector grants and removes them with their server", async () => {
     const r = repo();
     const s = await r.insertServer({ orgId: "o1", name: "docs", url: "https://mcp.example.com", transport: "streamable-http", authType: "none", secretId: null });

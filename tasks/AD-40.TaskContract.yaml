@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-40
+  title: "Let each agent have its own /agent command in a workspace"
+spec:
+  goal: "On stage, saving '/agent newt' for CRM assistant failed with 'A channel or command in this list already answers with another bot' because crmAgent had '/agent crm': the route index (team, channel, trigger) also covered command bindings, whose channel is always '', so a workspace could hold only one command across all agents. Migration 280 limits that index to channels and DMs; commands stay unique by name."
+  affects:
+    - "packages/db/**"
+    - "tests/db/**"
+    - "tasks/**"
+  doneWhen:
+    - "two agents in one workspace each save their own /agent command; the same name, channel or DMs still conflict (test)"
+    - "after the deploy, '/agent newt' saves for CRM assistant on stage"
+  gates: []
