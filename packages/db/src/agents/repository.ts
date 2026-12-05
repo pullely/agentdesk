@@ -541,6 +541,15 @@ export function createAgentsRepository(db: SqlExecutor) {
       );
       return (await this.getProfile(input.orgId, input.projectId))!;
     },
+    /** Give the agent a profile named `displayName` if it has none; one statement, never overwrites. */
+    async ensureProfile(input: { orgId: string; projectId: string; displayName: string }): Promise<void> {
+      const t = now();
+      await db.execute(
+        `INSERT INTO bots_profiles (project_id, org_id, display_name, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)
+         ON CONFLICT (project_id) DO NOTHING`,
+        [input.projectId, input.orgId, input.displayName, t],
+      );
+    },
     async listVersions(orgId: string, projectId: string): Promise<BotConfigVersion[]> {
       const { rows } = await db.execute(`SELECT * FROM bots_config_versions WHERE org_id = $1 AND project_id = $2 ORDER BY version DESC`, [orgId, projectId]);
       return rows.map(mapVersion);
@@ -579,20 +588,39 @@ export function createAgentsRepository(db: SqlExecutor) {
       );
       return (await this.getVersionByStatus(orgId, projectId, "draft"))!;
     },
+    /**
+     * Apply `input` to the draft in one statement that returns the result
+     * (AD-34): fields left out keep their value, params merge key by key. Only
+     * when there is no draft yet is one made first and the update applied again.
+     */
     async updateDraft(orgId: string, projectId: string, input: DraftInput, actor: string | null): Promise<BotConfigVersion> {
-      const draft = await this.ensureDraft(orgId, projectId, actor);
-      const merged = {
-        systemPrompt: input.systemPrompt ?? draft.systemPrompt,
-        modelRef: input.modelRef ?? draft.modelRef,
-        providerKeyId: input.providerKeyId === undefined ? draft.providerKeyId : input.providerKeyId,
-        params: { ...draft.params, ...(input.params ?? {}) },
+      const apply = async () => {
+        const { rows } = await db.execute(
+          `UPDATE bots_config_versions SET
+             system_prompt = COALESCE($3, system_prompt),
+             model_ref = COALESCE($4, model_ref),
+             provider_key_id = CASE WHEN $5 = 1 THEN $6 ELSE provider_key_id END,
+             params_json = json_patch(params_json, $7),
+             updated_at = $8
+           WHERE org_id = $1 AND project_id = $2 AND status = 'draft'
+           RETURNING *`,
+          [
+            orgId,
+            projectId,
+            input.systemPrompt ?? null,
+            input.modelRef ?? null,
+            input.providerKeyId === undefined ? 0 : 1,
+            input.providerKeyId ?? null,
+            JSON.stringify(input.params ?? {}),
+            now(),
+          ],
+        );
+        return rows[0] ? mapVersion(rows[0]) : null;
       };
-      await db.execute(
-        `UPDATE bots_config_versions SET system_prompt = $3, model_ref = $4, provider_key_id = $5, params_json = $6, updated_at = $7
-         WHERE org_id = $1 AND id = $2 AND status = 'draft'`,
-        [orgId, draft.id, merged.systemPrompt, merged.modelRef, merged.providerKeyId, JSON.stringify(merged.params), now()],
-      );
-      return (await this.getVersion(orgId, draft.id))!;
+      const updated = await apply();
+      if (updated) return updated;
+      await this.ensureDraft(orgId, projectId, actor);
+      return (await apply())!;
     },
     /**
      * Publish the draft: the published version becomes superseded, the draft

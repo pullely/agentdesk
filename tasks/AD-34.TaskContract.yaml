@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-34
+  title: "Save a draft in fewer database round trips"
+spec:
+  goal: "On stage, PUT /bot/draft took ~1.8 s: after the gate it made about six D1 round trips one after another (read the profile, maybe write it, read the draft, update it, read it back, write the audit). Now the profile is ensured with one INSERT … ON CONFLICT DO NOTHING alongside a single UPDATE … RETURNING on the draft (fields left out keep their value, params merge with json_patch), and the audit record is written through waitUntil after the response."
+  affects:
+    - "apps/bots-worker/**"
+    - "packages/db/**"
+    - "tests/bots-worker/**"
+    - "tests/db/**"
+    - "tasks/**"
+  doneWhen:
+    - "updateDraft keeps left-out fields, merges params, clears a provider key on null, and creates the draft only when there is none; ensureProfile never overwrites"
+    - "a save with an existing draft sends one statement to bots_config_versions and one to bots_profiles, and hands the audit write to waitUntil"
+    - "after the deploy, Save draft on stage is measurably faster than ~1.8 s server time"
+  gates: []
