@@ -221,7 +221,7 @@ export function Sidebar() {
     // `self-start` keeps it from stretching to the (taller) content so `sticky`
     // can pin it; the nav scrolls in its own region and the account chip is
     // pinned at the bottom.
-    <aside className="app-rail sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r bg-card md:flex">
       <div className="shrink-0 space-y-2 border-b p-2">
         <SidebarOrgSwitcher />
         <SidebarFind />
@@ -300,11 +300,12 @@ function SidebarLink({
       href={href}
       {...(onClick ? { onClick } : {})}
       className={cn(
-        "flex items-center rounded-md transition-colors",
+        "relative flex items-center rounded-md transition-colors",
         mobile ? "min-h-11 gap-3 px-3 text-[15px] active:bg-accent" : "gap-2 px-2 py-1.5 text-sm",
+        // CR-2: active is a blue tint with the orange brand marker at the edge.
         active
-          ? "bg-primary text-primary-foreground font-bold"
-          : "text-muted-foreground hover:bg-foreground/10 hover:text-foreground",
+          ? "bg-primary/10 font-medium text-primary before:absolute before:-left-2 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-full before:bg-brand"
+          : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
       <Icon className={cn("opacity-80", mobile ? "h-5 w-5" : "h-4 w-4")} />

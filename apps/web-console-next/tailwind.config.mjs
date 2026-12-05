@@ -43,6 +43,16 @@ export default {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
         },
+        // CR-2: "ask first" tool grants, and the orange brand mark (logo
+        // tile and the active-rail marker only).
+        ask: {
+          DEFAULT: "hsl(var(--ask))",
+          foreground: "hsl(var(--ask-foreground))",
+        },
+        brand: {
+          DEFAULT: "hsl(var(--brand))",
+          foreground: "hsl(var(--brand-foreground))",
+        },
         card: {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
@@ -56,6 +66,13 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+      },
+      // CR-2: Inter reads heavy at 700/900, so the console's bold and black
+      // weights render at 600, the redesign's single strong weight.
+      fontWeight: {
+        bold: "600",
+        extrabold: "600",
+        black: "600",
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],

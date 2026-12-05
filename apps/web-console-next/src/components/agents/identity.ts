@@ -1,5 +1,6 @@
 // An agent's mark: a stable colour from its id, and its initials.
-const COLORS = ["#C2410C", "#0F766E", "#4338CA", "#13293D", "#9A3412", "#115E59"];
+// CR-2: each is at least 4.5:1 against the white initials.
+const COLORS = ["#B34E00", "#1E7E34", "#6E44C8", "#0051C3", "#9A3B00", "#00708A"];
 
 export function agentColor(id: string): string {
   let h = 0;
