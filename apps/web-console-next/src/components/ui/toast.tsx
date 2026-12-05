@@ -33,7 +33,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, []);
   return (
     <Ctx.Provider value={{ toast }}>
-      <ToastPrimitive.Provider swipeDirection="right">
+      <ToastPrimitive.Provider swipeDirection="up">
         {children}
         {items.map((t) => (
           <ToastPrimitive.Root
@@ -63,7 +63,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             </ToastPrimitive.Close>
           </ToastPrimitive.Root>
         ))}
-        <ToastPrimitive.Viewport className="fixed bottom-0 right-0 z-[100] flex max-h-screen w-full flex-col-reverse gap-2 p-4 sm:bottom-4 sm:right-4 sm:max-w-sm" />
+        {/* AD-33: top-centre, under the top bar. Bottom-right sat on the agent
+            playground's Send button and on forms' primary buttons. */}
+        <ToastPrimitive.Viewport className="fixed left-1/2 top-0 z-[100] flex max-h-screen w-full -translate-x-1/2 flex-col gap-2 p-4 sm:top-12 sm:max-w-sm" />
       </ToastPrimitive.Provider>
     </Ctx.Provider>
   );
