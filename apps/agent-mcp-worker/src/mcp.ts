@@ -1,10 +1,10 @@
-import { createAgentMcpRepository, createAgentsRepository, type McpClient } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, type McpClient } from "@saas/db/agents";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { authorize, parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { clientFromAccessToken } from "./oauth.js";
 import { BUILDER_TOOLS, builderTool, describeChange, isBuilderTool, resolveBuilderAgent, runBuilderTool } from "./builder.js";
-import { agentSummary, grantedTools, NeedsApproval, publicAgentId, runTool, ToolError, TOOLS, type Agent, type ToolDef } from "./tools.js";
+import { agentSummary, grantedTools, NeedsApproval, promptCancel, promptStatus, publicAgentId, runTool, ToolError, TOOLS, type Agent, type ToolDef } from "./tools.js";
 
 // POST /mcp — Streamable HTTP (MCP 2025-06-18), JSON responses. A client
 // authenticates with an agent API key (or, AD-21, an OAuth access token) and
@@ -139,6 +139,14 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
         return respond(rpcResult(msg.id, textResult({ id: toPublicId("mca", a.id), status: a.status, result: a.result })));
       }
 
+      // A question this connection posted with buttons (AD-44): only its own.
+      if (name === "prompt_status" || name === "prompt_cancel") {
+        try {
+          return respond(rpcResult(msg.id, textResult(name === "prompt_status" ? await promptStatus(db, orgId, client, args) : await promptCancel(env, db, repo, orgId, client, args))));
+        } catch (e) {
+          return respond(rpcResult(msg.id, textResult(e instanceof ToolError ? e.message : "The call failed.", true)));
+        }
+      }
       if (isBuilderTool(name)) return respond(rpcResult(msg.id, await builderCall(env, { repo, mcp, orgId, client }, name, args)));
 
       // Which agent: named, or the only one.
@@ -194,7 +202,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       }
       if (mode === "approve" && def.write) return askFirst(`${agent.name} asks first before ${name}.`);
       try {
-        const out = await runTool(env, { repo, mcp, orgId, client, agents }, agent, name, input);
+        const out = await runTool(env, { repo, mcp, prompts: createPromptsRepository(db), orgId, client, agents }, agent, name, input);
         if (!runtimeBacked) await record("completed", "allow", { input, output: def.write ? out : "(read)" });
         return respond(rpcResult(msg.id, textResult(out)));
       } catch (e) {

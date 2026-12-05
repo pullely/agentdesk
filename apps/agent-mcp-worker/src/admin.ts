@@ -1,4 +1,4 @@
-import { createAgentMcpRepository, createAgentsRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { actorOf, actorUuid, authorize, dispatch, fail, invalid, list, notFound, ok, parsePublicId, readJson, recordAudit, toPublicId, unauthenticated, unavailable } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -167,7 +167,7 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
               if (!client.builder) throw new ToolError("That connection can no longer build agents.");
               const { change: _shown, ...input } = approval.input as Record<string, unknown>;
               result = await runBuilderTool(env, { repo, orgId: g.orgId, client }, approval.tool, { ...input, agent: publicAgentId(g.projectId) }, { approved: true });
-            } else result = await runTool(env, { repo, mcp, orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
+            } else result = await runTool(env, { repo, mcp, prompts: createPromptsRepository(db), orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
           } catch (e) {
             result = { error: e instanceof ToolError ? e.message : "The call failed." };
           }
