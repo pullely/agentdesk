@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import type { DatabaseSync } from "node:sqlite";
 import worker from "@agent-mcp-worker/index";
 import type { Env } from "@agent-mcp-worker/env";
-import { sha256Hex } from "@agent-mcp-worker/mcp";
+import { BUILDER_WRITES_PER_MINUTE, sha256Hex } from "@agent-mcp-worker/mcp";
 import { route as botsRoute } from "@bots-worker/router";
 import { handleAdmin as slackAdmin } from "@slack-gateway-worker/admin";
 import { createAgentMcpRepository, createAgentsRepository } from "@saas/db/agents";
@@ -175,6 +175,20 @@ describe("building agents over MCP (AD-38)", () => {
     expect((await repo.listBindings(ORG)).filter((b) => b.projectId === PRJ)).toEqual([]);
     expect((await approve(env, `prj_${hex(PRJ)}`, asked.value.id)).status).toBe(200);
     expect((await repo.listBindings(ORG)).filter((b) => b.projectId === PRJ).map((b) => [b.channelId, b.trigger, b.runs])).toEqual([["C0SALES1", "mention", "published"]]);
+  });
+
+  it("limits building calls per connection per minute; reads are not counted (AD-45)", async () => {
+    const { env, connect } = await setup();
+    const key = await connect(true);
+    for (let i = 0; i < BUILDER_WRITES_PER_MINUTE; i++) {
+      expect((await call(env, key, "builder_draft_update", { agent: "ops", temperature: 0.1 })).isError).toBe(false);
+    }
+    const refused = await call(env, key, "builder_draft_update", { agent: "ops", temperature: 0.2 });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toMatch(/in the last minute/);
+    expect((await call(env, key, "builder_agents")).isError).toBe(false);
+    // Another connection has its own allowance.
+    expect((await call(env, await connect(true), "builder_draft_update", { agent: "ops", temperature: 0.3 })).isError).toBe(false);
   });
 
   it("an edit in the console clears the over-MCP mark", async () => {

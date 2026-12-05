@@ -16,6 +16,9 @@ import { agentSummary, grantedTools, NeedsApproval, promptCancel, promptStatus, 
 export const PROTOCOL_VERSION = "2025-06-18";
 /** Posts (and post requests) a client may make per minute, per design §7. */
 export const POSTS_PER_MINUTE = 10;
+/** Builder calls that change or run something, per connection per minute (AD-45). */
+export const BUILDER_WRITES_PER_MINUTE = 20;
+const BUILDER_READS = new Set(["builder_agents", "builder_agent_get", "builder_tools_available"]);
 const SERVER_INFO = { name: "agentdesk", version: "1.0.0" };
 
 interface Rpc {
@@ -233,6 +236,9 @@ async function builderCall(
   const def = builderTool(name);
   if (!def) return textResult(`Unknown tool: ${name}. Publishing, rollback and deleting agents are not available over MCP; they happen in the agentdesk console.`, true);
   if (!client.builder) return textResult(`${client.name} was not given permission to build agents. The person who connected it can reconnect and tick "let it create and edit agents".`, true);
+  if (!BUILDER_READS.has(name) && !(await mcp.takeBuilderCall(client.id, name, BUILDER_WRITES_PER_MINUTE))) {
+    return textResult(`${client.name} has made ${BUILDER_WRITES_PER_MINUTE} building calls in the last minute; wait a minute and try again.`, true);
+  }
   try {
     if (def.askFirst) {
       const agent = await resolveBuilderAgent(repo, orgId, args.agent);

@@ -11,6 +11,8 @@ the code departed from `design.md`.
 | AD3 — custom apps, publishing, plans | ✅ Landed on stage and prod 2026-12-01; a real own-app creation needs a person's Slack configuration token | #21 (AD-17), #20 (AD-18), #22 (AD-19) |
 | AD5 — agents over MCP | ✅ Landed on stage and prod 2026-12-01; a real Claude Code sign-in needs a signed-in agentdesk user | #23 (AD-20), #24 (AD-21), AD-22 (this PR) |
 | AD4 — hardening | ✅ Landed 2026-12-01 | #27 (AD-23), #26 (AD-24), AD-25 (this PR) |
+| AD6 — building agents over MCP | ✅ Landed on stage and prod 2026-12-05; on stage Claude created "CRM assistant" over MCP and a person published it in the console | #47 (AD-37), #48 (AD-38), #49 (AD-39), AD-45 (this PR: rate limit) |
+| AD7 — interactive messages | ✅ Landed on stage and prod 2026-12-05; a live click in Slack waits on a person | #52 (AD-41), #53 (AD-42), #54 (AD-43), #55 (AD-44) |
 
 ## AD1 — what is live
 
@@ -146,9 +148,35 @@ Testing found five faults no suite had caught, because every suite fakes Workers
   - Saved bots on a removed model run on its replacement.
 - **AD-31 (#34):** reply footers went back to the model in the history, and replies came out with two. They are now stripped from assistant turns.
 
-Known console issues:
-- Save draft doesn't refresh the page's state (publish stays disabled until a reload).
-- The "Draft saved" toast covers the playground's Send button.
+Console issues found then, since fixed:
+- Save draft looked stuck for ~4 s (profile, then draft, then a refetch) — AD-33 (#36) writes both at once and puts the draft in the cache.
+- The "Draft saved" toast covered the playground's Send button — AD-33 moved toasts to top-centre.
+
+Fixes from the rest of 2026-12-05's stage testing:
+- **AD-34 (#37):** a draft save made ~6 sequential D1 round trips; now one `UPDATE … RETURNING` beside the profile upsert, audit in `waitUntil` (~0.7 s, was ~1.9 s).
+- **AD-35 (#38):** the connector OAuth callback ended on a 401: the edge's service-binding fetch followed connectors-worker's 302 to the console, and a service binding sends every request to the bound worker. It is forwarded with `redirect: "manual"`.
+- **AD-36 (#44):** tools granted after publishing never reached the playground (it ran the published version's frozen grants) and opened no draft, so they could never be published. The playground runs the live grants; a grant change opens a draft.
+- **AD-40 (#51):** a workspace could hold only one `/agent` command across all agents (the route index covered commands, whose channel is ''); commands are now unique by name.
+
+## AD6 — what is live
+
+Design §7b. An MCP connection may build agents for the person who connected it when that person ticks *Also let it create and edit agents* on the consent screen (`agent_mcp_clients.builder`; never on agent API keys).
+
+- Eight `builder_*` tools call bots-worker and slack-gateway-worker over service bindings **as that person** (`x-agentdesk-via: mcp:<client>`), so policy, validation, plan limits and audit are the console's.
+- Drafts only. `builder_tools_set` and `builder_channels_set` always create an approval holding the exact change (`+ search (brokecrm): allow`); channels always run the published version. No MCP tool publishes, rolls back, deletes or handles a secret.
+- A draft edited over MCP shows *Draft edited by Claude over MCP* until a console edit (`bots_config_versions.edited_via`).
+- AD-45: builder calls that change or run something are limited to 20 per connection per minute (`agent_mcp_builder_calls`); reads are not counted.
+- Verified on stage: a reconnect without removing the old connection reused it (no consent screen); after removing it, the new connection had the permission, and Claude created *CRM assistant*, edited its draft, ran the playground and requested tools, which waited for approval.
+
+## AD7 — what is live
+
+Design §7c. A **prompt** is a question with 2–5 buttons posted as an agent (`agent_prompts`, migration 290).
+
+- **AD-42 (#53)** slack-gateway-worker: a click (`agentdesk_prompt_*`) on the shared app or an agent's own app is acked at once; the prompt must be the installation's org and workspace; it is answered once (`open → answered` in one statement, unexpired) by someone allowed; otherwise the clicker is told why, privately (`response_url`). The message becomes *<@user> chose X*. The answer goes to whoever asked.
+- **AD-43 (#54)** `askChoice` built-in: posts the question in the thread and the turn stops (`hasToolCall`); the click is the thread's next turn, `[button] <@U…> chose "…" (value: …)`. Off Slack it returns the question as text.
+- **AD-44 (#55)** MCP: `message_post` with `buttons` returns `mpr_…`; `prompt_status` (waits up to 25 s), `prompt_cancel`, `inbox_list kind:action`. A connection sees only its own questions.
+
+Departures: the click for an MCP prompt is read from `agent_prompts` (`inbox_list kind:action` queries it) rather than an `agent_inbox` row, which would have needed rebuilding that table for its CHECK; the built-in is named `askChoice` like the others, not `ask_choice`.
 
 ## Departures from the design
 
