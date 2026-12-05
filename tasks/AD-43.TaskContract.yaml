@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-43
+  title: "The agent asks: ask_choice, and the click as the next turn"
+spec:
+  goal: "A built-in tool ask_choice (question, 2–5 options, optional 'only' users, expiry), granted like any tool. In a Slack turn it posts the prompt in the thread, records it with asked_by turn:<thread>, and ends the turn as waiting. The click arrives as a new turn in that thread, marked as a button answer from the person who clicked, and the agent's tools and policy apply as for a reply. In the playground it returns the question as text."
+  affects:
+    - "packages/agent-core/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
+    - "tests/agent-core/**"
+    - "tests/agent-runtime-worker/**"
+    - "tasks/**"
+  doneWhen:
+    - "a scripted model calling ask_choice posts buttons and ends the turn; the click's turn carries who chose what and the model acts on it (test)"
+    - "on stage, an agent granted ask_choice asks in #test and acts on the click"
+  gates: []

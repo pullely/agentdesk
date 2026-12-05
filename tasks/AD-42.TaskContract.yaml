@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-42
+  title: "Prompts and clicks: agent_prompts, answered once, routed to the asker"
+spec:
+  goal: "Migration 290 adds agent_prompts and the agent_inbox kind 'action'. slack-gateway-worker handles block_actions with action_id agentdesk_prompt: it loads the prompt by id, moves it from open to answered in one statement only if it has not expired and the clicker is allowed, updates the Slack message to show who chose what, and routes the answer to the asker — a turn for the agent's thread (asked_by turn:…) or the prompt row plus an inbox 'action' row for the MCP connection (asked_by mcp:…). A second, late or disallowed click changes nothing and gets an ephemeral reason. A shared helper builds the prompt's blocks."
+  affects:
+    - "apps/slack-gateway-worker/**"
+    - "packages/db/**"
+    - "packages/agent-core/**"
+    - "tests/slack-gateway-worker/**"
+    - "tests/db/**"
+    - "tasks/**"
+  doneWhen:
+    - "a click answers an open prompt once and updates the message; a second click, an expired prompt or a user outside 'only' changes nothing and gets an ephemeral reason (test)"
+    - "an agent's prompt hands its thread a turn naming who chose what; an MCP prompt is recorded for that connection only (test)"
+  gates: []
