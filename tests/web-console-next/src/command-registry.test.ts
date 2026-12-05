@@ -31,7 +31,7 @@ describe("buildBaseCommands", () => {
   it("adds org-scoped commands when orgSlug is present", () => {
     const cmds = buildBaseCommands({ ...baseCtx, orgSlug: "acme" });
     const byId = new Map(cmds.map((c) => [c.id, c]));
-    expect(byId.has("nav.projects")).toBe(true);
+    expect(byId.has("nav.projects")).toBe(false);
     expect(byId.has("nav.billing")).toBe(true);
     const billing = byId.get("nav.billing")!;
     expect(billing.kind).toBe("navigate");
@@ -126,8 +126,9 @@ describe("buildBaseCommands (Solo)", () => {
     expect(ids).toContain("nav.org-settings");
   });
 
-  it("keeps them in the baseline", () => {
+  it("offers none in the baseline either: the Projects page is disabled", () => {
     const ids = buildBaseCommands({ ...baseCtx, orgSlug: "acme", soloMode: false }).map((c) => c.id);
-    expect(ids).toEqual(expect.arrayContaining(["nav.projects", "create.project"]));
+    expect(ids).not.toContain("nav.projects");
+    expect(ids).not.toContain("create.project");
   });
 });

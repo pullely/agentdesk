@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { cn } from "@/lib/cn";
 import { Rail } from "@/components/shell/rail";
 import { Topbar } from "@/components/shell/topbar";
 import { BottomTabs } from "@/components/shell/bottom-tabs";
@@ -23,8 +24,12 @@ import { wrap } from "@/lib/api";
  * is provided by the topbar hamburger drawer and the bottom tab bar, so the
  * main column reserves bottom space for the tab bar + home-indicator inset.
  */
+// CR-7: the agent builder uses the full width of the screen.
+const FULL_WIDTH = /^\/orgs\/[^/]+\/agents\/(?!new$)[^/]+$/;
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const ready = useRequireAuth();
+  const full = FULL_WIDTH.test(usePathname() ?? "");
   return (
     <div className="flex min-h-screen bg-background">
       {ready ? (
@@ -44,7 +49,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             aria-hidden
           />
         )}
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] pt-6 md:px-8 md:pb-6">
+        <main
+          className={cn(
+            "mx-auto w-full flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+4.5rem)] pt-6 md:pb-6",
+            full ? "max-w-none md:px-6" : "max-w-7xl md:px-8",
+          )}
+        >
           {ready ? children : <ShellSkeleton />}
         </main>
         {ready && <BottomTabs />}

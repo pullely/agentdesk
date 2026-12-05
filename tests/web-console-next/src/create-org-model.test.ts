@@ -92,11 +92,11 @@ describe("postCreatePath", () => {
     );
   });
 
-  it("routes everything else to the new org's projects dashboard", () => {
-    expect(postCreatePath("parent", { kind: "scratch" }, "acme")).toBe("/orgs/acme/projects");
-    expect(postCreatePath("child", { kind: "scratch" }, "acme")).toBe("/orgs/acme/projects");
+  it("routes everything else to the new org's Agents list", () => {
+    expect(postCreatePath("parent", { kind: "scratch" }, "acme")).toBe("/orgs/acme/agents");
+    expect(postCreatePath("child", { kind: "scratch" }, "acme")).toBe("/orgs/acme/agents");
     expect(postCreatePath("child", { kind: "template", templateId: "web-app" }, "acme")).toBe(
-      "/orgs/acme/projects",
+      "/orgs/acme/agents",
     );
   });
 

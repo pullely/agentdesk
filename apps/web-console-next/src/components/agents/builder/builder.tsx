@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import type { Bot } from "@saas/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FlaskConical } from "lucide-react";
+import { ArrowLeft, FlaskConical, Sparkles } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -18,8 +18,9 @@ import { useToast } from "@/components/ui/toast";
 import { agentColor, initials } from "../identity";
 import { saveDraft, withSavedDraft } from "../save-draft";
 import { editedViaClient } from "../builder-mcp";
-import { ConfigureForm, Outline, bindingsKey, grantsKey, type ConfigForm } from "./configure";
-import { currentModel, draftChanges, sectionsDone } from "./model";
+import { ConfigureList, ConfigureSection, SubTabs, bindingsKey, grantsKey, type ConfigForm } from "./configure";
+import { answersSummary, currentModel, draftChanges, grantSummary, instructionsSummary, modelLabel, type SectionId } from "./model";
+import { SummaryColumn } from "./summary";
 import { McpTab } from "./panels";
 import { RunsTab } from "./runs";
 import { VersionsTab } from "./versions";
@@ -27,10 +28,14 @@ import { PublishDialog } from "./publish-dialog";
 import { TestPane } from "./test-pane";
 
 /**
- * The agent builder (CR-5, design §5 of agentdesk-console-redesign). A header
- * with the name, status, live version and the count of unpublished changes;
- * Configure / Runs / Versions / MCP access tabs; Configure is the form beside
- * a 420px test pane (one column under 1000px, the pane behind a Test button).
+ * The agent builder (CR-5, design §5 of agentdesk-console-redesign; CR-7
+ * layout). A header with the name, status, live version and the count of
+ * unpublished changes; Configure / Runs / Versions / MCP access tabs.
+ *
+ * Desktop: the page uses the full width. Configure is sub-tabs beside one
+ * section, with a summary column on the right. The test pane waits behind a
+ * floating button (or T); opened, it docks where the summary was. Phones get
+ * grouped rows, sheets, and Test / Save / Publish in a bar above the tab bar.
  */
 export function AgentBuilder({ orgId, orgSlug, projectId }: { orgId: string; orgSlug: string; projectId: string }) {
   const { client } = useSession();
@@ -69,6 +74,34 @@ function initialForm(b: Bot): ConfigForm {
 
 type Tab = "configure" | "runs" | "versions" | "mcp";
 
+const TEST_OPEN_KEY = "agentdesk.builder.testOpen";
+const WIDE = "(min-width: 1000px)";
+
+/** The docked test pane's open state, remembered between visits. */
+function useDockedTest(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = React.useState(false);
+  React.useEffect(() => {
+    try {
+      setOpen(window.localStorage.getItem(TEST_OPEN_KEY) === "1");
+    } catch {
+      /* storage unavailable: start closed */
+    }
+  }, []);
+  const set = React.useCallback((o: boolean) => {
+    setOpen(o);
+    try {
+      window.localStorage.setItem(TEST_OPEN_KEY, o ? "1" : "0");
+    } catch {
+      /* not remembered */
+    }
+  }, []);
+  return [open, set];
+}
+
+function typingIn(el: EventTarget | null): boolean {
+  return el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+}
+
 function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; orgSlug: string; projectId: string; data: Bot; reload: () => void }) {
   const { client } = useSession();
   const { toast } = useToast();
@@ -87,20 +120,43 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
+  const [docked, setDocked] = useDockedTest();
+  const [section, setSection] = React.useState<SectionId>("details");
 
   const dirty = JSON.stringify(form) !== JSON.stringify(base);
   const live = Boolean(data.published);
   const changes = draftChanges(data.published, data.draft, grants.data ?? null);
   const validKeys = (keys.data ?? []).filter((k) => k.provider !== "exa");
   const byok = !form.modelRef.startsWith("workers-ai:");
-  const done = sectionsDone({
-    name: form.name,
-    prompt: form.prompt,
-    modelRef: form.modelRef,
-    byokKeyMissing: byok && !form.keyId,
-    grants: grants.data?.length ?? 0,
-    bindings: bindings.data?.length ?? 0,
-  });
+  const model = modelLabel(form.modelRef);
+  const summaries: Record<SectionId, string> = {
+    details: form.description || form.name,
+    instructions: instructionsSummary(form.prompt),
+    model: byok && !form.keyId ? `${model} · choose a key` : model,
+    tools: grants.data ? grantSummary(grants.data) : "…",
+    answers: bindings.data ? answersSummary(bindings.data) : "…",
+  };
+  const hints: Partial<Record<SectionId, string>> = {
+    model: form.modelRef.split("/").pop()?.split(":").pop() ?? "",
+    ...(grants.data?.length ? { tools: String(grants.data.length) } : {}),
+    ...(bindings.data?.length ? { answers: String(bindings.data.length) } : {}),
+  };
+
+  // Docked beside the form on a wide screen; a sheet anywhere narrower.
+  const openTest = React.useCallback(() => {
+    if (window.matchMedia(WIDE).matches) setDocked(true);
+    else setTesting(true);
+  }, [setDocked]);
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "t" || e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target) || tab !== "configure") return;
+      e.preventDefault();
+      if (window.matchMedia(WIDE).matches) setDocked(!docked);
+      else setTesting((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [tab, docked, setDocked]);
 
   const save = async () => {
     setSaving(true);
@@ -139,27 +195,31 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
     router.push(`/orgs/${orgSlug}/agents`);
   };
 
+  const publishLabel = data.draft ? (live ? `Publish v${data.draft.version}` : "Publish") : "Published";
+  const configure = { orgId, projectId, form, setForm, keys: validKeys, onDelete: remove, summaries };
+
   const runCount = runs.data ? (runs.data.length >= 50 ? "50+" : String(runs.data.length)) : null;
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-4">
+    <div className="w-full space-y-4 pb-20 md:pb-0">
       <header className="flex flex-wrap items-center gap-3">
         <Link
           href={`/orgs/${orgSlug}/agents`}
           aria-label="Back to Agents"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+          className="hidden h-8 w-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground md:grid"
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white" style={{ background: agentColor(projectId) }}>
           {initials(form.name)}
         </span>
-        <div className="min-w-0 flex-1 basis-[220px]">
+        <div className="min-w-0 flex-1 basis-[180px]">
+          <h1 className="truncate text-2xl font-bold leading-tight md:hidden">{form.name || "New agent"}</h1>
           <input
             aria-label="Agent name"
             value={form.name}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            className="-ml-1.5 w-full max-w-md truncate rounded-md border border-transparent bg-transparent px-1.5 text-xl font-semibold outline-none hover:border-input focus:border-input focus-visible:ring-2 focus-visible:ring-ring"
+            className="-ml-1.5 hidden w-full max-w-md truncate rounded-md border border-transparent bg-transparent px-1.5 text-xl font-semibold outline-none hover:border-input focus:border-input focus-visible:ring-2 focus-visible:ring-ring md:block"
           />
           <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
             <span
@@ -185,21 +245,18 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
             {dirty ? <span className="text-primary">· Unsaved edits</span> : null}
           </div>
         </div>
-        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
-          <Button variant="outline" className="mr-auto sm:mr-0 min-[1000px]:hidden" onClick={() => setTesting(true)}>
-            <FlaskConical /> Test
-          </Button>
+        <div className="hidden items-center gap-2 md:flex">
           <Button variant="outline" onClick={save} disabled={!dirty} loading={saving}>
             Save draft
           </Button>
           <Button onClick={() => setPublishing(true)} disabled={!data.draft || dirty}>
-            {data.draft ? (live ? `Publish v${data.draft.version}` : "Publish") : "Published"}
+            {publishLabel}
           </Button>
         </div>
       </header>
 
       <TabsPrimitive.Root value={tab} onValueChange={(v) => setTab(v as Tab)}>
-        <TabsPrimitive.List aria-label="Agent" className="flex gap-1 overflow-x-auto border-b">
+        <TabsPrimitive.List aria-label="Agent" className="-mx-4 flex gap-2 overflow-x-auto px-4 scrollbar-none md:mx-0 md:gap-1 md:border-b md:px-0">
           {(
             [
               ["configure", "Configure", null],
@@ -211,7 +268,12 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
             <TabsPrimitive.Trigger
               key={value}
               value={value}
-              className="-mb-px whitespace-nowrap rounded-t-sm border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-foreground"
+              className={cn(
+                "whitespace-nowrap text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                // Phones: pills you can scroll. Desktop: underlined tabs.
+                "min-h-9 rounded-full border bg-card px-4 font-medium data-[state=active]:border-foreground data-[state=active]:bg-foreground data-[state=active]:text-background",
+                "md:-mb-px md:min-h-0 md:rounded-none md:rounded-t-sm md:border-0 md:border-b-2 md:border-transparent md:bg-transparent md:px-3 md:py-2 md:font-normal md:text-muted-foreground md:hover:text-foreground md:data-[state=active]:border-primary md:data-[state=active]:bg-transparent md:data-[state=active]:font-medium md:data-[state=active]:text-foreground",
+              )}
             >
               {label}
               {count ? <span className="ml-1.5 text-xs text-muted-foreground">{count}</span> : null}
@@ -220,10 +282,48 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
         </TabsPrimitive.List>
 
         <TabsPrimitive.Content value="configure" className="pt-4 focus:outline-none">
-          <div className="flex items-start gap-5">
-            <Outline done={done} />
-            <ConfigureForm orgId={orgId} projectId={projectId} form={form} setForm={setForm} keys={validKeys} onDelete={remove} />
-            <TestPane orgId={orgId} projectId={projectId} className="sticky top-4 hidden h-[calc(100dvh-220px)] min-h-[480px] w-[420px] shrink-0 min-[1000px]:flex" />
+          <div
+            className={cn(
+              "hidden items-start gap-5 md:grid md:grid-cols-[176px_minmax(0,1fr)]",
+              docked
+                ? "min-[1000px]:grid-cols-[176px_minmax(0,1fr)_clamp(360px,30vw,560px)]"
+                : "xl:grid-cols-[176px_minmax(0,1fr)_clamp(300px,22vw,380px)]",
+            )}
+          >
+            <SubTabs value={section} onChange={setSection} hints={hints} />
+            <div className="min-w-0 max-w-[1100px]">
+              <ConfigureSection section={section} {...configure} />
+            </div>
+            {!docked ? (
+              <SummaryColumn
+                className="sticky top-4 hidden xl:block"
+                projectId={projectId}
+                name={form.name}
+                description={form.description}
+                rows={[
+                  { section: "model", label: "Model", value: summaries.model },
+                  { section: "tools", label: "Tools", value: summaries.tools },
+                  { section: "answers", label: "Answers in", value: summaries.answers },
+                  { section: "instructions", label: "Instructions", value: summaries.instructions },
+                ]}
+                runs={runs.data}
+                runsLoading={runs.loading}
+                liveVersion={data.published?.version ?? null}
+                onSection={setSection}
+                onAllRuns={() => setTab("runs")}
+              />
+            ) : null}
+            {/* Kept mounted while minimized, so the conversation survives. */}
+            <TestPane
+              orgId={orgId}
+              projectId={projectId}
+              onMinimize={() => setDocked(false)}
+              focus={docked}
+              className={cn("sticky top-4 h-[calc(100dvh-220px)] min-h-[480px]", docked ? "hidden min-[1000px]:flex" : "hidden")}
+            />
+          </div>
+          <div className="md:hidden">
+            <ConfigureList {...configure} />
           </div>
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="runs" className="pt-4 focus:outline-none">
@@ -237,8 +337,37 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
         </TabsPrimitive.Content>
       </TabsPrimitive.Root>
 
+      {tab === "configure" ? (
+        <button
+          type="button"
+          onClick={openTest}
+          aria-label="Test the draft (T)"
+          className={cn(
+            "fixed bottom-6 right-6 z-30 hidden h-11 items-center gap-2 rounded-full bg-primary pl-3.5 pr-4 text-sm font-medium text-primary-foreground shadow-lg shadow-black/25 transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 md:inline-flex",
+            docked && "min-[1000px]:hidden",
+          )}
+        >
+          <Sparkles className="h-4 w-4" />
+          Test the draft
+          <kbd className="rounded border border-current px-1 font-sans text-[11px] opacity-75">T</kbd>
+        </button>
+      ) : null}
+
+      {/* Phones: Test, Save and Publish in a bar above the tab bar. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex gap-2 border-t bg-background/95 px-4 py-2.5 backdrop-blur-md md:hidden">
+        <Button variant="outline" className="h-11 flex-1 text-base" onClick={() => setTesting(true)}>
+          <FlaskConical /> Test
+        </Button>
+        <Button variant="outline" className="h-11 flex-1 text-base" onClick={save} disabled={!dirty} loading={saving}>
+          Save
+        </Button>
+        <Button className="h-11 flex-1 text-base" onClick={() => setPublishing(true)} disabled={!data.draft || dirty}>
+          {data.draft ? "Publish" : "Published"}
+        </Button>
+      </div>
+
       <Sheet open={testing} onOpenChange={setTesting}>
-        <SheetContent side="right" className="flex w-[440px] flex-col bg-card p-0 pt-12">
+        <SheetContent side="right" className="flex w-full max-w-none flex-col bg-card p-0 pt-12 sm:w-[440px]">
           <SheetTitle className="sr-only">Test the draft</SheetTitle>
           <TestPane orgId={orgId} projectId={projectId} className="min-h-0 flex-1 rounded-none border-0 border-t" />
         </SheetContent>
