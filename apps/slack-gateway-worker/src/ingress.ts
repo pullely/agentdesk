@@ -1,5 +1,6 @@
+import { answeredBlocks, clickTurnText, parsePromptValue, PROMPT_ACTION_ID } from "@saas/agent-core/prompts";
 import { isValidSlackRequest } from "@saas/agent-core/slack";
-import { createAgentMcpRepository, createAgentsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -242,7 +243,8 @@ interface BlockActions {
   type?: string;
   user?: { id?: string };
   team?: { id?: string };
-  actions?: { action_id?: string; value?: string }[];
+  response_url?: string;
+  actions?: { action_id?: string; value?: string; action_ts?: string }[];
 }
 
 /**
@@ -264,6 +266,11 @@ export async function handleInteractivity(request: Request, env: Env, ctx: Execu
     return text("Invalid request", 400);
   }
   if (payload.type !== "block_actions") return text("");
+  const promptAction = payload.actions?.find((a) => a.action_id?.startsWith(PROMPT_ACTION_ID));
+  if (promptAction) {
+    ctx.waitUntil(handlePromptClick(env, ctx, inst, payload, promptAction).catch((e) => console.error("slack-gateway: prompt click failed", (e as Error).message)));
+    return text("");
+  }
   const action = payload.actions?.find((a) => a.action_id?.startsWith("agentdesk_approval"));
   const user = payload.user?.id;
   if (!action?.value || !user) return text("");
@@ -281,6 +288,70 @@ export async function handleInteractivity(request: Request, env: Env, ctx: Execu
     );
   }
   return text("");
+}
+
+/** Reply through Slack's response_url: no token needed, scoped to this one click. */
+async function respond(url: string | undefined, body: Record<string, unknown>): Promise<void> {
+  if (!url || !/^https:\/\/hooks\.slack\.com\//.test(url)) return;
+  await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => undefined);
+}
+
+/**
+ * A click on a prompt's button (AD-42, design §7c). The button carries only
+ * the prompt id and the option's index; the prompt must be this installation's
+ * org and workspace. It is answered once (open → answered in one statement,
+ * unexpired), by someone allowed; otherwise the clicker is told why, privately,
+ * and nothing changes. The answer goes to whoever asked: a turn for the
+ * agent's thread, or kept on the prompt for the MCP connection that posted it.
+ */
+export async function handlePromptClick(
+  env: Env,
+  ctx: ExecutionContext,
+  inst: SlackInstallation,
+  payload: BlockActions,
+  action: { value?: string; action_ts?: string },
+): Promise<"answered" | "invalid" | "not_allowed" | "closed"> {
+  const user = payload.user?.id;
+  const parsed = action.value ? parsePromptValue(action.value) : null;
+  if (!user || !parsed || !env.PLATFORM_DB) return "invalid";
+  const db = createSqlExecutor(env.PLATFORM_DB);
+  const prompts = createPromptsRepository(db);
+  const prompt = await prompts.getPrompt(parsed.promptId);
+  if (!prompt || prompt.orgId !== inst.orgId || prompt.teamId !== inst.teamId) return "invalid";
+  const option = prompt.options[parsed.index];
+  if (!option) return "invalid";
+  if (prompt.allowedUsers.length && !prompt.allowedUsers.includes(user)) {
+    await respond(payload.response_url, { response_type: "ephemeral", replace_original: false, text: "This question is for someone else, so your answer wasn't recorded." });
+    return "not_allowed";
+  }
+  const answered = await prompts.answerPrompt(prompt.id, { index: parsed.index, label: option.label, value: option.value, by: user });
+  if (!answered) {
+    const why = prompt.status === "answered" ? "This was already answered." : prompt.status === "cancelled" ? "This question was withdrawn." : "This question has expired.";
+    await respond(payload.response_url, { response_type: "ephemeral", replace_original: false, text: `${why} Your click wasn't recorded.` });
+    return "closed";
+  }
+  // Show who chose what, in place of the buttons.
+  await respond(payload.response_url, { replace_original: true, text: `${prompt.question} — <@${user}> chose ${option.label}`, blocks: answeredBlocks({ question: prompt.question, label: option.label, user }) });
+  // The agent asked: its thread gets the click as its next turn.
+  if (answered.askedBy.startsWith("turn:") && answered.threadTs && inst.botTokenSecretId) {
+    await handOff(env, ctx, {
+      orgId: inst.orgId,
+      projectId: answered.projectId,
+      env: answered.runs === "draft" ? "stage" : "prod",
+      runs: answered.runs,
+      apiAppId: inst.apiAppId,
+      teamId: inst.teamId,
+      channelId: answered.channelId,
+      threadTs: answered.threadTs,
+      eventTs: action.action_ts ?? `${Date.now() / 1000}`,
+      slackUserId: user,
+      text: clickTurnText({ user, label: option.label, value: option.value, question: answered.question }),
+      botUserId: inst.botUserId,
+      botTokenSecretId: inst.botTokenSecretId,
+    });
+  }
+  // An MCP client asked: the answer stays on the prompt, for that connection only.
+  return "answered";
 }
 
 export function parseApprovalValue(value: string): { thread: string; approvalId: string; approved: boolean } | null {

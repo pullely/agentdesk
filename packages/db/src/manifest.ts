@@ -264,5 +264,14 @@ export const manifest: MigrationManifest = {
       description:
         "One /agent command per name, not per workspace (AD-40): the route index no longer covers command bindings",
     },
+    {
+      id: "290_agent_prompts",
+      context: "agents",
+      path: "290_agent_prompts/up.sql",
+      checksum:
+        "a5c934184761c10f053e3834248f1f49409fb91c188c70712cd9039f61ca433c",
+      description:
+        "Questions with buttons (AD-42): a prompt is answered once, by someone allowed, before it expires, and the answer goes to whoever asked",
+    },
   ],
 };
