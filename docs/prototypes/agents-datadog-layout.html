@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>agentdesk Agents prototype</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=Atkinson+Hyperlegible:wght@400;700&family=Inter:wght@400;600;800&family=IBM+Plex+Sans:wght@400;600;700&family=Lexend:wght@400;600;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* VOICE work: an operator's console, shipped-product finish
    IDEA Datadog's agent builder flow (list with facets, blueprint gallery, config + live test pane, run traces) in agentdesk's skin
@@ -17,19 +17,24 @@
 --bg:light-dark(#ffffff,#09090b);--card:light-dark(#ffffff,#111114);--ink:light-dark(#1d1b1d,#fafafa);--mut:light-dark(#615f61,#a1a1aa);
 --soft:light-dark(#f7f7f7,#18181c);--acc:light-dark(#f0f0f0,#222227);--line:light-dark(#dedede,#26262b);--inp:light-dark(#cccccc,#33333a);
 --pri:light-dark(#c2410c,#f47a35);--prifg:light-dark(#ffffff,#09090b);--ok:light-dark(#0f766e,#2eb8a8);--ask:light-dark(#4338ca,#8b93f8);
---warn:light-dark(#b45309,#f5b041);--bad:light-dark(#dc2626,#f05252);--rail:#142a3e;--railacc:#1f3d58;--railmut:#b6c6d6}
+--warn:light-dark(#b45309,#f5b041);--bad:light-dark(#dc2626,#f05252);--rail:#142a3e;--railacc:#1f3d58;--railmut:#b6c6d6;
+--font:Lato,"Helvetica Neue",Helvetica,Arial,sans-serif;--z:1}
+:root[data-v=hyper]{--font:"Atkinson Hyperlegible",Lato,Arial,sans-serif;--ink:light-dark(#111827,#f5f5f5);--mut:light-dark(#4b5563,#a8a8b0);--pri:light-dark(#b03a0a,#fb8a4c);--line:light-dark(#d4d4d8,#2e2e35);--inp:light-dark(#a1a1aa,#4a4a52)}
+:root[data-v=slate]{--font:Inter,Arial,sans-serif;--bg:light-dark(#ffffff,#0b1215);--card:light-dark(#ffffff,#111a1e);--soft:light-dark(#f4f7f7,#152126);--acc:light-dark(#e9efef,#1c2b31);--ink:light-dark(#0f1f24,#eef6f6);--mut:light-dark(#475a60,#9fb3b8);--line:light-dark(#d5dfe1,#23343a);--inp:light-dark(#b4c3c6,#35494f);--pri:light-dark(#0f766e,#2dd4bf);--ok:light-dark(#15803d,#4ade80);--ask:light-dark(#4338ca,#a5b4fc);--rail:#0f2a2e;--railacc:#1b4248;--railmut:#b5d0d2}
+:root[data-v=plex]{--font:"IBM Plex Sans",Arial,sans-serif;--bg:light-dark(#ffffff,#0c0b16);--card:light-dark(#ffffff,#13121f);--soft:light-dark(#f6f6fb,#1a1928);--acc:light-dark(#ececf6,#232236);--ink:light-dark(#16142b,#f3f2fb);--mut:light-dark(#4f4d66,#a9a7c0);--line:light-dark(#dcdbea,#2a2940);--inp:light-dark(#b9b7cf,#3d3b56);--pri:light-dark(#4338ca,#a5b4fc);--ask:light-dark(#9d174d,#f9a8d4);--rail:#1e1b4b;--railacc:#312e81;--railmut:#c7c4ef}
+:root[data-v=lexend]{--font:Lexend,Arial,sans-serif;--bg:light-dark(#ffffff,#0e0a0d);--card:light-dark(#ffffff,#171015);--soft:light-dark(#faf6f9,#1e161c);--acc:light-dark(#f2ebf0,#281e26);--ink:light-dark(#1f1320,#f7eef5);--mut:light-dark(#5b4a5a,#b5a3b2);--line:light-dark(#e4d9e2,#33282f);--inp:light-dark(#c4b4c1,#4a3c46);--pri:light-dark(#9d174d,#f472b6);--rail:#2a1630;--railacc:#43244b;--railmut:#dcc5de}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 Lato,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow:hidden}
 h1,h2,h3{font-weight:900;margin:0;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;color:inherit}
 .mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
 svg.lucide{width:16px;height:16px;stroke-width:2;flex:none}
-.app{display:grid;grid-template-columns:60px minmax(0,1fr);height:100%}
+.app{display:grid;grid-template-columns:60px minmax(0,1fr);height:calc(100% / var(--z));zoom:var(--z)}
 .rail{background:var(--rail);color:#fff;display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px}
-.logo{width:36px;height:36px;border-radius:9px;background:var(--pri);display:grid;place-items:center;font-weight:900;color:#fff;margin-bottom:10px}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--pri);display:grid;place-items:center;font-weight:900;color:var(--prifg);margin-bottom:10px}
 .rl{position:relative;width:44px;height:44px;border-radius:8px;display:grid;place-items:center;color:var(--railmut);border:0;background:none;cursor:pointer}
 .rl:hover,.rl.on{background:var(--railacc);color:#fff}
 .rl.on::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--pri)}
@@ -238,6 +243,18 @@ tbody tr:hover td{background:var(--soft)}
 .sw:checked::after{left:18px}
 .note{font-size:12px;color:var(--mut);padding:8px 24px 16px}
 .mobtest{display:none}
+.pop{position:fixed;top:54px;right:16px;width:min(440px,calc(100% - 32px));max-height:calc(100% - 70px);overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.18);z-index:70;padding:16px;display:grid;gap:10px;animation:fi .15s}
+.pop h3{font-size:16px}
+.vo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);cursor:pointer}
+.vo:hover{border-color:var(--pri)}
+.vo.on{border:2px solid var(--pri);padding:9px 11px}
+.vo .smp{font-size:19px;font-weight:700;line-height:1.2}
+.vo .sw4{display:flex;gap:3px;grid-row:span 2}
+.vo .sw4 i{width:16px;height:28px;border-radius:4px}
+.vo small{font-size:13px;color:var(--mut);grid-column:1/-1}
+.cr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.cr div{border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;color:var(--mut)}
+.cr b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
 @media(min-width:781px){[data-act=facets]{display:none}}
 @media(max-width:1000px){.bw{grid-template-columns:minmax(0,1fr)}.test{display:none;position:fixed;inset:48px 0 0 60px;z-index:40}.test.open{display:flex}.mobtest{display:inline-flex}}
 @media(max-width:780px){.lw{grid-template-columns:minmax(0,1fr)}.facets{display:none}.facets.open{display:block}.find{display:none}.modal{grid-template-columns:minmax(0,1fr)}.mside{display:none}.cw{grid-template-columns:minmax(0,1fr)}.ints{display:flex;overflow-x:auto}.row2{grid-template-columns:minmax(0,1fr)}.hide-s{display:none}.ph,.tabs,.kpis,.lw{padding-left:16px;padding-right:16px}}
@@ -261,12 +278,14 @@ tbody tr:hover td{background:var(--soft)}
     <header class="top">
       <div class="crumb" id="crumb"><b>Agents</b></div>
       <div class="find"><i data-lucide="search"></i>Find agents, runs, tools<kbd>⌘K</kbd></div>
+      <button class="btn g sm" data-act="theme" aria-label="Theme and text size"><i data-lucide="palette"></i><span class="hide-s">Theme</span></button>
       <div class="org"><i data-lucide="building-2"></i><span>acme</span><i data-lucide="chevron-down"></i></div>
     </header>
     <div id="view">Loading the prototype…</div>
   </div>
 </div>
 <div id="layer"></div>
+<div id="pop"></div>
 <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
 <script>
 {
@@ -458,6 +477,30 @@ function publishDlg(){
  icons();
 }
 
+/* ---------- theme variations ---------- */
+const VARS=[
+ {id:"orig",name:"Original",font:"Lato",why:"Today's console: Lato, ink-navy rail, coral actions.",sw:["#142a3e","#c2410c","#0f766e","#4338ca"]},
+ {id:"hyper",name:"Hyperlegible coral",font:"Atkinson Hyperlegible",why:"Made by the Braille Institute for low-vision readers: I, l and 1 and 0 and O never look alike. Deeper coral, darker greys.",sw:["#142a3e","#b03a0a","#0f766e","#4338ca"]},
+ {id:"slate",name:"Slate and teal",font:"Inter",why:"Inter's tall x-height keeps dense tables readable at small sizes. Teal actions on cool greys.",sw:["#0f2a2e","#0f766e","#15803d","#4338ca"]},
+ {id:"plex",name:"Indigo Plex",font:"IBM Plex Sans",why:"Open letter shapes and clear figures for ids and numbers. Indigo actions, magenta for ask first.",sw:["#1e1b4b","#4338ca","#0f766e","#9d174d"]},
+ {id:"lexend",name:"Plum Lexend",font:"Lexend",why:"Lexend's wide spacing is designed to reduce visual crowding. Plum rail, rose actions.",sw:["#2a1630","#9d174d","#0f766e","#4338ca"]}];
+const SIZES=[["1","Default"],["1.07","Large"],["1.14","Larger"]];
+let TV={v:"orig",z:"1"};try{TV=Object.assign(TV,JSON.parse(localStorage.getItem("ad-theme")||"{}"))}catch(e){}
+const applyTheme=()=>{const r=document.documentElement;TV.v==="orig"?delete r.dataset.v:r.dataset.v=TV.v;r.style.setProperty("--z",TV.z);try{localStorage.setItem("ad-theme",JSON.stringify(TV))}catch(e){}};
+const col=v=>{const p=document.createElement("span");p.style.color=`var(${v})`;document.body.append(p);const c=getComputedStyle(p).color.match(/[\d.]+/g).slice(0,3).map(Number);p.remove();return c};
+const lum=c=>{const [r,g,b]=c.map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*r+.7152*g+.0722*b};
+const ratio=(a,b)=>{const x=lum(col(a)),y=lum(col(b));return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+function pop(){
+ const el=document.getElementById("pop");if(!S.pop){el.innerHTML="";return}
+ const cr=[["Body text","--ink","--bg"],["Secondary text","--mut","--bg"],["Button label","--prifg","--pri"]].map(([l,a,b])=>{const r=ratio(a,b);return`<div>${l}<b>${r.toFixed(1)}:1</b><span class="${r>=7?"okc":r>=4.5?"okc":"badc"}">${r>=7?"AAA":r>=4.5?"AA":"Below AA"}</span></div>`}).join("");
+ el.innerHTML=`<div class="pop" role="dialog" aria-label="Theme"><div style="display:flex;align-items:center"><h3>Theme</h3><button class="iconbtn" style="margin-left:auto" data-act="theme" aria-label="Close"><i data-lucide="x"></i></button></div>
+ ${VARS.map(v=>`<button class="vo ${TV.v===v.id?"on":""}" data-variant="${v.id}"><span><span class="smp" style="font-family:'${v.font}',sans-serif">${v.name}</span><br><span class="hint" style="font-family:'${v.font}',sans-serif">${v.font} · Il1 O0 · 1,284 runs</span></span><span class="sw4">${v.sw.map(c=>`<i style="background:${c}"></i>`).join("")}</span><small>${v.why}</small></button>`).join("")}
+ <label class="lbl" style="margin:6px 0 0">Text size</label><div class="seg" style="width:max-content">${SIZES.map(([z,l])=>`<button class="${TV.z===z?"on off":""}" data-zoom="${z}" style="padding:7px 14px;font-size:13px">${l}</button>`).join("")}</div>
+ <label class="lbl" style="margin:6px 0 0">Contrast in this theme</label><div class="cr">${cr}</div><p class="hint" style="margin:0">Checked live against WCAG 2.2. Switch the viewer to dark to check the night theme.</p></div>`;
+ icons();
+}
+applyTheme();
+
 /* ---------- routing + events ---------- */
 function route(){
  const h=location.hash.slice(1)||"agents";layer.innerHTML="";view.style.overflow="";
@@ -468,6 +511,10 @@ function route(){
  list();
 }
 document.addEventListener("click",e=>{
+ const th=e.target.closest("[data-variant],[data-zoom]");
+ if(th){if(th.dataset.variant)TV.v=th.dataset.variant;if(th.dataset.zoom)TV.z=th.dataset.zoom;applyTheme();requestAnimationFrame(pop);return}
+ if(e.target.closest("[data-act=theme]")){S.pop=!S.pop;pop();return}
+ if(S.pop&&!e.target.closest(".pop")){S.pop=false;pop()}
  const t=e.target.closest("[data-go],[data-act],[data-open],[data-ltab],[data-bp],[data-cat],[data-tab],[data-fold],[data-jump],[data-mode],[data-rm],[data-model],[data-color],[data-rmst],[data-starter],[data-appr],[data-int],[data-run],[data-roll],[data-clear],[data-toast],[data-bg]");
  if(!t)return;const d=t.dataset,a=A();
  if(d.bg&&e.target!==t)return;
@@ -514,7 +561,7 @@ document.addEventListener("change",e=>{
  if(t.dataset.pick){t.checked?S.pick.add(t.dataset.pick):S.pick.delete(t.dataset.pick);const b=document.querySelector("[data-act=dopick]");b.disabled=!S.pick.size;b.textContent=`Add ${S.pick.size||""} tool${S.pick.size===1?"":"s"}`;document.querySelector(".df .hint").textContent=S.pick.size+" selected"}
  if(t.dataset.cap){A().mcp[t.dataset.cap]=t.checked;toast("MCP access saved")}
 });
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&layer.innerHTML){layer.innerHTML="";S.pick.clear();if(location.hash==="#new")location.hash="agents"}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.pop){S.pop=false;pop();return}if(e.key==="Escape"&&layer.innerHTML){layer.innerHTML="";S.pick.clear();if(location.hash==="#new")location.hash="agents"}});
 window.addEventListener("hashchange",route);
 route();
 }
