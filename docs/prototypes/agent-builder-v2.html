@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent builder review</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a shipped product screen, quiet and exact; the console's own Cloudflare-style tokens.
+   IDEA: the agentdesk console itself, opened on crmAgent, once at desktop width and once on a phone.
+   PICTURE: the builder at full width (outline | form | test pane), and a phone running the native layout.
+   COLOUR and TYPE: theme.ts greys, blue #0051c3 / #82b6ff actions, orange #f6821f brand mark; Inter 400/500/600.
+   LAYOUT: review bar, then the chosen view filling the pane; on a real phone the phone layout runs full screen. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f2f2f2,#1d1d1d);--card:light-dark(#fff,#262626);--muted:light-dark(#f7f7f7,#2b2b2b);--accent:light-dark(#ebebeb,#333);
+--ink:light-dark(#313131,#f2f2f2);--sub:light-dark(#595959,#b3b3b3);--line:light-dark(#d9d9d9,#3d3d3d);--input:light-dark(#b3b3b3,#5c5c5c);
+--pri:light-dark(#0051c3,#82b6ff);--on-pri:light-dark(#fff,#1d1d1d);--ok:light-dark(#1e7e34,#5ed27f);--ask:light-dark(#6e44c8,#b9a0f7);
+--warn:light-dark(#7a3d00,#ffc785);--bad:light-dark(#c0272d,#ff8a8a);--brand:#f6821f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13px}
+.tint{background:color-mix(in srgb,var(--pri) 10%,transparent)}
+:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+/* review bar */
+.rv{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px max(2vw,16px);border-bottom:1px solid var(--line);background:var(--card)}
+.rv h1{font-size:16px;font-weight:600;margin:0}.rv p{margin:0;color:var(--sub);font-size:13px;flex:1 1 320px}
+.seg{display:inline-flex;padding:3px;border:1px solid var(--input);border-radius:8px;background:var(--bg)}
+.seg button{padding:6px 14px;border-radius:5px;font-weight:500;color:var(--sub);min-height:32px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;font-weight:500;white-space:nowrap}
+.btn.o{border:1px solid var(--input);background:var(--card)}.btn.p{background:var(--pri);color:var(--on-pri)}.btn[disabled]{opacity:.5;cursor:default}
+/* desktop console */
+.desk{height:calc(100vh - 66px);min-height:640px;display:grid;grid-template-columns:60px minmax(0,1fr)}
+.rail{background:var(--card);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0}
+.logo{width:36px;height:36px;border-radius:8px;background:var(--brand);color:#1d1d1d;display:grid;place-items:center;font-weight:600;margin-bottom:10px}
+.rl{width:44px;height:44px;border-radius:8px;display:grid;place-items:center;color:var(--sub);position:relative}
+.rl.on{color:var(--pri)}.rl.on::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--brand)}
+.av{width:32px;height:32px;border-radius:50%;background:var(--pri);color:var(--on-pri);display:grid;place-items:center;font-size:12px;font-weight:600;margin-top:auto}
+.main{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);overflow:hidden}
+.top{height:52px;display:flex;align-items:center;gap:12px;padding:0 20px;background:var(--card);border-bottom:1px solid var(--line)}
+.crumbs{display:flex;align-items:center;gap:6px;color:var(--sub);white-space:nowrap}.crumbs b{color:var(--ink);font-weight:600}
+.find{margin-left:auto;display:flex;align-items:center;gap:8px;width:240px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:6px;color:var(--sub)}
+.chip{font-size:12px;padding:2px 8px;border-radius:4px;background:var(--muted);border:1px solid var(--line);white-space:nowrap}
+.bh{display:flex;align-items:center;gap:12px;padding:14px 24px 0}
+.mark{width:40px;height:40px;border-radius:8px;background:#b34e00;color:#fff;display:grid;place-items:center;font-weight:600}
+.bh h2{margin:0;font-size:20px;font-weight:600;line-height:1.2}.meta{display:flex;gap:8px;align-items:center;color:var(--sub);font-size:13px}
+.live{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;padding:1px 6px;border-radius:3px;color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}
+.live::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.acts{margin-left:auto;display:flex;gap:8px}
+.tabs{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line);margin-top:10px;overflow-x:auto}
+.tabs button{padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--sub);white-space:nowrap}
+.tabs button.on{border-color:var(--pri);color:var(--ink);font-weight:500}.tabs small{color:var(--sub);margin-left:5px}
+.work{display:grid;grid-template-columns:176px minmax(0,1fr) clamp(360px,30vw,560px);gap:20px;padding:16px 24px 0;overflow:hidden}
+.outline{list-style:none;margin:0;padding:0;font-size:13px}
+.outline a{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;color:var(--sub);text-decoration:none}
+.outline a:hover{background:var(--accent);color:var(--ink)}
+.dot{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--ok);color:var(--card)}.dot svg{width:10px;height:10px;stroke-width:3.5}
+.form{overflow-y:auto;padding-bottom:24px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
+@media(min-width:1500px){.form{grid-template-columns:repeat(2,minmax(0,1fr))}.wide{grid-column:1/-1}}
+.sec{background:var(--card);border:1px solid var(--line);border-radius:8px}
+.sec>header{display:flex;align-items:center;gap:10px;padding:12px 18px;border-bottom:1px solid var(--line)}
+.sec h3{margin:0;font-size:15px;font-weight:600}.sec header span{margin-left:auto;color:var(--sub);font-size:13px}
+.sb{padding:14px 18px;display:grid;gap:12px}
+label.f{display:grid;gap:5px;font-weight:500;font-size:13px}
+.in{height:36px;border:1px solid var(--input);border-radius:6px;background:var(--card);padding:0 10px;font-size:14px;width:100%}
+textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-height:1.6}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.vars{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--sub)}.vars code{padding:1px 5px;border-radius:3px;background:var(--muted)}
+.vars code.u{color:var(--pri)}
+.models{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.mc{display:flex;gap:9px;align-items:flex-start;text-align:left;border:1px solid var(--line);border-radius:6px;padding:9px 11px}
+.mc i{width:14px;height:14px;border-radius:50%;border:2px solid var(--input);margin-top:3px;flex:none}
+.mc.on{border-color:var(--pri);box-shadow:inset 0 0 0 1px var(--pri)}.mc.on i{border:4px solid var(--pri)}
+.mc small{display:block;color:var(--sub);font-size:12px}
+.rows{border:1px solid var(--line);border-radius:6px}.row{display:flex;align-items:center;gap:10px;padding:8px 10px}
+.row+.row{border-top:1px solid var(--line)}.row .nm{flex:1}.row small{display:block;color:var(--sub);font-size:12px}
+.ms{display:inline-flex;border:1px solid var(--input);border-radius:6px;padding:2px;background:var(--bg)}
+.ms button{padding:3px 9px;border-radius:4px;font-size:12px;font-weight:500;color:var(--sub)}
+.ms .a{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.ms .q{color:var(--ask);background:color-mix(in srgb,var(--ask) 15%,transparent)}.ms .x{background:var(--accent);color:var(--ink)}
+.pane{background:var(--card);border:1px solid var(--line);border-radius:8px 8px 0 0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.pane>header{display:flex;gap:8px;align-items:center;padding:11px 16px;border-bottom:1px solid var(--line)}.pane>header small{color:var(--sub)}
+.chat{overflow-y:auto;padding:16px;display:grid;gap:10px;align-content:start;font-size:14px}
+.me{justify-self:end;max-width:85%;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--pri) 12%,transparent)}
+.it{max-width:92%;padding:8px 12px;border-radius:10px;background:var(--muted)}
+.step{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px}
+.step em{font-style:normal;font-size:12px;color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent);padding:0 6px;border-radius:3px;margin-left:auto}
+.step span.t{color:var(--sub);font-size:12px;white-space:nowrap}
+.step span.t:nth-of-type(2){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.step em,.step .mono{white-space:nowrap}
+.rl2{color:var(--sub);font-size:12px}
+.compose{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}.compose .in{flex:1}
+/* phone view */
+.phones{display:flex;flex-wrap:wrap;gap:36px;justify-content:center;align-items:flex-start;padding:28px 16px 48px}
+.fr{width:390px;height:844px;border-radius:52px;padding:12px;background:#111;box-shadow:0 24px 60px rgba(0,0,0,.25)}
+.notes{max-width:340px;display:grid;gap:14px;align-content:start}.notes h2{font-size:17px;margin:0}
+.notes ol{margin:0;padding-left:18px;display:grid;gap:8px;color:var(--sub)}.notes b{color:var(--ink);font-weight:600}
+.ph{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;background:var(--bg);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;font-size:16px}
+.sbar{height:44px;display:flex;align-items:flex-end;justify-content:space-between;padding:0 28px 6px;font-size:14px;font-weight:600}
+.ab{background:var(--card);border-bottom:1px solid var(--line);padding:4px 8px 10px}
+.abr{display:flex;align-items:center;justify-content:space-between;height:44px}
+.back{display:flex;align-items:center;gap:2px;color:var(--pri);font-size:16px;min-height:44px;padding:0 8px}.back svg{width:22px;height:22px}
+.ic{width:44px;height:44px;display:grid;place-items:center;color:var(--pri)}
+.pcrumb{font-size:13px;color:var(--sub);padding:0 12px;display:flex;gap:5px;align-items:center;white-space:nowrap;overflow:hidden}
+.pcrumb b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ptitle{display:flex;gap:12px;align-items:center;padding:8px 12px 0}.ptitle h2{margin:0;font-size:24px;font-weight:600;line-height:1.15}
+.pseg{display:flex;gap:6px;overflow-x:auto;padding:10px 12px 0;scrollbar-width:none}
+.pseg button{flex:none;height:34px;padding:0 14px;border-radius:17px;border:1px solid var(--line);background:var(--card);font-size:14px;color:var(--sub)}
+.pseg button.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.pbody{overflow-y:auto;padding:14px 12px 24px}
+.gh{font-size:13px;color:var(--sub);margin:16px 4px 6px}.gh:first-child{margin-top:0}
+.grp{background:var(--card);border-radius:12px;border:1px solid var(--line);overflow:hidden}
+.li{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px;width:100%;text-align:left}
+.li+.li{border-top:1px solid var(--line)}.li .k{flex:1;display:grid}.li .k small{font-size:13px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li svg.chev{color:var(--sub)}.li input{border:0;background:none;text-align:right;font-size:16px;color:var(--sub);flex:1;outline:none}
+.ok{width:22px;height:22px;border-radius:50%;background:var(--ok);color:var(--card);display:grid;place-items:center}.ok svg{width:12px;height:12px;stroke-width:3.5}
+.li.bad{color:var(--bad);justify-content:center}
+.pact{display:flex;gap:8px;padding:10px 12px 30px;background:var(--card);border-top:1px solid var(--line)}
+.pact .btn{height:46px;flex:1;justify-content:center;font-size:16px;border-radius:10px}
+.sheet{position:absolute;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;z-index:5}
+.sheet.open{display:flex}.sp{width:100%;max-height:92%;height:92%;background:var(--bg);border-radius:14px 14px 0 0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;animation:up .28s cubic-bezier(.32,.72,0,1)}
+.sp.short{height:auto}
+@keyframes up{from{transform:translateY(100%)}}@media(prefers-reduced-motion:reduce){.sp{animation:none}}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--input);margin:7px auto 0}
+.sh{display:flex;align-items:center;justify-content:space-between;padding:4px 8px 8px;border-bottom:1px solid var(--line)}
+.sh h3{margin:0;font-size:17px;font-weight:600}.sh button{min-height:44px;padding:0 10px;color:var(--pri);font-size:16px}.sh .d{font-weight:600}
+.sc{overflow-y:auto;padding:14px 12px}.sc textarea{width:100%;min-height:340px;border:1px solid var(--input);border-radius:10px;background:var(--card);padding:12px;font-size:16px;line-height:1.5}
+.pick{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 14px;width:100%;text-align:left}.pick+.pick{border-top:1px solid var(--line)}
+.pick .k{flex:1}.pick .k small{display:block;font-size:13px;color:var(--sub)}.pick .tick{color:var(--pri);visibility:hidden}.pick.on .tick{visibility:visible}
+.mode{font-size:13px;font-weight:500;padding:4px 10px;border-radius:14px;min-height:30px}
+.mode.allow{color:var(--ok);background:color-mix(in srgb,var(--ok) 15%,transparent)}.mode.approve{color:var(--ask);background:color-mix(in srgb,var(--ask) 15%,transparent)}.mode.off{color:var(--sub);background:var(--accent)}
+.as{position:absolute;left:8px;right:8px;bottom:30px;display:none;flex-direction:column;gap:8px;z-index:7}.as.open{display:flex}
+.as .grp button{min-height:56px;width:100%;font-size:18px;color:var(--pri)}.as .grp button+button{border-top:1px solid var(--line)}
+.as .grp p{margin:0;padding:12px;font-size:13px;color:var(--sub);text-align:center;border-bottom:1px solid var(--line)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.3);display:none;z-index:6}.scrim.open{display:block}
+.pchat{display:grid;gap:10px;align-content:start;font-size:16px}.pcomp{display:flex;gap:8px;padding:10px 12px 30px;border-top:1px solid var(--line);background:var(--card)}
+.pcomp .in{height:44px;border-radius:22px;font-size:16px;padding:0 16px}.send{width:44px;height:44px;border-radius:50%;background:var(--pri);color:var(--on-pri);display:grid;place-items:center}
+.sample{font-size:12px;color:var(--sub);text-align:center;margin:0}
+[hidden]{display:none!important}
+/* a real phone: the native layout, full screen */
+@media(max-width:700px){.rv,.desk,.notes,#ph2{display:none!important}.phones{padding:0}.fr{width:100%;height:100dvh;border-radius:0;padding:0;background:none;box-shadow:none}.ph{border-radius:0}.sbar{display:none}.pact,.pcomp{padding-bottom:max(12px,env(safe-area-inset-bottom))}#phone{display:block!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol><symbol id="i-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="i-c" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4M9 13v2M15 13v2"/></symbol>
+<symbol id="i-act" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol><symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.3 14H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 9 3.3V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.6 1.6 0 0 0 20.7 9H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-s" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol><symbol id="i-sp" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></symbol>
+<symbol id="i-w" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/></symbol><symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4A1.5 1.5 0 0 0 20 19L14 9V3"/></symbol>
+</svg>
+
+<header class="rv">
+  <h1>Agent builder · review</h1>
+  <div class="seg" role="group" aria-label="View"><button id="vD" aria-pressed="true">Desktop</button><button id="vP" aria-pressed="false">Phone</button></div>
+  <p>Desktop: the builder fills the screen, with a wider test pane and a two-column form on wide screens. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
+</header>
+
+<main>
+<section id="desk" class="desk" aria-label="Desktop">
+  <nav class="rail" aria-label="Primary"><span class="logo">a</span><span class="rl on"><svg class="i"><use href="#i-bot"/></svg></span><span class="rl"><svg class="i"><use href="#i-act"/></svg></span><span class="rl"><svg class="i"><use href="#i-plug"/></svg></span><span class="rl"><svg class="i"><use href="#i-gear"/></svg></span><span class="av">RA</span></nav>
+  <div class="main">
+    <div class="top"><span class="crumbs">tetete <svg class="i"><use href="#i-r"/></svg> Agents <svg class="i"><use href="#i-r"/></svg> <b>crmAgent</b></span>
+      <span class="find"><svg class="i"><use href="#i-s"/></svg>Find agents, runs…</span><span class="chip">locked · stage</span><span class="btn o">tetete</span></div>
+    <div class="bh">
+      <button class="rl" aria-label="Back to Agents" style="width:32px;height:32px"><svg class="i"><use href="#i-l"/></svg></button>
+      <span class="mark">C</span>
+      <div><h2 class="nmv">crmAgent</h2><div class="meta"><span class="live">Live</span>v4 live<span class="dirty" hidden>· <span style="color:var(--pri)">Unsaved edits</span></span></div></div>
+      <div class="acts"><button class="btn o sv" disabled>Save draft</button><button class="btn p">Publish v5</button></div>
+    </div>
+    <div class="tabs" role="tablist"><button class="on">Configure</button><button>Runs<small>32</small></button><button>Versions</button><button>MCP access</button></div>
+    <div class="work">
+      <ol class="outline">
+        <li><a href="#d-details"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Details</a></li><li><a href="#d-instr"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Instructions</a></li>
+        <li><a href="#d-model"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Model</a></li><li><a href="#d-tools"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Tools</a></li>
+        <li><a href="#d-where"><span class="dot"><svg class="i"><use href="#i-c"/></svg></span>Where it answers</a></li>
+      </ol>
+      <div class="form">
+        <section class="sec" id="d-details"><header><h3>Details</h3></header><div class="sb">
+          <div class="two"><label class="f">Name in Slack<input class="in nmi" value="crmAgent"></label><label class="f">Avatar URL (https)<input class="in" value="https://api.dicebear.com/9.x/bottts/svg?seed=crm"></label></div>
+          <label class="f">Description<input class="in" placeholder="What it does, in a line. Shown in the Agents list."></label></div></section>
+        <section class="sec" id="d-model"><header><h3>Model</h3><span>Workers AI · included</span></header><div class="sb"><div class="models" id="dModels"></div>
+          <div class="two"><label class="f">Temperature<input class="in" value="0.3"></label><label class="f">Max steps<input class="in" value="8"></label></div></div></section>
+        <section class="sec wide" id="d-instr"><header><h3>Instructions</h3><span class="cc">95 characters</span></header><div class="sb">
+          <textarea class="in mono it2" aria-label="Instructions">You are {{bot_name}}, a helpful assistant for the Sourceplane team. Answer briefly and clearly.</textarea>
+          <div class="vars">Variables: <code class="u">{{bot_name}}</code><code>{{user_name}}</code><code>{{channel}}</code><code>{{date}}</code><span style="margin-left:auto">agentdesk puts its safety preamble first.</span></div></div></section>
+        <section class="sec" id="d-tools"><header><h3>Tools</h3><span>7 granted</span></header><div class="sb"><div class="rows" id="dTools"></div><div><button class="btn o">+ Add tools</button></div></div></section>
+        <section class="sec" id="d-where"><header><h3>Where it answers</h3><span>2 in Slack</span></header><div class="sb"><div class="rows">
+          <div class="row"><span class="nm">@mention in #sales<small>Runs the published version</small></span></div>
+          <div class="row"><span class="nm">Direct messages<small>Runs the published version</small></span></div></div><div><button class="btn o">+ Add a channel</button></div></div></section>
+      </div>
+      <aside class="pane" aria-label="Test the draft">
+        <header><svg class="i" style="color:var(--pri)"><use href="#i-sp"/></svg><b style="font-weight:600">Test the draft</b><small>Same runtime and policy, no Slack</small></header>
+        <div class="chat" id="dChat"></div>
+        <form class="compose" id="dForm"><input class="in" placeholder="Ask something…" aria-label="Message"><button class="btn p" aria-label="Send"><svg class="i"><use href="#i-send"/></svg></button></form>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<section id="phone" class="phones" aria-label="Phone" hidden>
+  <div class="fr"><div class="ph" id="ph1">
+    <div class="sbar"><span>9:41</span><span>●●● ▮</span></div>
+    <div class="ab">
+      <div class="abr"><button class="back"><svg class="i"><use href="#i-l"/></svg>Agents</button><button class="ic" aria-label="More"><svg class="i" style="width:22px;height:22px"><use href="#i-more"/></svg></button></div>
+      <nav class="pcrumb" aria-label="Breadcrumb">tetete <svg class="i" style="width:12px"><use href="#i-r"/></svg> Agents <svg class="i" style="width:12px"><use href="#i-r"/></svg> <b class="nmv">crmAgent</b></nav>
+      <div class="ptitle"><span class="mark">C</span><div><h2 class="nmv">crmAgent</h2><div class="meta"><span class="live">Live</span>v4 live<span class="dirty" hidden>· <span style="color:var(--pri)">Unsaved</span></span></div></div></div>
+      <div class="pseg" role="tablist"><button class="on">Configure</button><button>Runs 32</button><button>Versions</button><button>MCP access</button></div>
+    </div>
+    <div class="pbody">
+      <p class="gh">Details</p>
+      <div class="grp"><label class="li"><span>Name</span><input class="nmi" value="crmAgent"></label><label class="li"><span>Avatar</span><input value="dicebear.com/…" readonly></label><button class="li" data-s="desc"><span class="k">Description<small>Not set</small></span><svg class="i chev"><use href="#i-r"/></svg></button></div>
+      <p class="gh">How it works</p>
+      <div class="grp">
+        <button class="li" data-s="instr"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Instructions<small class="ip">You are {{bot_name}}, a helpful assistant…</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="model"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Model<small class="mp">glm-5.3 · Workers AI</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="tools"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Tools<small class="tp">7 granted · 2 ask first</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+        <button class="li" data-s="where"><span class="ok"><svg class="i"><use href="#i-c"/></svg></span><span class="k">Where it answers<small>@mention in #sales, DMs</small></span><svg class="i chev"><use href="#i-r"/></svg></button>
+      </div>
+      <p class="gh">&nbsp;</p>
+      <div class="grp"><button class="li bad">Delete agent</button></div>
+    </div>
+    <div class="pact"><button class="btn o" data-s="test"><svg class="i"><use href="#i-flask"/></svg>Test</button><button class="btn o sv" disabled>Save</button><button class="btn p">Publish</button></div>
+
+    <div class="sheet" id="sheet"><div class="sp" role="dialog" aria-modal="true" aria-labelledby="shT"><div><div class="grab"></div><div class="sh"><button id="shC">Cancel</button><h3 id="shT"></h3><button class="d" id="shD">Done</button></div></div><div class="sc" id="shB"></div><div id="shF"></div></div></div>
+    <div class="scrim" id="scrim"></div>
+    <div class="as" id="as" role="dialog" aria-label="Tool mode"><div class="grp"><p id="asT"></p><button data-m="allow">Allow</button><button data-m="approve">Ask first</button><button data-m="off">Off</button></div><div class="grp"><button id="asC" style="font-weight:600">Cancel</button></div></div>
+  </div></div>
+
+  <div class="fr" id="ph2"><div class="ph" style="grid-template-rows:auto auto minmax(0,1fr) auto">
+    <div class="sbar"><span>9:41</span><span>●●● ▮</span></div>
+    <div class="ab"><div class="abr"><button class="back"><svg class="i"><use href="#i-l"/></svg>crmAgent</button><b style="font-weight:600">Test the draft</b><button class="back">Reset</button></div></div>
+    <div class="pbody pchat" id="pChat"></div>
+    <form class="pcomp" onsubmit="return false"><input class="in" placeholder="Ask something…" aria-label="Message"><button class="send" aria-label="Send"><svg class="i"><use href="#i-send"/></svg></button></form>
+  </div></div>
+
+  <div class="notes">
+    <h2>What changes on a phone</h2>
+    <ol>
+      <li><b>The breadcrumb names the agent.</b> It reads tetete › Agents › crmAgent, and the back button returns to Agents.</li>
+      <li><b>The app bar holds the identity:</b> mark, name, Live and version. The tabs become pills you can scroll.</li>
+      <li><b>Grouped rows replace the long form.</b> Short fields edit inline. Instructions, Model, Tools and Where it answers each open a full-height sheet with Cancel and Done.</li>
+      <li><b>Tools:</b> tapping a mode opens an action sheet (Allow, Ask first, Off), instead of a three-way control too small to tap.</li>
+      <li><b>Test, Save and Publish sit in a bar pinned above the home indicator.</b> Test opens the test pane full screen (right).</li>
+      <li>Inputs use 16px text so iOS doesn't zoom, and every target is at least 44px.</li>
+    </ol>
+    <p class="sample">Sample replies and tools, for review only.</p>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
+const ico=n=>`<svg class="i"><use href="#i-${n}"/></svg>`;
+const MODELS=[["glm-5.3","Workers AI · included"],["deepseek-v4.1-flash","Workers AI · included"],["gemma-4-26b-a4b-it","Workers AI · included"],["qwen3.8-27b","Workers AI · included"],["llama-4-scout-17b","Workers AI · included"],["gpt-oss-120b","Workers AI · included"]];
+const TOOLS=[["search","Find contacts, companies and deals","allow"],["get","Read one record","allow"],["list","List records with a filter","allow"],["dashboard","Pipeline totals","allow"],["add_note","Add a note to a record","allow"],["create_deal","Open a deal","approve"],["update_deal","Change a deal's stage or value","approve"]];
+const LBL={allow:"Allow",approve:"Ask first",off:"Off"};
+let model=0,dirty=false;
+const markDirty=()=>{dirty=true;$$(".dirty").forEach(e=>e.hidden=false);$$(".sv").forEach(b=>b.disabled=false)};
+
+/* view switch */
+const show=p=>{$("#desk").hidden=p;$("#phone").hidden=!p;$("#vD").setAttribute("aria-pressed",!p);$("#vP").setAttribute("aria-pressed",p);try{localStorage.setItem("abv",p?"p":"d")}catch(e){}};
+$("#vD").onclick=()=>show(false);$("#vP").onclick=()=>show(true);
+try{if(localStorage.getItem("abv")==="p")show(true)}catch(e){}
+
+/* desktop */
+const drawModels=()=>{$("#dModels").innerHTML=MODELS.map(([n,s],i)=>`<button class="mc${i===model?" on":""}" data-i="${i}" role="radio" aria-checked="${i===model}"><i></i><span>${n}<small>${s}</small></span></button>`).join("")};
+$("#dModels").onclick=e=>{const b=e.target.closest(".mc");if(!b)return;model=+b.dataset.i;drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;markDirty()};
+const drawTools=()=>{$("#dTools").innerHTML=TOOLS.map(([n,d,m],i)=>`<div class="row"><span style="color:var(--sub)">${ico("w")}</span><span class="nm"><span class="mono">${n}</span><small>brokecrm · ${d}</small></span><span class="ms" role="radiogroup" aria-label="${n} mode">${["allow","approve","off"].map(k=>`<button data-i="${i}" data-m="${k}" class="${m===k?{allow:"a",approve:"q",off:"x"}[k]:""}" aria-checked="${m===k}" role="radio">${LBL[k]}</button>`).join("")}</span></div>`).join("");
+  const n=TOOLS.filter(t=>t[2]!=="off").length,q=TOOLS.filter(t=>t[2]==="approve").length;$(".tp").textContent=`${n} granted · ${q} ask first`};
+$("#dTools").onclick=e=>{const b=e.target.closest("button[data-m]");if(!b)return;TOOLS[+b.dataset.i][2]=b.dataset.m;drawTools()};
+$$(".nmi").forEach(i=>i.oninput=()=>{$$(".nmv").forEach(e=>e.textContent=i.value||"New agent");$$(".nmi").forEach(o=>o!==i&&(o.value=i.value));markDirty()});
+$(".it2").oninput=e=>{$(".cc").textContent=`${e.target.value.length} characters`;$(".ip").textContent=e.target.value;markDirty()};
+$$(".tabs button").forEach(b=>b.onclick=()=>{$$(".tabs button").forEach(x=>x.classList.toggle("on",x===b))});
+$$(".pseg button").forEach(b=>b.onclick=()=>{$$(".pseg button").forEach(x=>x.classList.toggle("on",x===b))});
+const CHAT=[["me","Which deals in Proposal stage close this month?"],["step","search","stage:proposal close:2026-12","180 ms"],["it","Three deals close in December: Northwind renewal ($18k, Dec 12), Acme pilot ($6k, Dec 19) and Globex expansion ($42k, Dec 30). Want notes added to any of them?"],["meta","glm-5.3 · 1,204 tokens · 2.1 s"]];
+const chat=()=>CHAT.map(c=>c[0]==="me"?`<div class="me">${esc(c[1])}</div>`:c[0]==="it"?`<div class="it">${esc(c[1])}</div>`:c[0]==="step"?`<div class="step">${ico("w")}<span class="mono">${c[1]}</span><span class="t" title="${esc(c[2])}">${esc(c[2])}</span><em>Allowed</em><span class="t">${c[3]}</span></div>`:`<div class="rl2">${c[1]}</div>`).join("");
+$("#dChat").innerHTML=chat();$("#pChat").innerHTML=chat()+'<p class="sample">Sample reply, for review only.</p>';
+$("#dForm").onsubmit=e=>{e.preventDefault();const i=$("input",e.target);if(!i.value.trim())return;$("#dChat").insertAdjacentHTML("beforeend",`<div class="me">${esc(i.value)}</div><div class="rl2">Thinking… (the prototype doesn't call the model)</div>`);i.value=""};
+
+/* phone sheets */
+const S={
+ instr:["Instructions",()=>`<textarea id="sx" aria-label="Instructions">${esc($(".it2").value)}</textarea><p class="gh">Variables: {{bot_name}} {{user_name}} {{channel}} {{date}}. agentdesk puts its safety preamble first.</p>`],
+ desc:["Description",()=>`<textarea id="sx" style="min-height:120px" maxlength="280" placeholder="What it does, in a line."></textarea>`],
+ model:["Model",()=>`<div class="grp">${MODELS.map(([n,s],i)=>`<button class="pick${i===model?" on":""}" data-i="${i}"><span class="k">${n}<small>${s}</small></span><svg class="i tick"><use href="#i-c"/></svg></button>`).join("")}</div><p class="gh">Temperature 0.3 · Max steps 8</p>`],
+ tools:["Tools",()=>`<div class="grp">${TOOLS.map(([n,d,m],i)=>`<div class="li"><span class="k"><span class="mono" style="font-size:15px">${n}</span><small>${d}</small></span><button class="mode ${m}" data-t="${i}">${LBL[m]}</button></div>`).join("")}</div><p class="gh" style="text-align:center"><button style="color:var(--pri);font-size:16px;min-height:44px">+ Add tools</button></p>`],
+ where:["Where it answers",()=>`<div class="grp"><div class="li"><span class="k">@mention in #sales<small>Runs the published version</small></span></div><div class="li"><span class="k">Direct messages<small>Runs the published version</small></span></div></div><p class="gh" style="text-align:center"><button style="color:var(--pri);font-size:16px;min-height:44px">+ Add a channel</button></p>`],
+ test:["Test the draft",()=>`<div class="pchat">${chat()}</div>`]};
+let cur=null;
+const open=k=>{cur=k;$("#shT").textContent=S[k][0];$("#shB").innerHTML=S[k][1]();$("#shF").innerHTML=k==="test"?`<div class="pcomp"><input class="in" placeholder="Ask something…" aria-label="Message"><button class="send" aria-label="Send">${ico("send")}</button></div>`:"";$("#shD").hidden=k==="test";$("#shC").textContent=k==="test"?"Close":"Cancel";$("#sheet").classList.add("open");$("#shD").focus()};
+const close=()=>{$("#sheet").classList.remove("open");cur=null};
+$("#ph1").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(b)open(b.dataset.s)});
+$("#shC").onclick=close;$("#sheet").onclick=e=>{if(e.target.id==="sheet")close()};
+$("#shD").onclick=()=>{const x=$("#sx");if(cur==="instr"&&x){$(".it2").value=x.value;$(".it2").dispatchEvent(new Event("input"))}if(cur==="desc"&&x){$('[data-s=desc] small').textContent=x.value||"Not set";markDirty()}close()};
+$("#shB").onclick=e=>{const p=e.target.closest(".pick");if(p){model=+p.dataset.i;$$(".pick",$("#shB")).forEach(x=>x.classList.toggle("on",x===p));drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;markDirty()}
+ const t=e.target.closest(".mode");if(t){asI=+t.dataset.t;$("#asT").textContent=`${TOOLS[asI][0]}: what can crmAgent do with it?`;$("#as").classList.add("open");$("#scrim").classList.add("open")}};
+let asI=-1;const asClose=()=>{$("#as").classList.remove("open");$("#scrim").classList.remove("open")};
+$("#as").onclick=e=>{const b=e.target.closest("button[data-m]");if(b){TOOLS[asI][2]=b.dataset.m;drawTools();$("#shB").innerHTML=S.tools[1]()}asClose()};
+$("#asC").onclick=asClose;$("#scrim").onclick=asClose;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){asClose();close()}});
+drawModels();drawTools();
+}
+</script>
+</body>
+</html>
