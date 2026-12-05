@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agentdesk Agents prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operator's console, shipped-product finish
+   IDEA Datadog's agent builder flow (list with facets, blueprint gallery, config + live test pane, run traces) in agentdesk's skin
+   PICTURE the builder itself: config sections left, live test chat with tool-call trace right
+   COLOUR agentdesk tokens: white / carbon ground, ink-navy rail, coral actions, teal allow, indigo ask-first
+   TYPE Lato 400/700/900, JetBrains Mono for tool ids
+   LAYOUT icon rail + topbar; list = facets | table; builder = header, tabs, form | test pane; stacks under 1000px */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#09090b);--card:light-dark(#ffffff,#111114);--ink:light-dark(#1d1b1d,#fafafa);--mut:light-dark(#615f61,#a1a1aa);
+--soft:light-dark(#f7f7f7,#18181c);--acc:light-dark(#f0f0f0,#222227);--line:light-dark(#dedede,#26262b);--inp:light-dark(#cccccc,#33333a);
+--pri:light-dark(#c2410c,#f47a35);--prifg:light-dark(#ffffff,#09090b);--ok:light-dark(#0f766e,#2eb8a8);--ask:light-dark(#4338ca,#8b93f8);
+--warn:light-dark(#b45309,#f5b041);--bad:light-dark(#dc2626,#f05252);--rail:#142a3e;--railacc:#1f3d58;--railmut:#b6c6d6}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Lato,"Helvetica Neue",Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+h1,h2,h3{font-weight:900;margin:0;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:12.5px}
+svg.lucide{width:16px;height:16px;stroke-width:2;flex:none}
+.app{display:grid;grid-template-columns:60px minmax(0,1fr);height:100%}
+.rail{background:var(--rail);color:#fff;display:flex;flex-direction:column;align-items:center;padding:10px 0;gap:4px}
+.logo{width:36px;height:36px;border-radius:9px;background:var(--pri);display:grid;place-items:center;font-weight:900;color:#fff;margin-bottom:10px}
+.rl{position:relative;width:44px;height:44px;border-radius:8px;display:grid;place-items:center;color:var(--railmut);border:0;background:none;cursor:pointer}
+.rl:hover,.rl.on{background:var(--railacc);color:#fff}
+.rl.on::before{content:"";position:absolute;left:-8px;top:10px;bottom:10px;width:3px;border-radius:2px;background:var(--pri)}
+.rl span{position:absolute;left:52px;background:var(--rail);color:#fff;padding:4px 10px;border-radius:6px;font-size:13px;font-weight:700;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .12s;z-index:50}
+.rl:hover span{opacity:1}
+.rail .sp{flex:1}
+.av{width:30px;height:30px;border-radius:50%;background:#0f766e;display:grid;place-items:center;font-size:12px;font-weight:900;color:#fff}
+.main{display:flex;flex-direction:column;height:100%;overflow:hidden}
+.top{height:48px;flex:none;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:0 16px}
+.crumb{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--mut);white-space:nowrap;overflow:hidden}
+.crumb b{color:var(--ink)}
+.crumb a{color:var(--mut);text-decoration:none;cursor:pointer}
+.crumb a:hover{color:var(--ink)}
+.find{margin-left:auto;display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--line);border-radius:8px;color:var(--mut);font-size:13px;width:240px;background:var(--soft)}
+.find kbd{margin-left:auto;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.org{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;border:1px solid var(--line);border-radius:8px;height:32px;padding:0 10px;background:var(--card)}
+#view{flex:1;overflow:auto}
+.btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:8px;border:1px solid var(--inp);background:var(--card);font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--acc)}
+.btn.p{background:var(--pri);border-color:var(--pri);color:var(--prifg)}
+.btn.p:hover{filter:brightness(1.08)}
+.btn.g{border-color:transparent;background:none}
+.btn.g:hover{background:var(--acc)}
+.btn.sm{height:28px;padding:0 10px;font-size:13px}
+.btn:focus-visible,.rl:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pill i,.dot{width:7px;height:7px;border-radius:50%;display:inline-block;background:currentColor}
+.live{color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.draft{color:var(--mut);background:var(--acc)}
+.paused{color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}
+.mark{width:32px;height:32px;border-radius:8px;display:inline-grid;place-items:center;color:#fff;font-weight:900;font-size:13px;flex:none}
+.inp{width:100%;height:36px;border:1px solid var(--inp);border-radius:8px;background:var(--card);padding:0 10px;font-size:15px}
+textarea.inp{height:auto;padding:10px;line-height:1.55;resize:vertical}
+.lbl{font-size:13px;font-weight:700;margin-bottom:6px;display:block}
+.hint{font-size:13px;color:var(--mut)}
+/* list */
+.ph{padding:22px 24px 0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px}
+.ph h1{font-size:28px}
+.ph p{margin:4px 0 0;color:var(--mut)}
+.ph .act{margin-left:auto;display:flex;gap:8px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);padding:0 24px;margin-top:16px;overflow-x:auto}
+.tab{border:0;background:none;padding:10px 12px;font-weight:700;font-size:14px;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tab.on{color:var(--ink);border-color:var(--pri)}
+.tab .n{font-size:12px;color:var(--mut);margin-left:4px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;padding:16px 24px 0}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}
+.kpi .v{font-size:24px;font-weight:900;line-height:1.1}
+.kpi .d{font-size:12px;color:var(--mut)}
+.lw{display:grid;grid-template-columns:220px minmax(0,1fr);gap:20px;padding:16px 24px 32px}
+.facets{font-size:14px}
+.fg{border-bottom:1px solid var(--line);padding:10px 0}
+.fg h4{margin:0 0 6px;font-size:13px;font-weight:900;display:flex;justify-content:space-between}
+.fo{display:flex;align-items:center;gap:8px;padding:4px 2px;cursor:pointer;border-radius:6px}
+.fo:hover{background:var(--soft)}
+.fo .c{margin-left:auto;color:var(--mut);font-size:12px}
+.fo input{accent-color:var(--pri);width:15px;height:15px}
+.bar{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.search{flex:1;display:flex;align-items:center;gap:8px;height:36px;border:1px solid var(--inp);border-radius:8px;padding:0 10px;background:var(--card);min-width:200px}
+.search input{border:0;outline:0;background:none;flex:1;font-size:15px}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:var(--soft);cursor:pointer}
+.tw{border:1px solid var(--line);border-radius:10px;overflow-x:auto;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12px;font-weight:900;color:var(--mut);padding:9px 12px;border-bottom:1px solid var(--line);background:var(--soft);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--soft)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.nm{display:flex;align-items:center;gap:10px}
+.nm b{display:block;white-space:nowrap}
+.nm small{display:block;color:var(--mut);font-size:13px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spark{display:flex;align-items:flex-end;gap:2px;height:22px}
+.spark i{width:5px;background:color-mix(in srgb,var(--pri) 55%,transparent);border-radius:1px}
+.empty{padding:40px;text-align:center;color:var(--mut)}
+/* builder */
+.bh{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.bh .nmin{font-size:20px;font-weight:900;border:1px solid transparent;border-radius:6px;padding:2px 6px;background:none;width:min(320px,60vw)}
+.bh .nmin:hover{border-color:var(--line)}
+.bh .r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dirty{font-size:13px;color:var(--warn);font-weight:700;display:flex;align-items:center;gap:6px}
+.bw{display:grid;grid-template-columns:minmax(0,1fr) 420px;height:calc(100% - 107px)}
+.cfg{overflow:auto;padding:16px 20px 60px}
+.outline{position:sticky;top:-16px;z-index:5;background:var(--bg);display:flex;gap:4px;padding:8px 0 10px;margin-top:-8px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:14px}
+.outline a{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--mut);text-decoration:none;padding:4px 10px;border-radius:999px;white-space:nowrap;cursor:pointer}
+.outline a:hover{background:var(--acc);color:var(--ink)}
+.outline a .ck{color:var(--ok)}
+.sec{border:1px solid var(--line);border-radius:12px;background:var(--card);margin-bottom:14px;scroll-margin-top:56px}
+.sh{display:flex;align-items:center;gap:10px;padding:14px 16px;cursor:pointer}
+.sh .ic{width:30px;height:30px;border-radius:8px;background:var(--soft);display:grid;place-items:center;color:var(--pri)}
+.sh h3{font-size:16px}
+.sh p{margin:0;font-size:13px;color:var(--mut)}
+.sh .chev{margin-left:auto;color:var(--mut);transition:transform .15s}
+.sec.closed .chev{transform:rotate(-90deg)}
+.sec.closed .sb{display:none}
+.sb{padding:0 16px 16px;display:grid;gap:14px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.aibox{display:flex;gap:8px;align-items:center;border:1px dashed color-mix(in srgb,var(--pri) 55%,var(--line));border-radius:10px;padding:8px 10px;background:color-mix(in srgb,var(--pri) 5%,transparent)}
+.aibox input{border:0;outline:0;background:none;flex:1;font-size:14px}
+.meta{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.opt{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;background:var(--card);text-align:left}
+.opt:hover{border-color:var(--pri)}
+.opt.on{border:2px solid var(--pri);padding:11px;background:color-mix(in srgb,var(--pri) 5%,var(--card))}
+.opt b{display:block;font-size:14px}
+.opt span{font-size:13px;color:var(--mut)}
+.tools{border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tool{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.tool:last-child{border-bottom:0}
+.tool .ti{width:32px;height:32px;border-radius:8px;background:var(--soft);display:grid;place-items:center}
+.tool b{font-size:14px;display:block}
+.tool small{color:var(--mut);font-size:13px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--inp);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);font-size:12px;font-weight:700;padding:5px 9px;cursor:pointer;color:var(--mut);white-space:nowrap}
+.seg button+button{border-left:1px solid var(--inp)}
+.seg button.on.allow{background:var(--ok);color:#fff}
+.seg button.on.ask{background:var(--ask);color:#fff}
+.seg button.on.off{background:var(--acc);color:var(--ink)}
+.iconbtn{border:0;background:none;color:var(--mut);cursor:pointer;width:30px;height:30px;border-radius:6px;display:grid;place-items:center}
+.iconbtn:hover{background:var(--acc);color:var(--ink)}
+.trig{display:grid;gap:8px}
+.tr{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.tr.on{border:2px solid var(--pri);padding:9px 11px}
+.tr input{accent-color:var(--pri)}
+.tr span{margin-left:auto;font-size:13px;color:var(--mut);text-align:right}
+.starters{display:flex;flex-wrap:wrap;gap:8px}
+.st{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 6px 5px 12px;font-size:13px;background:var(--soft)}
+/* test pane */
+.test{border-left:1px solid var(--line);display:flex;flex-direction:column;background:var(--soft);overflow:hidden}
+.thd{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+.thd h3{font-size:15px}
+.thd .r{margin-left:auto;display:flex;gap:4px;align-items:center}
+.msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:92%;font-size:14px}
+.m.u{align-self:flex-end;background:var(--pri);color:var(--prifg);padding:8px 12px;border-radius:12px 12px 2px 12px}
+.m.a{align-self:flex-start;display:flex;gap:8px}
+.m.a .bub{background:var(--card);border:1px solid var(--line);padding:10px 12px;border-radius:2px 12px 12px 12px}
+.step{border:1px solid var(--line);border-radius:8px;background:var(--card);font-size:13px;margin-bottom:6px;overflow:hidden}
+.step summary{display:flex;align-items:center;gap:8px;padding:6px 10px;cursor:pointer;list-style:none}
+.step summary::-webkit-details-marker{display:none}
+.step .ms{margin-left:auto;color:var(--mut);font-variant-numeric:tabular-nums}
+.step pre{margin:0;padding:8px 10px;border-top:1px solid var(--line);background:var(--soft);overflow-x:auto;font-size:12px}
+.okc{color:var(--ok)}.askc{color:var(--ask)}.badc{color:var(--bad)}
+.appr{border:1px solid color-mix(in srgb,var(--ask) 45%,var(--line));background:color-mix(in srgb,var(--ask) 7%,var(--card));border-radius:10px;padding:10px 12px;font-size:13px}
+.appr .r{display:flex;gap:6px;margin-top:8px}
+.typing{display:inline-flex;gap:4px}.typing i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:b 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.3}40%{opacity:1}}
+.tin{border-top:1px solid var(--line);padding:10px;background:var(--card)}
+.tin .stt{display:flex;gap:6px;overflow-x:auto;margin-bottom:8px}
+.tin .stt button{flex:none;font-size:12px;border:1px solid var(--line);border-radius:999px;background:var(--soft);padding:4px 10px;cursor:pointer}
+.tin form{display:flex;gap:8px}
+.tin input{flex:1;height:38px;border:1px solid var(--inp);border-radius:8px;padding:0 10px;font-size:16px;background:var(--bg)}
+.envsel{font-size:12px;font-weight:700;border:1px solid var(--line);border-radius:6px;padding:2px 6px;background:var(--card)}
+/* runs + trace */
+.pad{padding:16px 20px 40px;overflow:auto;height:calc(100% - 107px)}
+.wf{display:grid;gap:4px;font-size:13px}
+.wr{display:grid;grid-template-columns:minmax(120px,210px) minmax(0,1fr) 64px;gap:8px;align-items:center}
+.wr .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wr .trk{position:relative;height:18px;background:var(--soft);border-radius:4px}
+.wr .trk i{position:absolute;top:2px;bottom:2px;border-radius:3px}
+.wr .ms{text-align:right;color:var(--mut);font-variant-numeric:tabular-nums}
+/* overlay */
+.ov{position:fixed;inset:0;background:rgba(9,9,11,.5);z-index:60;display:flex;animation:fi .15s}
+@keyframes fi{from{opacity:0}}
+.modal{margin:auto;width:min(1080px,calc(100% - 32px));height:min(720px,calc(100% - 32px));background:var(--card);border-radius:14px;display:grid;grid-template-columns:250px minmax(0,1fr);overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.mside{background:var(--soft);border-right:1px solid var(--line);padding:18px;display:flex;flex-direction:column;gap:4px;overflow:auto}
+.mside h2{font-size:18px;margin-bottom:10px}
+.cat{border:0;background:none;text-align:left;padding:7px 10px;border-radius:8px;font-weight:700;font-size:14px;color:var(--mut);cursor:pointer;display:flex;gap:8px;align-items:center}
+.cat:hover{background:var(--acc);color:var(--ink)}
+.cat.on{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.cat .c{margin-left:auto;font-size:12px}
+.mmain{display:flex;flex-direction:column;overflow:hidden}
+.mhd{padding:16px 20px;border-bottom:1px solid var(--line);display:grid;gap:12px}
+.mhd .x{position:absolute;right:12px;top:12px}
+.gen{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--inp);border-radius:10px;padding:8px 8px 8px 12px;background:var(--bg)}
+.gen textarea{flex:1;border:0;outline:0;background:none;resize:none;font-size:15px;height:46px}
+.grid{padding:16px 20px 24px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;align-content:start}
+.bp{border:1px solid var(--line);border-radius:12px;padding:14px;text-align:left;background:var(--card);cursor:pointer;display:flex;flex-direction:column;gap:8px}
+.bp:hover{border-color:var(--pri);box-shadow:0 2px 0 color-mix(in srgb,var(--pri) 30%,transparent)}
+.bp b{font-size:15px}
+.bp p{margin:0;font-size:13px;color:var(--mut);flex:1}
+.bp .tg{display:flex;flex-wrap:wrap;gap:4px}
+.bp .tg span{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--mut)}
+.bp.scratch{border-style:dashed;align-items:flex-start;justify-content:center}
+.drawer{margin-left:auto;width:min(620px,100%);height:100%;background:var(--card);display:flex;flex-direction:column;animation:sr .22s cubic-bezier(.32,.72,0,1)}
+@keyframes sr{from{transform:translateX(40px);opacity:.4}}
+.dh{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+.dh h2{font-size:18px}
+.db{flex:1;overflow:auto;padding:16px 18px}
+.df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;align-items:center}
+.cw{display:grid;grid-template-columns:160px minmax(0,1fr);gap:14px}
+.ints{display:grid;gap:2px;align-content:start}
+.ct{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.ct:hover{border-color:var(--pri)}
+.ct input{margin-top:3px;accent-color:var(--pri);width:16px;height:16px}
+.ct .w{margin-left:auto;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;white-space:nowrap}
+.dlg{margin:auto;width:min(560px,calc(100% - 32px));background:var(--card);border-radius:14px;padding:22px;display:grid;gap:14px}
+.chg{border:1px solid var(--line);border-radius:10px}
+.chg div{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:14px}
+.chg div:last-child{border-bottom:0}
+.toast{position:fixed;bottom:18px;right:18px;z-index:80;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-weight:700;font-size:14px;display:flex;gap:8px;align-items:center;animation:fi .2s;max-width:calc(100% - 36px)}
+.cap{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.sw{appearance:none;width:36px;height:20px;border-radius:999px;background:var(--inp);position:relative;cursor:pointer;flex:none;margin-top:2px}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .15s}
+.sw:checked{background:var(--ok)}
+.sw:checked::after{left:18px}
+.note{font-size:12px;color:var(--mut);padding:8px 24px 16px}
+.mobtest{display:none}
+@media(min-width:781px){[data-act=facets]{display:none}}
+@media(max-width:1000px){.bw{grid-template-columns:minmax(0,1fr)}.test{display:none;position:fixed;inset:48px 0 0 60px;z-index:40}.test.open{display:flex}.mobtest{display:inline-flex}}
+@media(max-width:780px){.lw{grid-template-columns:minmax(0,1fr)}.facets{display:none}.facets.open{display:block}.find{display:none}.modal{grid-template-columns:minmax(0,1fr)}.mside{display:none}.cw{grid-template-columns:minmax(0,1fr)}.ints{display:flex;overflow-x:auto}.row2{grid-template-columns:minmax(0,1fr)}.hide-s{display:none}.ph,.tabs,.kpis,.lw{padding-left:16px;padding-right:16px}}
+@media(max-width:520px){.app{grid-template-columns:48px minmax(0,1fr)}.rl{width:38px;height:38px}.test{left:48px}.org span{display:none}.tool{grid-template-columns:32px minmax(0,1fr) auto}.tool .iconbtn{display:none}.tool .seg{grid-column:2/4}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="rail" aria-label="Primary">
+    <div class="logo">a</div>
+    <button class="rl on" data-go="agents" aria-label="Agents"><i data-lucide="bot"></i><span>Agents</span></button>
+    <button class="rl" data-go="runs-all" aria-label="Runs"><i data-lucide="activity"></i><span>Runs</span></button>
+    <button class="rl" data-toast="Connections lives here in the console" aria-label="Connections"><i data-lucide="plug"></i><span>Connections</span></button>
+    <button class="rl" data-toast="Settings opens its own panel in the console" aria-label="Settings"><i data-lucide="settings"></i><span>Settings</span></button>
+    <div class="sp"></div>
+    <button class="rl" data-toast="Help and docs" aria-label="Help"><i data-lucide="circle-help"></i><span>Help</span></button>
+    <div class="av" title="Signed in">RV</div>
+  </nav>
+  <div class="main">
+    <header class="top">
+      <div class="crumb" id="crumb"><b>Agents</b></div>
+      <div class="find"><i data-lucide="search"></i>Find agents, runs, tools<kbd>⌘K</kbd></div>
+      <div class="org"><i data-lucide="building-2"></i><span>acme</span><i data-lucide="chevron-down"></i></div>
+    </header>
+    <div id="view">Loading the prototype…</div>
+  </div>
+</div>
+<div id="layer"></div>
+<script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+<script>
+{
+const COLORS=["#C2410C","#0F766E","#4338CA","#13293D","#9A3412","#115E59"];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ini=n=>{const w=n.trim().split(/\s+/);return((w[0]?.[0]??"A")+(w[1]?.[0]??"")).toUpperCase()};
+const CAT=[
+ {id:"builtin",name:"Built-in",icon:"sparkles",tools:[["web.fetch","Fetch a public web page","read"],["thread.remember","Remember a fact for this thread","read"],["time.now","Current time in any zone","read"]]},
+ {id:"slack",name:"Slack",icon:"message-square",tools:[["slack.thread_read","Read the thread it was asked in","read"],["slack.channel_history","Read recent messages in a channel","read"],["slack.message_post","Post a message as the agent","write"]]},
+ {id:"github",name:"GitHub",icon:"git-branch",tools:[["github.list_deploys","Recent deployments for a repo","read"],["github.search_code","Search code in allowed repos","read"],["github.create_issue","Open an issue","write"]]},
+ {id:"pagerduty",name:"PagerDuty",icon:"siren",tools:[["pagerduty.list_incidents","Open incidents and who is on call","read"],["pagerduty.ack_incident","Acknowledge an incident","write"]]},
+ {id:"linear",name:"Linear",icon:"list-checks",tools:[["linear.search","Search issues","read"],["linear.create_issue","Create an issue","write"]]},
+ {id:"cloudflare",name:"Cloudflare",icon:"cloud",tools:[["cf.worker_logs","Tail a Worker's recent logs","read"],["cf.rollback_deploy","Roll a Worker back one version","write"]]},
+ {id:"http",name:"HTTP",icon:"globe",tools:[["http.request","Call an allowed internal URL","write"]]}];
+const TOOL={};CAT.forEach(c=>c.tools.forEach(([id,d,k])=>TOOL[id]={id,d,k,int:c}));
+const BP=[
+ {id:"oncall",cat:"oncall",name:"On-call copilot",desc:"Answers pages: finds the alert, recent deploys and the runbook step.",tools:["pagerduty.list_incidents","github.list_deploys","cf.worker_logs","slack.thread_read","cf.rollback_deploy"],instr:"You are the on-call copilot for the platform team.\n\nWhen someone asks about an alert or incident:\n1. Find the open incident and who is on call.\n2. List deploys from the last 2 hours that touch the affected service.\n3. Quote the matching runbook step.\n4. Suggest one next action. Never roll back without asking first.\n\nKeep answers under 8 lines. Link every source.",starters:["What's paging right now?","Did anything deploy to api-edge in the last hour?","Summarise this thread for the incident doc"]},
+ {id:"scribe",cat:"oncall",name:"Incident scribe",desc:"Keeps a running timeline in the thread and drafts the postmortem.",tools:["slack.thread_read","slack.message_post","linear.create_issue"],instr:"Keep a timeline of the incident thread. Every 15 minutes post a summary. When asked, draft a postmortem with impact, timeline, cause and follow-ups.",starters:["Start a timeline","Draft the postmortem"]},
+ {id:"triage",cat:"support",name:"Support triage",desc:"Reads a customer question, finds similar issues and routes it.",tools:["linear.search","linear.create_issue","slack.thread_read"],instr:"Triage support questions. Search Linear for duplicates first. If none, open an issue in the right team with a clear repro.",starters:["Is this a known bug?","File this for the billing team"]},
+ {id:"docs",cat:"knowledge",name:"Docs Q&A",desc:"Answers questions from your docs and code, with links.",tools:["github.search_code","web.fetch"],instr:"Answer questions using the docs and code you can search. Always cite the file or page. Say so when you are not sure.",starters:["How do I rotate a webhook secret?","Where is the idempotency store configured?"]},
+ {id:"release",cat:"eng",name:"Release notes writer",desc:"Turns merged pull requests into weekly release notes.",tools:["github.list_deploys","slack.message_post"],instr:"Every Friday, gather merged PRs and write customer-facing release notes grouped by area.",starters:["Draft this week's notes"]},
+ {id:"standup",cat:"eng",name:"Standup digest",desc:"Collects updates from a channel and posts one digest each morning.",tools:["slack.channel_history","slack.message_post"],instr:"Read yesterday's messages in the team channel and post a digest: shipped, in progress, blocked.",starters:["Post today's digest"]},
+ {id:"deploy",cat:"eng",name:"Deploy watcher",desc:"Watches Worker logs after a deploy and flags new errors.",tools:["cf.worker_logs","github.list_deploys","slack.message_post"],instr:"After each deploy, compare error rates for 10 minutes against the hour before. Post only if something changed.",starters:["Check the last deploy"]}];
+const CATS=[["all","All blueprints","layout-grid"],["oncall","On-call and incidents","siren"],["support","Support","life-buoy"],["knowledge","Knowledge","book-open"],["eng","Engineering","code"]];
+const TRIG=[["mention","When someone @mentions it","in a channel you pick"],["dm","In direct messages","one person at a time"],["all","Every message in a channel","best for a dedicated channel"],["later","Decide later","test first, add a channel after"]];
+const MODELS=[["kimi","Workers AI · Kimi K2.6","Included in your plan"],["claude","Anthropic · your key","Team key …a91f"],["gpt","OpenAI · your key","No key added yet"]];
+const mk=(id,bp,o)=>{const b=BP.find(x=>x.id===bp);return Object.assign({id,name:b.name,desc:b.desc,instr:b.instr,starters:[...b.starters],model:"kimi",trig:"mention",chan:"#inc-ops",color:COLORS[id.length%6],tools:b.tools.map(t=>({id:t,mode:TOOL[t].k==="write"?"ask":"allow"})),versions:[],mcp:{"slack.read":true,"slack.post":false,"agent.ask":true,"tools.use":false}},o)};
+const S={agents:[
+ mk("oncall","oncall",{status:"live",ver:3,runs:142,spark:[12,18,15,25,22,30,20],last:"4 min ago",owner:"Priya N.",color:"#C2410C",versions:[[3,"Published Dec 3 · tightened rollback rule"],[2,"Published Nov 28 · added Worker logs"],[1,"Published Nov 20"]]}),
+ mk("triage","triage",{status:"live",ver:2,runs:88,spark:[8,10,14,12,16,13,15],last:"22 min ago",owner:"Sam K.",trig:"dm",chan:"",color:"#0F766E",versions:[[2,"Published Nov 30"],[1,"Published Nov 22"]]}),
+ mk("docs","docs",{status:"draft",ver:0,runs:0,spark:[0,0,0,0,0,0,0],last:"—",owner:"You",trig:"later",chan:"",color:"#4338CA"}),
+ mk("release","release",{status:"paused",ver:4,runs:12,spark:[0,2,0,0,0,0,10],last:"5 days ago",owner:"Lee M.",trig:"all",chan:"#releases",color:"#9A3412",versions:[[4,"Published Nov 14"]]}),
+ mk("deploy","deploy",{status:"live",ver:1,runs:51,spark:[5,7,6,9,8,7,9],last:"1 h ago",owner:"Priya N.",trig:"all",chan:"#deploys",color:"#115E59",versions:[[1,"Published Nov 26"]]})],
+ q:"",fs:{status:new Set(),trig:new Set(),owner:new Set()},ltab:"all",cur:null,tab:"configure",closed:new Set(),chat:[],busy:false,changes:[],cat:"all",pick:new Set(),pickInt:"builtin",testOpen:false,facetsOpen:false};
+const A=()=>S.agents.find(a=>a.id===S.cur);
+const pill=s=>`<span class="pill ${s}"><i></i>${s[0].toUpperCase()+s.slice(1)}</span>`;
+const trigLabel=a=>a.trig==="mention"?`@mention in ${a.chan}`:a.trig==="dm"?"Direct messages":a.trig==="all"?`All messages in ${a.chan}`:"No channel yet";
+const view=document.getElementById("view"),layer=document.getElementById("layer"),crumb=document.getElementById("crumb");
+const icons=()=>window.lucide&&lucide.createIcons();
+let tt;const toast=t=>{document.querySelector(".toast")?.remove();const d=document.createElement("div");d.className="toast";d.innerHTML=`<i data-lucide="check-circle-2"></i>${esc(t)}`;document.body.append(d);icons();clearTimeout(tt);tt=setTimeout(()=>d.remove(),2600)};
+const change=t=>{if(!S.changes.includes(t))S.changes.push(t);const d=document.getElementById("dirty");if(d)d.innerHTML=`<i data-lucide="circle-dot"></i>${S.changes.length} unpublished change${S.changes.length>1?"s":""}`,icons()};
+
+/* ---------- list ---------- */
+function list(){
+ crumb.innerHTML="<b>Agents</b>";
+ const all=S.agents,f=S.fs;
+ const rows=all.filter(a=>(S.ltab==="all"||(S.ltab==="mine"&&a.owner==="You")||(S.ltab==="drafts"&&a.status==="draft"))&&(!f.status.size||f.status.has(a.status))&&(!f.trig.size||f.trig.has(a.trig))&&(!f.owner.size||f.owner.has(a.owner))&&(a.name+a.desc+a.tools.map(t=>t.id).join(" ")).toLowerCase().includes(S.q.toLowerCase()));
+ const facet=(k,title,vals,lab)=>`<div class="fg"><h4>${title}${f[k].size?`<a class="hint" data-clear="${k}" style="cursor:pointer">Clear</a>`:""}</h4>${vals.map(v=>`<label class="fo"><input type="checkbox" data-facet="${k}" value="${esc(v)}" ${f[k].has(v)?"checked":""}>${lab?lab(v):esc(v)}<span class="c">${all.filter(a=>a[k]===v).length}</span></label>`).join("")}</div>`;
+ const runs=all.reduce((s,a)=>s+a.runs,0);
+ view.innerHTML=`<div class="ph"><div><h1>Agents</h1><p>Each agent answers in Slack with its own instructions, model and tools.</p></div><div class="act"><button class="btn" data-toast="Import takes an agent.yaml export"><i data-lucide="upload"></i><span class="hide-s">Import</span></button><button class="btn p" data-act="new"><i data-lucide="plus"></i>New agent</button></div></div>
+ <div class="tabs">${[["all","All agents",all.length],["mine","Created by me",all.filter(a=>a.owner==="You").length],["drafts","Drafts",all.filter(a=>a.status==="draft").length]].map(([k,l,n])=>`<button class="tab ${S.ltab===k?"on":""}" data-ltab="${k}">${l}<span class="n">${n}</span></button>`).join("")}</div>
+ <div class="kpis"><div class="kpi"><div class="d">Live agents</div><div class="v">${all.filter(a=>a.status==="live").length}</div><div class="d">of ${all.length}</div></div><div class="kpi"><div class="d">Runs, last 7 days</div><div class="v">${runs}</div><div class="d okc">+18% on the week before</div></div><div class="kpi"><div class="d">Waiting for approval</div><div class="v">2</div><div class="d askc">ask-first tool calls</div></div><div class="kpi"><div class="d">Failed runs</div><div class="v">3</div><div class="d">1.0% of runs</div></div></div>
+ <div class="lw"><aside class="facets ${S.facetsOpen?"open":""}">${facet("status","Status",["live","draft","paused"],v=>pill(v))}${facet("trig","Answers",["mention","dm","all","later"],v=>({mention:"@mention",dm:"Direct messages",all:"All messages",later:"No channel"})[v])}${facet("owner","Owner",[...new Set(all.map(a=>a.owner))])}</aside>
+ <section><div class="bar"><label class="search"><i data-lucide="search"></i><input id="q" placeholder="Search by name, description or tool" value="${esc(S.q)}"></label><button class="btn" data-act="facets"><i data-lucide="sliders-horizontal"></i>Filters</button></div>
+ <div class="tw"><table><thead><tr><th>Agent</th><th>Status</th><th>Answers</th><th class="num">Tools</th><th>Runs · 7d</th><th class="num">Last run</th><th>Owner</th></tr></thead><tbody>
+ ${rows.map(a=>{const mx=Math.max(1,...a.spark);return`<tr data-open="${a.id}"><td><div class="nm"><span class="mark" style="background:${a.color}">${ini(a.name)}</span><div><b>${esc(a.name)}</b><small>${esc(a.desc)}</small></div></div></td><td>${pill(a.status)}</td><td style="white-space:nowrap">${esc(trigLabel(a))}</td><td class="num">${a.tools.filter(t=>t.mode!=="off").length}</td><td><div style="display:flex;align-items:center;gap:8px"><div class="spark">${a.spark.map(v=>`<i style="height:${Math.max(2,v/mx*22)}px"></i>`).join("")}</div><span class="num">${a.runs}</span></div></td><td class="num">${a.last}</td><td style="white-space:nowrap">${esc(a.owner)}</td></tr>`}).join("")}
+ </tbody></table>${rows.length?"":`<div class="empty">No agents match. <a data-act="clearall" style="color:var(--pri);cursor:pointer;font-weight:700">Clear filters</a></div>`}</div></section></div>
+ <p class="note">Sample agents and numbers for the prototype.</p>`;
+ icons();
+ const q=document.getElementById("q");q.oninput=()=>{S.q=q.value;const p=q.selectionStart;list();const n=document.getElementById("q");n.focus();n.setSelectionRange(p,p)};
+}
+
+/* ---------- gallery ---------- */
+function gallery(){
+ const items=BP.filter(b=>S.cat==="all"||b.cat===S.cat);
+ layer.innerHTML=`<div class="ov" data-bg="1"><div class="modal" role="dialog" aria-modal="true" aria-label="New agent">
+ <aside class="mside"><h2>New agent</h2>${CATS.map(([k,l,ic])=>`<button class="cat ${S.cat===k?"on":""}" data-cat="${k}"><i data-lucide="${ic}"></i>${l}<span class="c">${k==="all"?BP.length:BP.filter(b=>b.cat===k).length}</span></button>`).join("")}<div style="flex:1"></div><p class="hint">Every agent starts as a draft. Nothing reaches Slack until you publish.</p></aside>
+ <div class="mmain" style="position:relative"><div class="mhd"><button class="iconbtn x" data-act="close" aria-label="Close"><i data-lucide="x"></i></button><h3 style="font-size:18px">Describe it, or start from a blueprint</h3>
+ <form class="gen" id="genf"><i data-lucide="sparkles" style="color:var(--pri);margin-top:4px"></i><textarea id="gent" placeholder="An agent that watches #deploys and tells us when a Worker's error rate jumps after a release…"></textarea><button class="btn p sm">Draft agent</button></form></div>
+ <div class="grid"><button class="bp scratch" data-bp="blank"><i data-lucide="plus" style="color:var(--pri);width:22px;height:22px"></i><b>Start from scratch</b><p>An empty agent: you write the instructions and pick the tools.</p></button>
+ ${items.map(b=>`<button class="bp" data-bp="${b.id}"><div style="display:flex;gap:10px;align-items:center"><span class="mark" style="background:${COLORS[b.id.length%6]}">${ini(b.name)}</span><b>${b.name}</b></div><p>${b.desc}</p><div class="tg">${b.tools.slice(0,4).map(t=>`<span class="mono">${t}</span>`).join("")}</div></button>`).join("")}</div></div></div></div>`;
+ icons();
+ document.getElementById("genf").onsubmit=e=>{e.preventDefault();const t=document.getElementById("gent").value.trim();create("deploy",t?{desc:t.slice(0,120),name:"New agent"}:{})};
+}
+function create(bp,o={}){
+ const id="a"+Date.now().toString(36);const base=bp==="blank"?{name:"New agent",desc:"",instr:"",starters:[],tools:[]}:{};
+ const a=mk(id,bp==="blank"?"docs":bp,Object.assign({status:"draft",ver:0,runs:0,spark:[0,0,0,0,0,0,0],last:"—",owner:"You",trig:"later",chan:""},base,o));
+ S.agents.unshift(a);layer.innerHTML="";S.changes=["Created from "+(bp==="blank"?"scratch":BP.find(b=>b.id===bp).name)];location.hash="a-"+id;toast("Draft created. Try it in the test pane.");
+}
+
+/* ---------- builder ---------- */
+function builder(){
+ const a=A();if(!a){location.hash="agents";return}
+ crumb.innerHTML=`<a data-go="agents">Agents</a><i data-lucide="chevron-right"></i><b>${esc(a.name)}</b>`;
+ const tabs=[["configure","Configure"],["runs","Runs"],["versions","Versions"],["access","MCP access"]];
+ view.style.overflow="hidden";
+ view.innerHTML=`<div class="bh"><button class="iconbtn" data-go="agents" aria-label="Back"><i data-lucide="arrow-left"></i></button><span class="mark" style="background:${a.color}">${ini(a.name)}</span><input class="nmin" id="nm" value="${esc(a.name)}" aria-label="Agent name">${pill(a.status)}${a.ver?`<span class="hint">v${a.ver} live</span>`:""}
+ <div class="r"><span class="dirty" id="dirty">${S.changes.length?`<i data-lucide="circle-dot"></i>${S.changes.length} unpublished change${S.changes.length>1?"s":""}`:""}</span><button class="btn mobtest" data-act="test"><i data-lucide="message-square"></i>Test</button><button class="btn" data-act="save">Save draft</button><button class="btn p" data-act="publish"><i data-lucide="rocket"></i>Publish</button></div></div>
+ <div class="tabs" style="margin-top:0">${tabs.map(([k,l])=>`<button class="tab ${S.tab===k?"on":""}" data-tab="${k}">${l}${k==="runs"?`<span class="n">${a.runs}</span>`:""}</button>`).join("")}</div>
+ ${S.tab==="configure"?configure(a):S.tab==="runs"?runs(a):S.tab==="versions"?versions(a):access(a)}`;
+ icons();
+ const nm=document.getElementById("nm");nm.oninput=()=>{a.name=nm.value;crumb.querySelector("b").textContent=a.name;change("Renamed")};
+ if(S.tab==="configure")bindCfg(a);
+}
+function sec(id,ic,t,d,body,done){return`<section class="sec ${S.closed.has(id)?"closed":""}" id="s-${id}"><div class="sh" data-fold="${id}"><span class="ic"><i data-lucide="${ic}"></i></span><div><h3>${t}</h3><p>${d}</p></div><i data-lucide="chevron-down" class="chev"></i></div><div class="sb">${body}</div></section>`}
+function configure(a){
+ const on=a.tools.filter(t=>t.mode!=="off").length;
+ const done={details:!!a.desc,instr:a.instr.length>40,model:true,tools:on>0,trig:a.trig!=="later",starters:a.starters.length>0};
+ const out=[["details","Details"],["instr","Instructions"],["model","Model"],["tools","Tools"],["trig","Where it answers"],["starters","Starters"]];
+ return`<div class="bw"><div class="cfg" id="cfg"><nav class="outline">${out.map(([k,l])=>`<a data-jump="${k}"><i data-lucide="${done[k]?"check-circle-2":"circle"}" class="${done[k]?"ck":""}"></i>${l}</a>`).join("")}</nav>
+ ${sec("details","id-card","Details","How people find and recognise it",`<div class="row2"><div><label class="lbl" for="f-name">Name in Slack</label><input class="inp" id="f-name" value="${esc(a.name)}" maxlength="80"></div><div><label class="lbl">Colour</label><div style="display:flex;gap:6px">${COLORS.map(c=>`<button class="iconbtn" data-color="${c}" aria-label="Colour" style="background:${c};width:32px;height:32px;${c===a.color?"outline:2px solid var(--ink);outline-offset:2px":""}"></button>`).join("")}</div></div></div><div><label class="lbl" for="f-desc">Description</label><input class="inp" id="f-desc" value="${esc(a.desc)}" placeholder="What it does, in one line"></div>`)}
+ ${sec("instr","scroll-text","Instructions","What it does, how it answers, and what it must never do",`<form class="aibox" id="aif"><i data-lucide="sparkles" style="color:var(--pri)"></i><input id="ai" placeholder="Ask to change the instructions, e.g. “answer in bullet points”"><button class="btn sm">Rewrite</button></form><textarea class="inp" id="f-instr" rows="11" placeholder="You are…">${esc(a.instr)}</textarea><div class="meta"><span>Variables: <span class="mono">{{user.name}} {{channel}} {{today}}</span></span><span id="cc">${a.instr.length} / 8000</span></div>`)}
+ ${sec("model","cpu","Model","Which model runs it",`<div class="models">${MODELS.map(([k,l,s])=>`<button class="opt ${a.model===k?"on":""}" data-model="${k}" ${k==="gpt"?"disabled style='opacity:.55;cursor:not-allowed'":""}><b>${l}</b><span>${s}</span></button>`).join("")}</div><p class="hint">Add your own keys in Settings → Model keys.</p>`)}
+ ${sec("tools","wrench","Tools",`${on} granted · every call is checked by the policy`,`<div class="tools">${a.tools.length?a.tools.map((t,i)=>{const T=TOOL[t.id];return`<div class="tool"><span class="ti"><i data-lucide="${T.int.icon}"></i></span><div><b class="mono">${t.id}</b><small>${T.int.name} · ${T.d}</small></div><div class="seg" role="group" aria-label="Permission">${[["allow","Allow"],["ask","Ask first"],["off","Off"]].map(([m,l])=>`<button class="${m} ${t.mode===m?"on":""}" data-mode="${i}:${m}">${l}</button>`).join("")}</div><button class="iconbtn" data-rm="${i}" aria-label="Remove"><i data-lucide="trash-2"></i></button></div>`}).join(""):`<div class="empty">No tools yet. The agent can only talk.</div>`}</div><div><button class="btn" data-act="addtools"><i data-lucide="plus"></i>Add tools</button></div><p class="hint"><span class="okc">Allow</span> runs without asking. <span class="askc">Ask first</span> posts Approve / Deny in the thread before the call.</p>`)}
+ ${sec("trig","radio","Where it answers","Slack channels and messages that start a run",`<div class="trig">${TRIG.map(([k,l,h])=>`<label class="tr ${a.trig===k?"on":""}"><input type="radio" name="trig" value="${k}" ${a.trig===k?"checked":""}><b style="font-size:14px">${l}</b><span>${h}</span></label>`).join("")}</div>${a.trig==="mention"||a.trig==="all"?`<div><label class="lbl" for="f-chan">Channel in Acme Slack</label><select class="inp" id="f-chan">${["#inc-ops","#deploys","#support","#releases","#eng-platform"].map(c=>`<option ${a.chan===c?"selected":""}>${c}</option>`).join("")}</select><p class="hint" style="margin:6px 0 0">Invite @agentdesk to the channel after publishing.</p></div>`:""}`)}
+ ${sec("starters","message-circle-question","Conversation starters","Suggested first messages in DMs and the test pane",`<div class="starters">${a.starters.map((s,i)=>`<span class="st">${esc(s)}<button class="iconbtn" style="width:22px;height:22px" data-rmst="${i}" aria-label="Remove"><i data-lucide="x"></i></button></span>`).join("")}</div><form id="stf" style="display:flex;gap:8px"><input class="inp" id="f-st" placeholder="Add a starter"><button class="btn">Add</button></form>`)}
+ </div>${testPane(a)}</div>`;
+}
+function testPane(a){
+ return`<aside class="test ${S.testOpen?"open":""}" id="test"><div class="thd"><i data-lucide="flask-conical" style="color:var(--pri)"></i><h3>Test</h3><select class="envsel" aria-label="Version"><option>Draft (unsaved)</option>${a.ver?`<option>v${a.ver} live</option>`:""}</select><div class="r"><button class="iconbtn" data-act="reset" title="New conversation" aria-label="New conversation"><i data-lucide="rotate-ccw"></i></button><button class="iconbtn mobtest" data-act="test" aria-label="Close"><i data-lucide="x"></i></button></div></div>
+ <div class="msgs" id="msgs">${S.chat.length?S.chat.map(msgHtml).join(""):`<div class="empty" style="padding:30px 10px"><span class="mark" style="background:${a.color};width:44px;height:44px;font-size:16px">${ini(a.name)}</span><p style="margin:10px 0 2px;color:var(--ink);font-weight:900">Try ${esc(a.name)}</p><p style="margin:0">Runs the draft with its tools. Ask-first tools stop for your approval here, as they would in Slack.</p></div>`}</div>
+ <div class="tin">${a.starters.length?`<div class="stt">${a.starters.map(s=>`<button data-starter="${esc(s)}">${esc(s)}</button>`).join("")}</div>`:""}<form id="chatf"><input id="chati" placeholder="Message ${esc(a.name)}" autocomplete="off"><button class="btn p" aria-label="Send"><i data-lucide="send"></i></button></form></div></aside>`;
+}
+function msgHtml(m){
+ if(m.r==="u")return`<div class="m u">${esc(m.t)}</div>`;
+ const a=A();
+ return`<div class="m a"><span class="mark" style="background:${a.color};width:26px;height:26px;font-size:11px">${ini(a.name)}</span><div style="min-width:0">${(m.steps||[]).map(s=>`<details class="step"><summary><i data-lucide="${s.st==="ok"?"check-circle-2":s.st==="wait"?"hand":s.st==="deny"?"x-circle":"loader"}" class="${s.st==="ok"?"okc":s.st==="deny"?"badc":"askc"}"></i><span class="mono">${s.id}</span><span class="ms">${s.ms?s.ms+" ms":""}</span></summary><pre class="mono">${esc(s.io)}</pre></details>`).join("")}${m.appr?`<div class="appr"><b class="askc">Approval needed</b><div><span class="mono">${m.appr}</span> is set to ask first.</div><div class="r"><button class="btn sm p" data-appr="1">Approve</button><button class="btn sm" data-appr="0">Deny</button></div></div>`:""}${m.t?`<div class="bub">${m.t}</div>`:m.typing?`<div class="bub"><span class="typing"><i></i><i></i><i></i></span></div>`:""}</div></div>`;
+}
+function drawChat(){const el=document.getElementById("msgs");if(!el)return;el.innerHTML=S.chat.map(msgHtml).join("");icons();el.scrollTop=el.scrollHeight}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+async function ask(text){
+ const a=A();if(S.busy||!text.trim())return;S.busy=true;
+ S.chat.push({r:"u",t:text});const m={r:"a",steps:[],typing:true};S.chat.push(m);drawChat();
+ const tl=[...a.tools.filter(t=>t.mode==="allow").slice(0,2),a.tools.find(t=>t.mode==="ask")].filter(Boolean);
+ for(const t of tl){
+  if(t.mode==="ask"){m.typing=false;m.appr=t.id;drawChat();const ok=await new Promise(r=>S.onAppr=r);m.appr=null;m.steps.push({id:t.id,st:ok?"ok":"deny",ms:ok?410:0,io:ok?`→ ${t.id}({ target: "api-edge" })\n← { ok: true }`:"Denied in the test pane. The model was told the call was refused."});m.typing=true;drawChat();continue}
+  const s={id:t.id,st:"run",io:`→ ${t.id}({ service: "api-edge", since: "2h" })`};m.steps.push(s);drawChat();await wait(500);
+  s.st="ok";s.ms=180+Math.round(Math.random()*400);s.io+=`\n← ${TOOL[t.id].k==="read"?'[ { "id": "Q3K9", "title": "5xx on api-edge", "since": "09:42" } ]':'{ "ok": true }'}`;drawChat();
+ }
+ await wait(600);m.typing=false;
+ m.t=tl.length?`<b>${esc(text)}</b><br>One incident is open: <b>5xx on api-edge</b> since 09:42, Priya is on call. <span class="mono">api-edge@7f3c</span> deployed at 09:38, four minutes before the alert. Runbook step 3 says check the KV binding first.<br><span class="hint">Used ${tl.length} tool${tl.length>1?"s":""} · 1.9 s · 2,140 tokens</span>`:"I don't have any tools yet, so I can only answer from my instructions. Add tools to let me look things up.";
+ S.busy=false;drawChat();
+}
+function bindCfg(a){
+ const $=id=>document.getElementById(id);
+ $("f-name").oninput=e=>{a.name=e.target.value;$("nm").value=a.name;change("Renamed")};
+ $("f-desc").oninput=e=>{a.desc=e.target.value;change("Description edited")};
+ $("f-instr").oninput=e=>{a.instr=e.target.value;$("cc").textContent=a.instr.length+" / 8000";change("Instructions edited")};
+ $("aif").onsubmit=async e=>{e.preventDefault();const req=$("ai").value.trim()||"tighten it";const ta=$("f-instr");const add=`\n\nStyle (${req}): answer in short bullet points, lead with the answer, link sources inline.`;let i=0;$("ai").value="";while(i<add.length){i+=4;ta.value=a.instr+add.slice(0,i);await wait(16)}a.instr=ta.value;$("cc").textContent=a.instr.length+" / 8000";change("Instructions rewritten with AI");toast("Instructions updated. Review, then test.")};
+ $("stf").onsubmit=e=>{e.preventDefault();const v=$("f-st").value.trim();if(v){a.starters.push(v);change("Starters edited");builder()}};
+ $("chatf").onsubmit=e=>{e.preventDefault();const i=$("chati");const v=i.value;i.value="";ask(v)};
+ document.querySelectorAll("input[name=trig]").forEach(r=>r.onchange=()=>{a.trig=r.value;if((a.trig==="mention"||a.trig==="all")&&!a.chan)a.chan="#inc-ops";change("Trigger changed");keep(builder)});
+ const ch=$("f-chan");if(ch)ch.onchange=()=>{a.chan=ch.value;change("Channel changed")};
+}
+const keep=fn=>{const c=document.getElementById("cfg"),y=c?c.scrollTop:0;fn();const n=document.getElementById("cfg");if(n)n.scrollTop=y};
+function runs(a){
+ const R=Array.from({length:a.runs?12:0},(_,i)=>{const st=i===3?"failed":i===1?"waiting":"ok";return{id:"run_"+(9821-i*7).toString(36),when:i===0?"4 min ago":(i*37)+" min ago",who:["Priya N.","Sam K.","Lee M.","Jo A."][i%4],where:a.trig==="dm"?"DM":a.chan||"Test",st,dur:(1.2+((i*13)%9)/3).toFixed(1),tools:1+(i%3),tok:1800+i*130}});
+ S.runRows=R;
+ return`<div class="pad"><div class="bar"><label class="search"><i data-lucide="search"></i><input placeholder="Search runs by message, user or tool"></label><button class="btn"><i data-lucide="calendar"></i>Past 7 days</button></div>
+ <div class="tw"><table><thead><tr><th>Status</th><th>Run</th><th>Asked by</th><th>Where</th><th class="num">Tools</th><th class="num">Duration</th><th class="num">Tokens</th><th class="num">When</th></tr></thead><tbody>${R.map((r,i)=>`<tr data-run="${i}"><td><span class="pill ${r.st==="ok"?"live":r.st==="failed"?"":"draft"}" style="${r.st==="failed"?"color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,transparent)":r.st==="waiting"?"color:var(--ask);background:color-mix(in srgb,var(--ask) 12%,transparent)":""}"><i></i>${r.st==="ok"?"Answered":r.st==="failed"?"Failed":"Waiting"}</span></td><td class="mono">${r.id}</td><td style="white-space:nowrap">${r.who}</td><td>${esc(r.where)}</td><td class="num">${r.tools}</td><td class="num">${r.dur} s</td><td class="num">${r.tok.toLocaleString()}</td><td class="num">${r.when}</td></tr>`).join("")}</tbody></table>${R.length?"":`<div class="empty">No runs yet. Publish the agent, or try it in the test pane.</div>`}</div></div>`;
+}
+function trace(i){
+ const r=S.runRows[i],a=A();const tl=a.tools.slice(0,r.tools);
+ const sp=[["agent.run",0,100,"var(--pri)"],["llm.plan",2,22,"var(--ask)"],...tl.map((t,j)=>[t.id,24+j*18,16,"var(--ok)"]),["llm.answer",26+tl.length*18,Math.max(10,70-tl.length*18),"var(--ask)"],["slack.message_post",96,4,"var(--ok)"]];
+ const tot=r.dur*1000;
+ layer.innerHTML=`<div class="ov" data-bg="1"><div class="drawer" role="dialog" aria-modal="true" aria-label="Run trace"><div class="dh"><h2 class="mono" style="font-size:16px">${r.id}</h2><span class="hint">${r.when} · ${r.who} · ${esc(r.where)}</span><button class="iconbtn" style="margin-left:auto" data-act="close" aria-label="Close"><i data-lucide="x"></i></button></div>
+ <div class="db"><div class="kpis" style="padding:0 0 16px"><div class="kpi"><div class="d">Duration</div><div class="v">${r.dur} s</div></div><div class="kpi"><div class="d">Tool calls</div><div class="v">${r.tools}</div></div><div class="kpi"><div class="d">Tokens</div><div class="v">${r.tok.toLocaleString()}</div></div></div>
+ <h3 style="font-size:15px;margin-bottom:8px">Trace</h3><div class="wf">${sp.map(([n,o,w,c])=>`<div class="wr"><span class="n mono">${n}</span><span class="trk"><i style="left:${o}%;width:${w}%;background:${c}"></i></span><span class="ms">${Math.round(tot*w/100)} ms</span></div>`).join("")}</div>
+ <h3 style="font-size:15px;margin:18px 0 8px">Conversation</h3><div class="msgs" style="padding:0"><div class="m u">What's paging right now?</div><div class="m a"><span class="mark" style="background:${a.color};width:26px;height:26px;font-size:11px">${ini(a.name)}</span><div class="bub">${r.st==="failed"?'<span class="badc"><b>Failed:</b> pagerduty.list_incidents timed out after 10 s.</span>':"One incident is open: 5xx on api-edge since 09:42. Priya is on call."}</div></div></div>
+ <h3 style="font-size:15px;margin:18px 0 8px">Policy decisions</h3><div class="chg">${tl.map(t=>`<div><i data-lucide="${t.mode==="ask"?"hand":"shield-check"}" class="${t.mode==="ask"?"askc":"okc"}"></i><span class="mono">${t.id}</span><span class="hint" style="margin-left:auto">${t.mode==="ask"?"approved by Priya N.":"allowed by grant"}</span></div>`).join("")}</div></div>
+ <div class="df"><button class="btn" data-act="replay"><i data-lucide="play"></i>Replay in test pane</button></div></div></div>`;
+ icons();
+}
+function versions(a){
+ const v=a.versions;
+ return`<div class="pad">${S.changes.length?`<div class="sec" style="padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><i data-lucide="pencil" style="color:var(--warn)"></i><div><b>Draft</b><div class="hint">${S.changes.map(esc).join(" · ")}</div></div><button class="btn p sm" style="margin-left:auto" data-act="publish">Publish v${a.ver+1}</button></div>`:""}
+ <div class="tw"><table><thead><tr><th>Version</th><th>Notes</th><th></th></tr></thead><tbody>${v.length?v.map(([n,t],i)=>`<tr><td style="white-space:nowrap"><b>v${n}</b> ${i===0&&a.status==="live"?pill("live"):""}</td><td>${esc(t)}</td><td class="num">${i===0?"":`<button class="btn sm" data-roll="${n}">Roll back</button>`}</td></tr>`).join(""):`<tr><td colspan="3" class="empty">Not published yet.</td></tr>`}</tbody></table></div></div>`;
+}
+function access(a){
+ const caps=[["slack.read","Read where it is present","inbox_list, thread_read, channel_list: its mentions, DMs and threads only"],["slack.post","Post as the agent","message_post, reaction_add: in channels it is in, with a “via” line"],["agent.ask","Ask the agent","agent_ask: run the agent itself and return its answer"],["tools.use","Use its tools","the agent's granted tools, under the same grants"]];
+ return`<div class="pad"><div class="sec" style="padding:4px 16px 8px;max-width:820px"><div class="sh" style="padding:12px 0;cursor:default"><span class="ic"><i data-lucide="plug-zap"></i></span><div><h3>MCP access</h3><p>Let Claude, Cursor or another MCP client act through this agent.</p></div></div>${caps.map(([k,l,h])=>`<label class="cap"><input type="checkbox" class="sw" data-cap="${k}" ${a.mcp[k]?"checked":""}><div><b>${l}</b><div class="hint mono" style="font-family:inherit">${h}</div></div></label>`).join("")}<div style="padding:12px 0"><button class="btn" data-toast="Key created: shown once in the console"><i data-lucide="key-round"></i>Create client key</button></div></div>
+ <div class="sec" style="padding:16px;max-width:820px;border-color:color-mix(in srgb,var(--bad) 40%,var(--line))"><h3 style="font-size:16px">Delete agent</h3><p class="hint">Removes its versions, channels and keys. Runs stay in the audit log.</p><button class="btn" style="color:var(--bad)" data-act="delete"><i data-lucide="trash-2"></i>Delete ${esc(a.name)}</button></div></div>`;
+}
+function addTools(){
+ const a=A(),have=new Set(a.tools.map(t=>t.id)),c=CAT.find(x=>x.id===S.pickInt);
+ layer.innerHTML=`<div class="ov" data-bg="1"><div class="drawer" role="dialog" aria-modal="true" aria-label="Add tools"><div class="dh"><h2>Add tools</h2><button class="iconbtn" style="margin-left:auto" data-act="close" aria-label="Close"><i data-lucide="x"></i></button></div>
+ <div class="db"><label class="search" style="margin-bottom:14px"><i data-lucide="search"></i><input placeholder="Search ${Object.keys(TOOL).length} actions"></label><div class="cw"><div class="ints">${CAT.map(x=>`<button class="cat ${x.id===S.pickInt?"on":""}" data-int="${x.id}"><i data-lucide="${x.icon}"></i>${x.name}</button>`).join("")}</div>
+ <div>${c.id!=="builtin"&&c.id!=="http"?`<div class="hint" style="margin-bottom:8px;display:flex;gap:6px;align-items:center"><i data-lucide="link" class="okc"></i>Connected as acme-${c.id} · <a style="color:var(--pri);cursor:pointer" data-toast="Connections open in the console">change</a></div>`:""}${c.tools.map(([id,d,k])=>`<label class="ct"><input type="checkbox" data-pick="${id}" ${have.has(id)?"checked disabled":S.pick.has(id)?"checked":""}><div><b class="mono">${id}</b><div class="hint">${d}</div></div><span class="w" style="${k==="write"?"color:var(--ask);background:color-mix(in srgb,var(--ask) 12%,transparent)":"color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)"}">${k==="write"?"Writes · ask first":"Read only"}</span></label>`).join("")}</div></div></div>
+ <div class="df"><span class="hint" style="margin-right:auto">${S.pick.size} selected</span><button class="btn" data-act="close">Cancel</button><button class="btn p" data-act="dopick" ${S.pick.size?"":"disabled"}>Add ${S.pick.size||""} tool${S.pick.size===1?"":"s"}</button></div></div></div>`;
+ icons();
+}
+function publishDlg(){
+ const a=A();
+ layer.innerHTML=`<div class="ov" data-bg="1"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pt"><h2 id="pt" style="font-size:20px">Publish ${esc(a.name)} v${a.ver+1}</h2><p class="hint" style="margin:0">New threads use it right away. Threads already running finish on v${a.ver||1}.</p>
+ <div class="chg">${(S.changes.length?S.changes:["No changes since the last version"]).map(c=>`<div><i data-lucide="git-commit-horizontal" style="color:var(--pri)"></i>${esc(c)}</div>`).join("")}</div>
+ <div class="chg"><div><i data-lucide="radio"></i>${esc(trigLabel(a))}</div><div><i data-lucide="wrench"></i>${a.tools.filter(t=>t.mode==="allow").length} allowed · ${a.tools.filter(t=>t.mode==="ask").length} ask first</div><div><i data-lucide="cpu"></i>${MODELS.find(m=>m[0]===a.model)[1]}</div></div>
+ <label class="lbl" for="pn" style="margin:0">Version note</label><input class="inp" id="pn" placeholder="What changed, for the team">
+ <div style="display:flex;justify-content:flex-end;gap:8px"><button class="btn" data-act="close">Cancel</button><button class="btn p" data-act="dopublish"><i data-lucide="rocket"></i>Publish</button></div></div></div>`;
+ icons();
+}
+
+/* ---------- routing + events ---------- */
+function route(){
+ const h=location.hash.slice(1)||"agents";layer.innerHTML="";view.style.overflow="";
+ document.querySelectorAll(".rl[data-go]").forEach(b=>b.classList.toggle("on",(h.startsWith("runs")&&b.dataset.go==="runs-all")||(!h.startsWith("runs")&&b.dataset.go==="agents")));
+ if(h==="new"){list();gallery();return}
+ if(h==="runs-all"){S.cur="oncall";S.tab="runs";builder();crumb.innerHTML="<b>Runs</b> <span class='hint'>· On-call copilot</span>";return}
+ if(h.startsWith("a-")){const id=h.slice(2);if(S.cur!==id){S.cur=id;S.chat=[];S.tab="configure";if(!S.changes[0]?.startsWith("Created"))S.changes=[]}builder();return}
+ list();
+}
+document.addEventListener("click",e=>{
+ const t=e.target.closest("[data-go],[data-act],[data-open],[data-ltab],[data-bp],[data-cat],[data-tab],[data-fold],[data-jump],[data-mode],[data-rm],[data-model],[data-color],[data-rmst],[data-starter],[data-appr],[data-int],[data-run],[data-roll],[data-clear],[data-toast],[data-bg]");
+ if(!t)return;const d=t.dataset,a=A();
+ if(d.bg&&e.target!==t)return;
+ if(d.bg){layer.innerHTML="";if(location.hash==="#new")location.hash="agents";return}
+ if(d.toast)return toast(d.toast);
+ if(d.go){location.hash=d.go;return}
+ if(d.open){location.hash="a-"+d.open;return}
+ if(d.ltab){S.ltab=d.ltab;list();return}
+ if(d.clear){S.fs[d.clear].clear();list();return}
+ if(d.bp)return create(d.bp);
+ if(d.cat){S.cat=d.cat;gallery();return}
+ if(d.tab){S.tab=d.tab;builder();return}
+ if(d.fold){S.closed.has(d.fold)?S.closed.delete(d.fold):S.closed.add(d.fold);document.getElementById("s-"+d.fold).classList.toggle("closed");return}
+ if(d.jump){S.closed.delete(d.jump);const s=document.getElementById("s-"+d.jump);s.classList.remove("closed");s.scrollIntoView({behavior:"smooth",block:"start"});return}
+ if(d.mode){const[i,m]=d.mode.split(":");a.tools[i].mode=m;change(`${a.tools[i].id} set to ${m==="ask"?"ask first":m}`);keep(builder);return}
+ if(d.rm){const r=a.tools.splice(+d.rm,1)[0];change(`Removed ${r.id}`);keep(builder);return}
+ if(d.model){a.model=d.model;change("Model changed");keep(builder);return}
+ if(d.color){a.color=d.color;change("Colour changed");keep(builder);return}
+ if(d.rmst){a.starters.splice(+d.rmst,1);change("Starters edited");keep(builder);return}
+ if(d.starter)return ask(d.starter);
+ if(d.appr){S.onAppr?.(d.appr==="1");return}
+ if(d.int){S.pickInt=d.int;addTools();return}
+ if(d.run)return trace(+d.run);
+ if(d.roll){a.ver+=1;a.versions.unshift([a.ver,`Rolled back to v${d.roll}`]);a.status="live";builder();toast(`v${d.roll} is live again as v${a.ver}`);return}
+ switch(d.act){
+  case"new":location.hash="new";break;
+  case"close":layer.innerHTML="";S.pick.clear();if(location.hash==="#new")location.hash="agents";break;
+  case"facets":S.facetsOpen=!S.facetsOpen;list();break;
+  case"clearall":Object.values(S.fs).forEach(s=>s.clear());S.q="";S.ltab="all";list();break;
+  case"addtools":S.pick.clear();addTools();break;
+  case"dopick":S.pick.forEach(id=>a.tools.push({id,mode:TOOL[id].k==="write"?"ask":"allow"}));change(`Added ${S.pick.size} tool${S.pick.size>1?"s":""}`);S.pick.clear();layer.innerHTML="";keep(builder);toast("Tools added. Write tools start as ask first.");break;
+  case"save":toast("Draft saved");break;
+  case"publish":publishDlg();break;
+  case"dopublish":{const note=document.getElementById("pn").value.trim();a.ver+=1;a.status="live";a.versions.unshift([a.ver,"Published just now"+(note?" · "+note:"")]);S.changes=[];layer.innerHTML="";builder();toast(`${a.name} v${a.ver} is live. New threads use it.`);break}
+  case"test":S.testOpen=!S.testOpen;document.getElementById("test")?.classList.toggle("open",S.testOpen);break;
+  case"reset":S.chat=[];S.busy=false;keep(builder);break;
+  case"replay":layer.innerHTML="";S.tab="configure";S.testOpen=true;builder();ask("What's paging right now?");break;
+  case"delete":S.agents=S.agents.filter(x=>x!==a);location.hash="agents";toast("Agent deleted");break;
+ }
+});
+document.addEventListener("change",e=>{
+ const t=e.target;
+ if(t.dataset.facet){const s=S.fs[t.dataset.facet];t.checked?s.add(t.value):s.delete(t.value);list()}
+ if(t.dataset.pick){t.checked?S.pick.add(t.dataset.pick):S.pick.delete(t.dataset.pick);const b=document.querySelector("[data-act=dopick]");b.disabled=!S.pick.size;b.textContent=`Add ${S.pick.size||""} tool${S.pick.size===1?"":"s"}`;document.querySelector(".df .hint").textContent=S.pick.size+" selected"}
+ if(t.dataset.cap){A().mcp[t.dataset.cap]=t.checked;toast("MCP access saved")}
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&layer.innerHTML){layer.innerHTML="";S.pick.clear();if(location.hash==="#new")location.hash="agents"}});
+window.addEventListener("hashchange",route);
+route();
+}
+</script>
+</body>
+</html>
