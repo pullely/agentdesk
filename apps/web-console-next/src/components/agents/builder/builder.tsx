@@ -19,7 +19,9 @@ import { agentColor, initials } from "../identity";
 import { saveDraft, withSavedDraft } from "../save-draft";
 import { ConfigureForm, Outline, bindingsKey, grantsKey, type ConfigForm } from "./configure";
 import { currentModel, draftChanges, sectionsDone } from "./model";
-import { McpTab, RunsTab, VersionsTab } from "./panels";
+import { McpTab } from "./panels";
+import { RunsTab } from "./runs";
+import { VersionsTab } from "./versions";
 import { PublishDialog } from "./publish-dialog";
 import { TestPane } from "./test-pane";
 
@@ -203,7 +205,7 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
             <TabsPrimitive.Trigger
               key={value}
               value={value}
-              className="-mb-px whitespace-nowrap border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-foreground"
+              className="-mb-px whitespace-nowrap rounded-t-sm border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-foreground"
             >
               {label}
               {count ? <span className="ml-1.5 text-xs text-muted-foreground">{count}</span> : null}

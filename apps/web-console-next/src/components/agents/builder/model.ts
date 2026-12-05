@@ -6,7 +6,7 @@
  * Dependency-free so it is unit-testable.
  */
 
-import type { BotConfigVersion, GrantMode, McpServer, ModelKey, SlackBinding, ToolGrant } from "@saas/contracts/agents";
+import type { AgentRun, BotConfigVersion, GrantMode, McpServer, ModelKey, RunStep, SlackBinding, ToolGrant } from "@saas/contracts/agents";
 
 /* ---------- models ---------- */
 
@@ -222,5 +222,74 @@ export function sectionsDone(s: {
     model: s.modelRef.length > 0 && !s.byokKeyMissing,
     tools: s.grants > 0,
     answers: s.bindings > 0,
+  };
+}
+
+/* ---------- runs (CR-6) ---------- */
+
+type RunLike = Pick<AgentRun, "source" | "channelId" | "latencyMs" | "startedAt" | "finishedAt" | "status">;
+
+/** Where a run came from: "Slack · C0INCOPS", "Slack · DM", "Test pane", "API". */
+export function runWhere(r: Pick<AgentRun, "source" | "channelId">): string {
+  if (r.source === "playground") return "Test pane";
+  if (r.source === "api") return "API";
+  return `Slack · ${r.channelId ? r.channelId : "DM"}`;
+}
+
+/** Milliseconds: the recorded latency, else finish minus start, else null while running. */
+export function runDurationMs(r: RunLike): number | null {
+  if (r.latencyMs !== null) return r.latencyMs;
+  if (!r.finishedAt) return null;
+  const d = Date.parse(r.finishedAt) - Date.parse(r.startedAt);
+  return Number.isFinite(d) && d >= 0 ? d : null;
+}
+
+export function formatMs(ms: number | null): string {
+  if (ms === null) return "–";
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)} s`;
+}
+
+export const RUN_STATUS_LABELS: Record<AgentRun["status"], string> = {
+  running: "Running",
+  completed: "Completed",
+  failed: "Failed",
+  suspended: "Waiting for approval",
+};
+
+/** The version number a run used, from the agent's versions; null when unknown. */
+export function runVersion(r: Pick<AgentRun, "configVersionId">, versions: readonly Pick<BotConfigVersion, "id" | "version">[]): number | null {
+  return versions.find((v) => v.id === r.configVersionId)?.version ?? null;
+}
+
+export interface WaterfallBar {
+  seq: number;
+  /** Percent of the run's step time, from the left. */
+  offset: number;
+  width: number;
+}
+
+/**
+ * Bars for the step waterfall. Steps carry a duration but no start time, so
+ * they are laid end to end in order; a step with no duration gets a sliver.
+ */
+export function waterfall(steps: readonly Pick<RunStep, "seq" | "durationMs">[]): WaterfallBar[] {
+  const total = steps.reduce((n, s) => n + (s.durationMs ?? 0), 0);
+  if (total === 0) return steps.map((s, i) => ({ seq: s.seq, offset: (i / Math.max(steps.length, 1)) * 100, width: 100 / Math.max(steps.length, 1) }));
+  let at = 0;
+  return steps.map((s) => {
+    const w = ((s.durationMs ?? 0) / total) * 100;
+    const bar = { seq: s.seq, offset: Math.min(at, 99.5), width: Math.max(w, 0.5) };
+    at += w;
+    return bar;
+  });
+}
+
+export function toolCalls(steps: readonly Pick<RunStep, "kind" | "policyDecision">[]): { total: number; allowed: number; denied: number; asked: number } {
+  const tools = steps.filter((s) => s.kind === "tool" || s.kind === "approval");
+  return {
+    total: tools.length,
+    allowed: tools.filter((s) => s.policyDecision === "allow").length,
+    denied: tools.filter((s) => s.policyDecision === "deny").length,
+    asked: tools.filter((s) => s.policyDecision === "approve" || s.kind === "approval").length,
   };
 }

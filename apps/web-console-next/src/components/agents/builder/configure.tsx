@@ -13,11 +13,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { ModeSegments } from "./mode-segments";
 import { OwnAppCard } from "./panels";
 import {
   PROMPT_VARIABLES,
   SECTIONS,
-  TOOL_MODE_LABELS,
   TRIGGER_LABELS,
   grantKey,
   modelChoices,
@@ -244,34 +244,6 @@ function useGrants(orgId: string, projectId: string) {
     return true;
   };
   return { grants, save };
-}
-
-function ModeSegments({ value, onChange, label }: { value: ToolMode; onChange: (m: ToolMode) => void; label: string }) {
-  return (
-    <div role="radiogroup" aria-label={`${label} mode`} className="inline-flex shrink-0 rounded-md border border-input bg-background p-0.5">
-      {(["allow", "approve", "off"] as const).map((m) => (
-        <button
-          key={m}
-          type="button"
-          role="radio"
-          aria-checked={value === m}
-          onClick={() => onChange(m)}
-          className={cn(
-            "rounded-[4px] px-2.5 py-1 text-xs font-medium transition-colors",
-            value === m
-              ? m === "allow"
-                ? "bg-success/15 text-success"
-                : m === "approve"
-                  ? "bg-ask/15 text-ask"
-                  : "bg-accent text-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {TOOL_MODE_LABELS[m]}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function ToolsSection({ orgId, projectId }: { orgId: string; projectId: string }) {
