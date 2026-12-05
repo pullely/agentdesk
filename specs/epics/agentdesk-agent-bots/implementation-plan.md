@@ -119,6 +119,26 @@ A draft edited over MCP says so in the console until someone edits it there.
 - there is no MCP tool that publishes, rolls back, deletes or touches a secret, and a draft edited over MCP is marked in the console
 - on stage, Claude creates an agent over MCP and a person publishes it in the console
 
+## AD7 — interactive messages (proposed 2026-12-05, AD-41)
+
+Agents and MCP clients can ask a question with buttons in Slack, and the
+click goes back to whoever asked, and only to them (design §7c): a new turn in
+the agent's thread, or an answer the asking MCP connection collects with
+`prompt_status`.
+
+| Task | What |
+|---|---|
+| AD-41 | this milestone and its contracts |
+| AD-42 | prompts and clicks: `agent_prompts`, slack-gateway-worker's click handling (answer once, check who may answer, update the message), routing to the asker |
+| AD-43 | the agent asks: the `ask_choice` built-in tool, and a click handed to the thread as a new turn |
+| AD-44 | an MCP client asks: `message_post` buttons, `prompt_status` (long-poll), `prompt_cancel`, `inbox_list kind:action`; prompts in the console's run trace |
+
+**Done when**
+- an agent granted `ask_choice` posts a question with buttons in a Slack thread; a click starts its next turn with who chose what, and it acts on it
+- an MCP client posts a message with buttons and reads the click with `prompt_status`; another connection cannot see it
+- a second click, a click after expiry, or a click by someone not allowed changes nothing and says why, privately
+- on stage: Claude over MCP asks in #test with two buttons, someone clicks, Claude reads the answer; and an agent asks and acts on a click
+
 ## AD4 — hardening
 
 Prompt-injection suite (tool output and Slack content that try to exfiltrate

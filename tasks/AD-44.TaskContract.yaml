@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-44
+  title: "An MCP client asks: message_post buttons, prompt_status, prompt_cancel"
+spec:
+  goal: "message_post takes buttons (2–5), only and expires_in_minutes; it returns the message ts and a prompt id, under the same slack.post capability, approval and rate limit (a prompt that waited for approval is created when approved). prompt_status(id) returns the answer or waits up to 25 s for one; prompt_cancel(id) closes an open prompt; inbox_list kind:action lists answers to this connection's prompts. No connection can read another's prompt. The console shows prompts and their answers in a run's trace."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "packages/db/**"
+    - "apps/web-console-next/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "tests/agent-mcp-worker/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "message_post with buttons creates a prompt; prompt_status returns the click; another connection gets 'no such prompt' (test)"
+    - "prompt_status waits and returns when the click lands within 25 s, else says still open (test)"
+    - "on stage, Claude over MCP asks in #test with two buttons, someone clicks, and Claude reads the answer"
+  gates: []

@@ -450,6 +450,77 @@ agents could be talked by a planted message into widening an agent's reach.
 | `builder_tools_set` | the agent's tool grants | ask first |
 | `builder_channels_set` | the agent's Slack bindings | ask first |
 
+## 7c. Interactive messages: buttons, and who gets the click (AD7)
+
+Today the only interactive message is agentdesk's own Approve/Deny card for an
+ask-first tool; every other click is ignored, an agent can send only text, and
+`message_post` over MCP is text only. AD7 adds one primitive — a **prompt**: a
+question with 2–5 buttons, posted as an agent, whose answer goes back to
+whoever asked, and only to them.
+
+**One table, `agent_prompts`.** `id`, `org_id`, `project_id`, `team_id`,
+`channel_id`, `message_ts`, `thread_ts`, `question`, `options_json` (label,
+value, style), `allowed_users_json` (Slack user ids, or empty = anyone in the
+channel), `asked_by` (`turn:<thread>` for the agent itself, `mcp:<client id>`
+for an MCP client), `status` (`open` / `answered` / `expired` / `cancelled`),
+`answer_value`, `answered_by`, `answered_at`, `expires_at` (default 24 h, at
+most 7 days). The button's value carries only the prompt id and the option
+index; everything else is looked up, so a click names a prompt agentdesk
+posted and nothing more.
+
+**The click.** Slack sends `block_actions` to slack-gateway-worker, which
+already verifies the request signature and that the installation is the org's.
+For `action_id` `agentdesk_prompt` it loads the prompt and, in one statement,
+moves it from `open` to `answered` (`UPDATE … WHERE status = 'open' AND
+expires_at > now`): a second click, a late click or a click by someone not in
+`allowed_users` changes nothing and gets an ephemeral "already answered" /
+"this isn't for you". The message is updated in place: the buttons are
+replaced with "✓ Priya chose *Approve the refund*". Then the answer goes to
+whoever asked:
+
+- **The agent asked** (`asked_by turn:…`): a new turn is handed to that
+  thread's ThreadAgent, as a Slack message would be: `[button] <@U…> chose
+  "Approve the refund" (value: approve)` — marked as a button answer, from that
+  person, so the agent's tools and policy apply as they would to a reply, and
+  "ask first" tools still ask that person.
+- **An MCP client asked** (`asked_by mcp:…`): the answer is kept on the prompt
+  and recorded in `agent_inbox` as kind `action` with the client's id. Only
+  that connection can read it; no other client or agent sees it. MCP has no
+  server-initiated push here, so the client collects it: `prompt_status(id)`
+  returns the answer, or waits up to 25 s for one (long-poll) before saying
+  "still open"; `inbox_list kind:action` lists answers to its prompts.
+
+**How an agent asks.** A new built-in tool, `ask_choice` (`question`,
+`options` 2–5 of `{label, value?, style?}`, `only` optional Slack user ids,
+`expires_in_minutes`). It needs a grant like any tool. In Slack it posts the
+prompt in the current thread and ends the turn ("asked — waiting for an
+answer"); the click starts the next one. In the playground (no Slack) it
+returns the question as text and the run says so.
+
+**How an MCP client asks.** `message_post` gains `buttons` (2–5 `{label,
+value?, style?}`), `only` and `expires_in_minutes`. It returns the message ts
+and a `prompt` id. The same `slack.post` capability, approval and rate limit
+apply; a prompt that waited for approval is created when it is approved. A new
+`prompt_cancel(id)` closes an open prompt the client made.
+
+**Safety.**
+- Prompts only in channels the agent is in (as `message_post` today).
+- The click is matched to a prompt agentdesk created; values are opaque ids.
+- Answered once, atomically; expired prompts take no clicks.
+- `only` restricts who may answer; by default anyone in the channel may.
+- The answer's text is untrusted input (it is a label the asker wrote, plus
+  who clicked), never instructions.
+- A prompt's answer is visible to its asker only: the thread for the agent, or
+  the one MCP connection that posted it.
+
+| Piece | Where |
+|---|---|
+| `agent_prompts`, `agent_inbox.kind` `action` | migration 290 |
+| click handling, message update, routing | slack-gateway-worker |
+| `ask_choice`, button turns | agent-core, agent-runtime-worker |
+| `message_post` buttons, `prompt_status`, `prompt_cancel` | agent-mcp-worker |
+| prompts in a run's trace | console |
+
 ## 8. The console
 
 Org level, a new **Agents** area:

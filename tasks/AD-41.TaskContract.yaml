@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-41
+  title: "Spec AD7: interactive messages, and who gets the click"
+spec:
+  goal: "Add milestone AD7 to the agentdesk-agent-bots epic: a prompt is a question with 2–5 buttons posted as an agent; the click is answered once, by someone allowed, before it expires, and goes back only to whoever asked — a new turn in the agent's thread (ask_choice), or an answer the asking MCP connection collects with prompt_status. Design §7c, the AD7 plan section, the README row, and the contracts for AD-42, AD-43 and AD-44."
+  affects:
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "design §7c, the AD7 plan section and the README row are on main"
+    - "AD-42, AD-43 and AD-44 have task contracts"
+  gates: []
