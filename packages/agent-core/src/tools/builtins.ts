@@ -56,8 +56,19 @@ export function getBashTools(): Promise<Record<string, unknown>> {
   return bashToolsPromise;
 }
 
+/** Input of askChoice, as the model gives it. */
+export interface AskChoiceInput {
+  question: string;
+  options: { label: string; value?: string; style?: "primary" | "danger" }[];
+  only?: string[];
+  expiresInMinutes?: number;
+}
+/** Posts the question in the thread (Slack only); absent elsewhere (the playground). */
+export type AskChoice = (input: AskChoiceInput) => Promise<{ promptId: string }>;
+
 export async function builtinTools(opts: {
   granted: string[];
+  askChoice?: AskChoice;
   searchWeb?: SearchWeb;
   fetchImpl?: typeof fetch;
   onStatus?: (status: string) => void;
@@ -125,5 +136,34 @@ export async function builtinTools(opts: {
       if (want.has(name) && bash[name]) tools[name] = bash[name] as ToolSet[string];
     }
   }
+  if (want.has("askChoice")) {
+    tools.askChoice = tool({
+      description:
+        "Ask the people in this Slack thread a question with 2–5 buttons, when you need a decision or a choice before you go on. After calling it, stop: the click arrives as the next message, starting with [button], naming who chose what. Do not ask the same question twice.",
+      inputSchema: z.object({
+        question: z.string().min(1).max(2900).describe("The question, in Slack mrkdwn."),
+        options: z
+          .array(z.object({ label: z.string().min(1).max(75), value: z.string().max(100).optional(), style: z.enum(["primary", "danger"]).optional() }))
+          .min(2)
+          .max(5)
+          .describe("2–5 buttons, in order."),
+        only: z.array(z.string()).max(20).optional().describe("Slack user ids who may answer (e.g. U0123ABCD); default: anyone in the channel."),
+        expiresInMinutes: z.number().int().min(1).max(10080).optional().describe("How long it stays open; default a day."),
+      }),
+      execute: async (input) => {
+        if (!opts.askChoice) {
+          // The playground and MCP have no Slack thread to post into.
+          return { asked: false, note: "Not in Slack, so no buttons were posted. Ask the question in your reply instead, listing the options.", question: input.question, options: input.options.map((o) => o.label) };
+        }
+        try {
+          const { promptId } = await opts.askChoice(input as AskChoiceInput);
+          return { asked: true, promptId, note: "Posted with buttons. Stop here; the answer arrives as the next message." };
+        } catch (e) {
+          return { asked: false, error: (e as Error).message };
+        }
+      },
+    });
+  }
+
   return tools;
 }

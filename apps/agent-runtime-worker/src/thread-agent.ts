@@ -1,7 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import type { ModelMessage } from "ai";
-import { stripMention, toSlackMrkdwn } from "@saas/agent-core";
-import { createVault, kekRingFromEnv } from "@saas/db/agents";
+import { stripMention, stripReplyFooter, toSlackMrkdwn, type AskChoice } from "@saas/agent-core";
+import { normalizeOnly, normalizeOptions, promptBlocks, promptExpiry } from "@saas/agent-core/prompts";
+import { createPromptsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
+import { createSqlExecutor } from "@saas/db/d1";
 import type { Env } from "./env.js";
 import { loadBot, repoFor, runTurn, type ConfigChoice, type LoadedBot, type TurnResult } from "./engine.js";
 import { slackClient, type SlackClient } from "./slack-api.js";
@@ -213,16 +215,18 @@ export class ThreadAgent extends DurableObject<Env> {
     const identity = this.identity(bot);
     const placeholder = await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: "_is thinking…_", ...identity });
     const messages = this.history();
+    const asked = this.asker(slack, bot, turn);
     const result = await runTurn(this.env, bot, {
       ...this.turnInput(turn),
       messages,
       onText: this.streamer(slack, turn.channelId, placeholder.ts ?? null),
+      askChoice: asked.askChoice,
     });
-    await this.settle(slack, bot, turn, result, messages, placeholder.ts ?? null);
+    await this.settle(slack, bot, turn, result, messages, placeholder.ts ?? null, asked.questions);
   }
 
   /** Post the run's answer — or park it on its "ask first" calls. */
-  private async settle(slack: SlackClient, bot: LoadedBot, turn: SlackTurn, result: TurnResult, messages: ModelMessage[], placeholderTs: string | null): Promise<void> {
+  private async settle(slack: SlackClient, bot: LoadedBot, turn: SlackTurn, result: TurnResult, messages: ModelMessage[], placeholderTs: string | null, asked: string[] = []): Promise<void> {
     const identity = this.identity(bot);
     // Connect-your-account links go only to the person who asked (AD-9).
     for (const link of result.authLinks) {
@@ -258,10 +262,15 @@ export class ThreadAgent extends DurableObject<Env> {
       this.setMeta("approval", JSON.stringify(parked));
       return;
     }
-    if (placeholderTs) await slack.update({ channel: turn.channelId, ts: placeholderTs, text: result.reply });
-    else await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: result.reply, ...identity });
+    // A turn that asked with buttons may say nothing else: point at the question.
+    const said = stripReplyFooter(result.reply).trim();
+    const replyText = said || !asked.length ? result.reply : `_Waiting for an answer to the question below._${result.reply.trimEnd() ? `\n\n${result.reply.trim()}` : ""}`;
+    if (placeholderTs) await slack.update({ channel: turn.channelId, ts: placeholderTs, text: replyText });
+    else await slack.postMessage({ channel: turn.channelId, thread_ts: turn.threadTs, text: replyText, ...identity });
     if (result.status === "completed") {
-      this.sql.exec(`INSERT INTO messages (role, content, ts) VALUES ('assistant', ?, ?)`, result.reply, placeholderTs);
+      // The thread's memory keeps what was asked, so the click's turn has context.
+      const remembered = [said, ...asked.map((q) => `[asked with buttons] ${q}`)].filter(Boolean).join("\n");
+      this.sql.exec(`INSERT INTO messages (role, content, ts) VALUES ('assistant', ?, ?)`, remembered || result.reply, placeholderTs);
     }
     this.compact();
   }
@@ -303,12 +312,14 @@ export class ThreadAgent extends DurableObject<Env> {
       } as ModelMessage,
     ];
     const placeholderTs = parked.placeholderTs;
+    const asked = this.asker(slack, bot, turn);
     const result = await runTurn(this.env, bot, {
       ...this.turnInput(turn),
       messages,
       onText: this.streamer(slack, turn.channelId, placeholderTs),
+      askChoice: asked.askChoice,
     });
-    await this.settle(slack, bot, turn, result, parked.messages, placeholderTs);
+    await this.settle(slack, bot, turn, result, parked.messages, placeholderTs, asked.questions);
   }
 
   private parked(): ParkedApproval | null {
@@ -333,6 +344,47 @@ export class ThreadAgent extends DurableObject<Env> {
 
   private identity(bot: LoadedBot): { username: string; icon_url?: string } {
     return { username: bot.displayName, ...(bot.avatarUrl ? { icon_url: bot.avatarUrl } : {}) };
+  }
+
+  /**
+   * askChoice for this turn (AD-43): records the prompt (asked by this
+   * thread), posts it with buttons in the thread as the agent, and notes the
+   * question so the thread remembers it. The click comes back through
+   * slack-gateway-worker as the thread's next turn.
+   */
+  private asker(slack: SlackClient, bot: LoadedBot, turn: SlackTurn): { askChoice: AskChoice; questions: string[] } {
+    const questions: string[] = [];
+    const askChoice: AskChoice = async (input) => {
+      if (!this.env.PLATFORM_DB) throw new Error("prompts are not available");
+      const prompts = createPromptsRepository(createSqlExecutor(this.env.PLATFORM_DB));
+      const options = normalizeOptions(input.options);
+      const only = normalizeOnly(input.only);
+      const prompt = await prompts.createPrompt({
+        orgId: turn.orgId,
+        projectId: turn.projectId,
+        teamId: turn.teamId,
+        channelId: turn.channelId,
+        threadTs: turn.threadTs,
+        question: input.question,
+        options,
+        allowedUsers: only,
+        askedBy: `turn:${threadName(turn)}`,
+        runs: turn.runs ?? (turn.env === "stage" ? "draft" : "published"),
+        expiresAt: promptExpiry(input.expiresInMinutes),
+      });
+      const posted = await slack.postMessage({
+        channel: turn.channelId,
+        thread_ts: turn.threadTs,
+        text: `${input.question} (${options.map((o) => o.label).join(" / ")})`,
+        blocks: promptBlocks({ id: prompt.id, question: input.question, options, allowedUsers: only }),
+        ...this.identity(bot),
+      });
+      if (!posted.ok || !posted.ts) throw new Error(`Slack: ${posted.error ?? "the question was not posted"}`);
+      await prompts.setPromptMessage(prompt.id, posted.ts, turn.threadTs);
+      questions.push(`${input.question} — options: ${options.map((o) => o.label).join(", ")}`);
+      return { promptId: prompt.id };
+    };
+    return { askChoice, questions };
   }
 
   private turnInput(turn: SlackTurn) {

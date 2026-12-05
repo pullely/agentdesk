@@ -50,7 +50,7 @@ export function parseModelRef(ref: string | null | undefined): ModelRef {
 
 export const BUILTIN_SERVER_ID = "builtin";
 
-export const BUILTIN_TOOL_NAMES = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile"] as const;
+export const BUILTIN_TOOL_NAMES = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile", "askChoice"] as const;
 export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
 
 export const BUILTIN_TOOL_DESCRIPTIONS: Record<BuiltinToolName, string> = {
@@ -60,6 +60,7 @@ export const BUILTIN_TOOL_DESCRIPTIONS: Record<BuiltinToolName, string> = {
   bash: "Run one simple shell command in an in-memory sandbox (no network, no host access).",
   readFile: "Read a file from the in-memory sandbox.",
   writeFile: "Write a file in the in-memory sandbox (denied by policy: bots are read-only).",
+  askChoice: "Ask a question with 2–5 buttons in the Slack thread; the click comes back as the next message (AD-43).",
 };
 
 /** The name the model sees for an MCP tool: mcp__<server name>__<tool>. */
