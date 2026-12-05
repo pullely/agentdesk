@@ -255,5 +255,14 @@ export const manifest: MigrationManifest = {
       description:
         "Building agents over MCP (AD-38): the builder permission on an MCP connection, and edited_via on a draft edited over MCP",
     },
+    {
+      id: "280_slack_command_bindings",
+      context: "agents",
+      path: "280_slack_command_bindings/up.sql",
+      checksum:
+        "25dbef303b24798e0bd598c1f2b88cd036a647b14caa6ad6cf7a58b8497013f0",
+      description:
+        "One /agent command per name, not per workspace (AD-40): the route index no longer covers command bindings",
+    },
   ],
 };
