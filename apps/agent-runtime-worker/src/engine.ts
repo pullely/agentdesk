@@ -161,13 +161,17 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       if (!k || !value) throw new Error("the bot's model key is missing or the vault is not configured");
       key = { provider: k.provider as "openai" | "anthropic" | "openai-compatible", apiKey: value, baseUrl: k.baseUrl };
     }
-    const model = resolveModel({
-      modelRef: bot.version.modelRef,
-      ai: env.AI,
-      gateway: { ...(env.AI_GATEWAY_ID ? { gatewayId: env.AI_GATEWAY_ID } : {}), ...(key && env.AI_GATEWAY_ID ? await gatewayUrl(env) : {}) },
-      key,
-      metadata: { org: input.orgId, project: input.projectId, run: runId, env: input.env },
-    });
+    const metadata = { org: input.orgId, project: input.projectId, run: runId, env: input.env };
+    const direct = () => resolveModel({ modelRef: bot.version.modelRef, ai: env.AI, gateway: {}, key, metadata });
+    let model = env.AI_GATEWAY_ID
+      ? resolveModel({
+          modelRef: bot.version.modelRef,
+          ai: env.AI,
+          gateway: { gatewayId: env.AI_GATEWAY_ID, ...(key ? await gatewayUrl(env) : {}) },
+          key,
+          metadata,
+        })
+      : direct();
 
     // The tools: only granted ones reach the model.
     const { tools, grants } = await toolsFor(env, repo, vault, bot, input.orgId, input.projectId, {
@@ -187,8 +191,8 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       toolNames: Object.keys(tools),
     });
 
-    const agent = await runAgent({
-      model: model.model,
+    const run = (m: typeof model) => runAgent({
+      model: m.model,
       system,
       messages: input.messages,
       tools,
@@ -205,6 +209,19 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       ...(input.onText ? { onText: input.onText } : {}),
       ...(input.pauseOnApproval ? { pauseOnApproval: true } : {}),
     });
+    let agent: Awaited<ReturnType<typeof run>>;
+    try {
+      agent = await run(model);
+    } catch (e) {
+      // AD-28: the AI Gateway named in AI_GATEWAY_ID does not exist in the
+      // account (Cloudflare answers 2001 before the model runs, so nothing
+      // was said or done). Answer through the model directly rather than fail
+      // every run; the gateway only adds logs and caching.
+      if (!env.AI_GATEWAY_ID || !isMissingGateway(e)) throw e;
+      console.warn(`AI Gateway "${env.AI_GATEWAY_ID}" is not configured; calling the model directly`);
+      model = direct();
+      agent = await run(model);
+    }
 
     result = {
       pending: agent.pending,
@@ -313,4 +330,10 @@ async function meter(db: SqlExecutor, input: TurnInput, runId: string, r: TurnRe
   } catch {
     // Metering is best-effort; the run itself is recorded in agent_runs.
   }
+}
+
+/** Cloudflare's "Please configure AI Gateway" (code 2001): the gateway id is unknown. */
+export function isMissingGateway(e: unknown): boolean {
+  const m = String((e as Error)?.message ?? e);
+  return /\b2001\b/.test(m) || /configure AI Gateway/i.test(m);
 }
