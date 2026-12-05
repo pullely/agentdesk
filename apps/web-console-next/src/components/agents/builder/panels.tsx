@@ -1,19 +1,36 @@
 "use client";
 
 import * as React from "react";
-import type { AgentMcp, AgentRun, BotConfigVersion, McpCapabilityMode, McpCapabilityName } from "@saas/contracts/agents";
+import type { AgentMcp, McpCapabilityMode, McpCapabilityName } from "@saas/contracts/agents";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/cn";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
-import { StepList } from "./test-pane";
+import { ModeSegments } from "./mode-segments";
 
-// The builder's Runs, Versions and MCP access tabs and the own-Slack-app card,
-// moved out of the agent page as they were (AD-16..AD-20). CR-6 restyles them.
+// The builder's MCP access tab and the own-Slack-app card (AD-17, AD-20), in
+// the builder's section style (CR-6). Runs and Versions live in runs.tsx and
+// versions.tsx.
+
+function Card({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <section className={cn("rounded-lg border bg-card", className)}>{children}</section>;
+}
+function CardHeader({ children }: { children: React.ReactNode }) {
+  return <div className="space-y-1 border-b px-5 py-3.5">{children}</div>;
+}
+function CardTitle({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-[15px] font-semibold">{children}</h2>;
+}
+function CardDescription({ children }: { children: React.ReactNode }) {
+  return <p className="text-[13px] text-muted-foreground">{children}</p>;
+}
+function CardContent({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={cn("px-5 py-4", className)}>{children}</div>;
+}
 
 /**
  * "Give this agent its own Slack app" (AD-17, design §1b): its own @handle,
@@ -100,7 +117,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
         ) : own.data ? (
           <ol className="space-y-4">
             <li>
-              <p className="font-bold">1 · The manifest</p>
+              <p className="font-semibold">1 · The manifest</p>
               <p className="text-muted-foreground">agentdesk wrote it for this agent: its name, the scopes it needs, and request URLs that reach only this agent.</p>
               <div className="mt-2 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => setShowManifest(!showManifest)}>{showManifest ? "Hide" : "Show"} manifest</Button>
@@ -109,7 +126,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
               {showManifest ? <pre className="mt-2 max-h-64 overflow-auto rounded-md border bg-muted p-2 text-xs">{JSON.stringify(own.data.manifest, null, 2)}</pre> : null}
             </li>
             <li>
-              <p className="font-bold">2 · Create the app</p>
+              <p className="font-semibold">2 · Create the app</p>
               <div className="mt-1 flex gap-3">
                 <label className="flex items-center gap-1"><input type="radio" checked={mode === "token"} onChange={() => setMode("token")} /> With a configuration token (recommended)</label>
                 <label className="flex items-center gap-1"><input type="radio" checked={mode === "manual"} onChange={() => setMode("manual")} /> In Slack, by hand</label>
@@ -138,64 +155,11 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
               )}
             </li>
             <li>
-              <p className="font-bold">3 · Install it</p>
+              <p className="font-semibold">3 · Install it</p>
               <p className="text-muted-foreground">Once the app exists, Slack asks you to allow it in your workspace and brings you back here.</p>
             </li>
           </ol>
         ) : null}
-      </CardContent>
-    </Card>
-  );
-}
-
-/** Every version, newest first; any earlier published one can go live again (AD-18). */
-export function VersionsTab({ orgId, projectId, onChanged }: { orgId: string; projectId: string; onChanged: () => void }) {
-  const { client } = useSession();
-  const { toast } = useToast();
-  const versions = useApiQuery(["agents", "versions", orgId, projectId], () => wrap(() => client.agents.listVersions(orgId, projectId)));
-  const [busy, setBusy] = React.useState<number | null>(null);
-  const rollback = async (v: BotConfigVersion) => {
-    if (!window.confirm(`Make v${v.version} live again? New Slack threads use it at once; threads already running keep the version they started on. Your draft is kept.`)) return;
-    setBusy(v.version);
-    const r = await wrap(() => client.agents.rollback(orgId, projectId, v.version));
-    setBusy(null);
-    if (!r.ok) return toast({ kind: "error", title: "Rollback failed", description: r.error.message });
-    toast({ kind: "success", title: `v${r.data.version} is live` });
-    versions.reload();
-    onChanged();
-  };
-  const sorted = [...(versions.data ?? [])].sort((a, b) => b.version - a.version);
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Versions</CardTitle>
-        <CardDescription>Published versions are frozen — instructions, model and tool grants. Roll back to make one live again.</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {sorted.length > 0 ? (
-          <ul className="divide-y rounded-md border text-sm">
-            {sorted.map((v) => (
-              <li key={v.id} className="flex items-center justify-between gap-3 p-3">
-                <span className="min-w-0">
-                  <span className="font-bold">v{v.version}</span>{" "}
-                  <Badge variant={v.status === "published" ? "success" : v.status === "draft" ? "warning" : "outline"}>
-                    {v.status === "published" ? "Live" : v.status === "draft" ? "Draft" : "Earlier"}
-                  </Badge>{" "}
-                  <span className="text-muted-foreground">
-                    {v.modelRef} · {v.toolGrants.length} tools{v.publishedAt ? ` · published ${new Date(v.publishedAt).toLocaleString()}` : ""}
-                  </span>
-                </span>
-                {v.status === "superseded" && v.publishedAt ? (
-                  <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => rollback(v)}>
-                    {busy === v.version ? "Rolling back…" : "Roll back to this"}
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">{versions.loading ? "Loading…" : versions.error ? versions.error.message : "No versions yet."}</p>
-        )}
       </CardContent>
     </Card>
   );
@@ -260,15 +224,11 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
                 {MCP_CAPS.map((c) => (
                   <li key={c.key} className="flex flex-wrap items-center justify-between gap-2 p-3">
                     <span>
-                      <span className="font-bold">{c.label}</span>
+                      <span className="font-semibold">{c.label}</span>
                       <br />
                       <span className="text-xs text-muted-foreground">{c.hint}</span>
                     </span>
-                    <select className="h-9 rounded-md border bg-background px-2 text-sm" value={data.capabilities[c.key]} onChange={(e) => setMode(c.key, e.target.value as McpCapabilityMode)}>
-                      <option value="off">Off</option>
-                      <option value="allow">Allow</option>
-                      <option value="approve">Ask first</option>
-                    </select>
+                    <ModeSegments label={c.label} value={data.capabilities[c.key]} onChange={(m) => void setMode(c.key, m as McpCapabilityMode)} />
                   </li>
                 ))}
               </ul>
@@ -290,7 +250,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
               {data.approvals.map((a) => (
                 <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 p-3">
                   <span className="min-w-0">
-                    <span className="font-bold">{a.clientName ?? "A client"}</span> wants <span className="font-mono">{a.tool}</span>
+                    <span className="font-semibold">{a.clientName ?? "A client"}</span> wants <span className="font-mono">{a.tool}</span>
                     <pre className="mt-1 max-w-xl overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{JSON.stringify(a.input, null, 1)}</pre>
                   </span>
                   <span className="flex gap-2">
@@ -315,7 +275,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
               {data.clients.map((c) => (
                 <li key={c.id} className="flex items-center justify-between gap-2 p-3">
                   <span>
-                    <span className="font-bold">{c.name}</span> <Badge variant="outline">{c.kind === "key" ? `key ${c.keyPrefix ?? ""}…` : "OAuth"}</Badge>{" "}
+                    <span className="font-semibold">{c.name}</span> <Badge variant="outline">{c.kind === "key" ? `key ${c.keyPrefix ?? ""}…` : "OAuth"}</Badge>{" "}
                     <span className="text-xs text-muted-foreground">{c.lastUsedAt ? `last used ${new Date(c.lastUsedAt).toLocaleString()}` : "never used"}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => remove(c.id)}>Remove</Button>
@@ -327,7 +287,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
           )}
           {fresh ? (
             <div className="space-y-2 rounded-md border border-primary p-3">
-              <p className="font-bold">Copy this key now — it is not shown again.</p>
+              <p className="font-semibold">Copy this key now — it is not shown again.</p>
               <pre className="overflow-auto rounded bg-muted p-2 text-xs">{fresh.key}</pre>
               <p className="text-xs text-muted-foreground">For Claude Code:</p>
               <pre className="overflow-auto rounded bg-muted p-2 text-xs">{snippet}</pre>
@@ -339,57 +299,6 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
               <Button onClick={createKey} disabled={!name.trim()}>Create API key</Button>
             </div>
           )}
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-
-export function RunsTab({ orgId, projectId }: { orgId: string; projectId: string }) {
-  const { client } = useSession();
-  const runs = useApiQuery(["agents", "runs", orgId, projectId], () => wrap(() => client.agents.listRuns(orgId, projectId, { limit: 50 })));
-  const [open, setOpen] = React.useState<AgentRun | null>(null);
-  const view = async (r: AgentRun) => {
-    const full = await wrap(() => client.agents.getRun(orgId, r.id));
-    if (full.ok) setOpen(full.data);
-  };
-  return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
-        <CardHeader>
-          <CardTitle>Runs</CardTitle>
-          <CardDescription>Every turn the bot answered, in Slack and the playground.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {runs.data && runs.data.length > 0 ? (
-            <ul className="divide-y rounded-md border text-sm">
-              {runs.data.map((r) => (
-                <li key={r.id}>
-                  <button className="flex w-full items-center justify-between gap-2 p-2 text-left hover:bg-accent" onClick={() => view(r)}>
-                    <span>
-                      <Badge variant={r.status === "completed" ? "success" : r.status === "failed" ? "destructive" : "secondary"}>{r.status}</Badge>{" "}
-                      <span className="text-muted-foreground">{r.source} · {r.env}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {r.tokensIn}/{r.tokensOut} tok · {r.latencyMs ?? "–"} ms · {new Date(r.startedAt).toLocaleString()}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">{runs.loading ? "Loading…" : runs.error ? runs.error.message : "No runs yet."}</p>
-          )}
-          <Button className="mt-3" variant="outline" onClick={() => runs.reload()}>Refresh</Button>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Step trace</CardTitle>
-          <CardDescription>{open ? `${open.model ?? ""} · ${open.error ?? open.status}` : "Pick a run."}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <StepList run={open} />
         </CardContent>
       </Card>
     </div>

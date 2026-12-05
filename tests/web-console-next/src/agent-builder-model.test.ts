@@ -3,6 +3,12 @@ import {
   bindingLabel,
   currentModel,
   draftChanges,
+  formatMs,
+  runDurationMs,
+  runVersion,
+  runWhere,
+  toolCalls,
+  waterfall,
   grantCounts,
   modelChoices,
   modelLabel,
@@ -109,5 +115,45 @@ describe("the rest", () => {
       tools: true,
       answers: false,
     });
+  });
+});
+
+describe("runs (CR-6)", () => {
+  const run = (o: Record<string, unknown> = {}) =>
+    ({ source: "slack", channelId: "C1", latencyMs: null, startedAt: "2026-12-05T10:00:00Z", finishedAt: "2026-12-05T10:00:02.500Z", status: "completed", configVersionId: "cv_2", ...o }) as never;
+  it("says where a run came from", () => {
+    expect(runWhere(run())).toBe("Slack · C1");
+    expect(runWhere(run({ channelId: null }))).toBe("Slack · DM");
+    expect(runWhere(run({ source: "playground" }))).toBe("Test pane");
+    expect(runWhere(run({ source: "api" }))).toBe("API");
+  });
+  it("takes the recorded latency, else finish minus start", () => {
+    expect(runDurationMs(run({ latencyMs: 900 }))).toBe(900);
+    expect(runDurationMs(run())).toBe(2500);
+    expect(runDurationMs(run({ finishedAt: null }))).toBeNull();
+    expect(formatMs(900)).toBe("900 ms");
+    expect(formatMs(2500)).toBe("2.5 s");
+    expect(formatMs(null)).toBe("–");
+  });
+  it("finds the version a run used", () => {
+    expect(runVersion(run(), [{ id: "cv_2", version: 2 }])).toBe(2);
+    expect(runVersion(run({ configVersionId: null }), [{ id: "cv_2", version: 2 }])).toBeNull();
+  });
+  it("lays steps end to end by share of time", () => {
+    expect(waterfall([{ seq: 1, durationMs: 300 }, { seq: 2, durationMs: 100 }])).toEqual([
+      { seq: 1, offset: 0, width: 75 },
+      { seq: 2, offset: 75, width: 25 },
+    ]);
+    expect(waterfall([{ seq: 1, durationMs: null }, { seq: 2, durationMs: null }]).map((b) => b.width)).toEqual([50, 50]);
+  });
+  it("counts tool calls by policy decision", () => {
+    expect(
+      toolCalls([
+        { kind: "llm", policyDecision: null },
+        { kind: "tool", policyDecision: "allow" },
+        { kind: "tool", policyDecision: "deny" },
+        { kind: "approval", policyDecision: "approve" },
+      ]),
+    ).toEqual({ total: 3, allowed: 1, denied: 1, asked: 1 });
   });
 });

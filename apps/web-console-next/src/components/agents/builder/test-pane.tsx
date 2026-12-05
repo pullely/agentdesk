@@ -154,6 +154,7 @@ function StepRow({ step }: { step: RunStep }) {
           {step.kind === "tool" ? <span className="font-mono">{step.tool ?? "tool"}</span> : "Model call"}
         </span>
         {denied ? <span className="rounded-sm bg-destructive/10 px-1.5 text-xs text-destructive">Denied</span> : null}
+        {step.policyDecision === "allow" && step.kind === "tool" ? <span className="rounded-sm bg-success/10 px-1.5 text-xs text-success">Allowed</span> : null}
         {step.durationMs !== null ? <span className="text-xs tabular-nums text-muted-foreground">{step.durationMs} ms</span> : null}
       </button>
       {open && text ? <pre className="max-h-48 overflow-auto whitespace-pre-wrap border-t bg-muted px-3 py-2 text-xs text-muted-foreground">{text}</pre> : null}
