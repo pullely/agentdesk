@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-5
+  title: "Lay out the builder with a side-by-side test pane"
+spec:
+  goal: "Design §5: one-page builder with outline, collapsible sections, tool permission segments, Add tools drawer, test pane beside Configure, publish dialog with the change list."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "Configure saves through the draft and grants APIs; the test pane runs the playground; Publish lists changes and publishes"
+  gates: []

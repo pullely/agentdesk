@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-2
+  title: "Apply the Cloudflare-style theme to the console"
+spec:
+  goal: "Replace the Lato / navy / coral theme with the tokens of design §1: Inter, blue actions, orange brand marks, neutral greys, smaller radii, light and dark, and a Light/Dark button in the top bar."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "globals.css carries the design §1 tokens and a unit test checks their contrast is at least 4.5:1"
+    - "the console renders in Inter with no Lato and no navy rail, in light and dark"
+    - "on stage the top bar toggle switches the theme"
+  gates: []

@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-6
+  title: "Add the run trace drawer and restyle versions and MCP access"
+spec:
+  goal: "Design §5: runs table with a trace drawer from real steps, versions with rollback, MCP access in the new style; close the epic."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "specs/epics/agentdesk-console-redesign/**"
+    - "tasks/**"
+  doneWhen:
+    - "a run opens its trace from its steps; rollback and MCP access save"
+    - "IMPLEMENTATION-STATUS records the epic shipped"
+  gates: []

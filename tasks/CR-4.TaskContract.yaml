@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-4
+  title: "Rebuild the Agents list and the new-agent gallery"
+spec:
+  goal: "Design §3 and §4: tabs, summary row, facets, table with 7-day bars; a blueprint gallery modal replaces the three-step wizard."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "a pure filter for tabs, facets and search is unit-tested"
+    - "on stage a template creates a draft and opens its builder"
+  gates: []
