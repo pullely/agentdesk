@@ -93,3 +93,10 @@ describe("buildBreadcrumbs (CR-3 agent pages)", () => {
     expect(buildBreadcrumbs({ orgSlug: "acme", orgName: "Acme", pathname: "/orgs/acme/connections", soloMode: false }).at(-1)?.label).toBe("Connections");
   });
 });
+
+describe("buildBreadcrumbs — names (CR-5)", () => {
+  it("names a dynamic segment when the page knows its name", () => {
+    const crumbs = buildBreadcrumbs({ orgSlug: "acme", orgName: "Acme", pathname: "/orgs/acme/agents/p_1", soloMode: false, names: { p_1: "On-call copilot" } });
+    expect(crumbs.map((c) => c.label)).toEqual(["Acme", "Agents", "On-call copilot"]);
+  });
+});

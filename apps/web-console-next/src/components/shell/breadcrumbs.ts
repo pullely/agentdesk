@@ -60,8 +60,10 @@ export function buildBreadcrumbs(args: {
   orgName: string;
   pathname: string | null;
   soloMode?: boolean;
+  /** Names for dynamic segments (an agent id → its name), when the page knows them. */
+  names?: Record<string, string>;
 }): Crumb[] {
-  const { orgSlug, orgName, pathname, soloMode = SOLO_MODE } = args;
+  const { orgSlug, orgName, pathname, soloMode = SOLO_MODE, names = {} } = args;
   const base = `/orgs/${orgSlug}`;
   const crumbs: Crumb[] = [{ label: orgName, href: orgHomePath(orgSlug, soloMode) }];
 
@@ -83,7 +85,7 @@ export function buildBreadcrumbs(args: {
     if (label === undefined) {
       // Dynamic segment (slug/id): label is the raw value; link it onward to
       // its canonical child page when we know one (project → environments).
-      label = segment;
+      label = names[segment] ?? segment;
       const childSuffix = prev ? DYNAMIC_CHILD_HREF[prev] : undefined;
       crumbHref = childSuffix ? `${href}${childSuffix}` : undefined;
     }
