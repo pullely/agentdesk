@@ -55,9 +55,27 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tabs button{padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--sub);white-space:nowrap}
 .tabs button.on{border-color:var(--pri);color:var(--ink);font-weight:500}.tabs small{color:var(--sub);margin-left:5px}
 .work{position:relative;display:grid;grid-template-columns:176px minmax(0,1fr);gap:20px;padding:16px 24px 0;overflow:hidden}
+.work{grid-template-columns:176px minmax(0,1fr) clamp(300px,22vw,380px)}
 .work.testing{grid-template-columns:176px minmax(0,1fr) clamp(360px,30vw,560px)}
+.work.testing .side{display:none}
+@media(max-width:1279px){.work:not(.testing){grid-template-columns:176px minmax(0,1fr)}.work .side{display:none}}
+.side{display:grid;gap:12px;align-content:start;overflow-y:auto;padding-bottom:88px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px}
+.card>h4{margin:0;padding:11px 16px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600;display:flex;align-items:center}
+.card>h4 small{margin-left:auto;font-weight:400;color:var(--sub)}
+.slk{display:flex;gap:10px;padding:14px 16px}.slk .mark{width:36px;height:36px;flex:none;font-size:14px}
+.slk b{font-weight:700}.slk .app{font-size:10px;font-weight:600;color:var(--sub);background:var(--accent);border-radius:3px;padding:1px 4px;margin-left:4px;vertical-align:1px}
+.slk p{margin:2px 0 0;color:var(--sub);font-size:13px}.slk p.none{font-style:italic}
+.glance{display:grid}.glance button{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:baseline;padding:9px 16px;text-align:left;font-size:13px}
+.glance button+button{border-top:1px solid var(--line)}.glance button:hover{background:var(--accent)}
+.glance span:first-child{color:var(--sub)}.glance span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:9px 16px;font-size:13px}
+.rr+.rr{border-top:1px solid var(--line)}.rr small{color:var(--sub);font-size:12px;text-align:right;white-space:nowrap}
+.rr .st{width:8px;height:8px;border-radius:50%;background:var(--ok)}.rr .st.f{background:#e5484d}
+.card .more{display:block;width:100%;text-align:left;padding:9px 16px;border-top:1px solid var(--line);font-size:13px;color:var(--pri)}
+.form{max-width:1100px}
 .work:not(.testing) .pane{display:none}.work.testing .fab{display:none}
-.fab{position:absolute;right:24px;bottom:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px 0 14px;border-radius:999px;background:var(--pri);color:var(--on-pri);font-weight:500;box-shadow:0 6px 20px rgb(0 0 0/.25),0 1px 3px rgb(0 0 0/.2)}
+.fab{position:fixed;right:24px;bottom:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px 0 14px;border-radius:999px;background:var(--pri);color:var(--on-pri);font-weight:500;box-shadow:0 6px 20px rgb(0 0 0/.25),0 1px 3px rgb(0 0 0/.2)}
 .fab:hover{filter:brightness(1.08)}.fab kbd{font:inherit;font-size:11px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 5px;margin-left:2px}
 .fab .n{min-width:18px;height:18px;border-radius:9px;background:var(--on-pri);color:var(--pri);font-size:11px;font-weight:600;display:grid;place-items:center;padding:0 5px}
 .pane .min{margin-left:auto;width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--sub)}.pane .min:hover{background:var(--accent);color:var(--ink)}
@@ -166,7 +184,7 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
 <header class="rv">
   <h1>Agent builder · review</h1>
   <div class="seg" role="group" aria-label="View"><button id="vD" aria-pressed="true">Desktop</button><button id="vP" aria-pressed="false">Phone</button></div>
-  <p>Desktop: the builder fills the screen, with the test pane tucked into a floating button until you open it, and Configure uses sub-tabs (one section at a time) instead of a checklist. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
+  <p>Desktop: the builder fills the screen, with a summary column (Slack preview, at a glance, latest runs) beside the form, the test pane tucked into a floating button that replaces the summary when open, and Configure uses sub-tabs (one section at a time) instead of a checklist. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
 </header>
 
 <main>
@@ -191,7 +209,7 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
       <div class="form">
         <section class="sec" id="d-details"><header><h3>Details</h3></header><div class="sb">
           <div class="two"><label class="f">Name in Slack<input class="in nmi" value="crmAgent"></label><label class="f">Avatar URL (https)<input class="in" value="https://api.dicebear.com/9.x/bottts/svg?seed=crm"></label></div>
-          <label class="f">Description<input class="in" placeholder="What it does, in a line. Shown in the Agents list."></label></div></section>
+          <label class="f">Description<input class="in dsi" placeholder="What it does, in a line. Shown in the Agents list."></label></div></section>
         <section class="sec" id="d-model" hidden><header><h3>Model</h3><span>Workers AI · included</span></header><div class="sb"><div class="models" id="dModels"></div>
           <div class="two"><label class="f">Temperature<input class="in" value="0.3"></label><label class="f">Max steps<input class="in" value="8"></label></div></div></section>
         <section class="sec" id="d-instr" hidden><header><h3>Instructions</h3><span class="cc">95 characters</span></header><div class="sb">
@@ -202,6 +220,20 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
           <div class="row"><span class="nm">@mention in #sales<small>Runs the published version</small></span></div>
           <div class="row"><span class="nm">Direct messages<small>Runs the published version</small></span></div></div><div><button class="btn o">+ Add a channel</button></div></div></section>
       </div>
+      <aside class="side" aria-label="Summary">
+        <section class="card"><h4>In Slack<small>how people see it</small></h4>
+          <div class="slk"><span class="mark">C</span><div><b class="nmv">crmAgent</b><span class="app">APP</span><p class="dsv none">No description yet</p></div></div></section>
+        <section class="card"><h4>At a glance</h4><div class="glance">
+          <button data-go="d-model"><span>Model</span><span class="mdl2">glm-5.3 · Workers AI</span></button>
+          <button data-go="d-tools"><span>Tools</span><span>7 granted · 2 ask first</span></button>
+          <button data-go="d-where"><span>Answers in</span><span>@mention in #sales, DMs</span></button>
+          <button data-go="d-instr"><span>Instructions</span><span>95 characters · 1 variable</span></button></div></section>
+        <section class="card"><h4>Latest runs<small>v4</small></h4>
+          <div class="rr"><span class="st"></span><span>Slack · #sales</span><small>2.1 s · 4 min ago</small></div>
+          <div class="rr"><span class="st"></span><span>Slack · DM</span><small>1.4 s · 22 min ago</small></div>
+          <div class="rr"><span class="st f"></span><span>Slack · #sales</span><small>0.8 s · 1 h ago</small></div>
+          <button class="more">View all 32 runs</button></section>
+      </aside>
       <button type="button" class="fab" id="tFab" aria-expanded="false" aria-controls="dPane"><svg class="i"><use href="#i-sp"/></svg>Test the draft<kbd>T</kbd></button>
       <aside class="pane" id="dPane" aria-label="Test the draft">
         <header><svg class="i" style="color:var(--pri)"><use href="#i-sp"/></svg><b style="font-weight:600">Test the draft</b><small>Same runtime and policy, no Slack</small><button type="button" class="min" id="tMin" aria-label="Minimize test pane" title="Minimize (T)"><svg class="i"><use href="#i-r"/></svg></button></header>
@@ -281,7 +313,7 @@ try{if(localStorage.getItem("abv")==="p")show(true)}catch(e){}
 
 /* desktop */
 const drawModels=()=>{$("#dModels").innerHTML=MODELS.map(([n,s],i)=>`<button class="mc${i===model?" on":""}" data-i="${i}" role="radio" aria-checked="${i===model}"><i></i><span>${n}<small>${s}</small></span></button>`).join("")};
-$("#dModels").onclick=e=>{const b=e.target.closest(".mc");if(!b)return;model=+b.dataset.i;drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];markDirty()};
+$("#dModels").onclick=e=>{const b=e.target.closest(".mc");if(!b)return;model=+b.dataset.i;drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];$(".mdl2").textContent=MODELS[model][0]+" · Workers AI";markDirty()};
 const drawTools=()=>{$("#dTools").innerHTML=TOOLS.map(([n,d,m],i)=>`<div class="row"><span style="color:var(--sub)">${ico("w")}</span><span class="nm"><span class="mono">${n}</span><small>brokecrm · ${d}</small></span><span class="ms" role="radiogroup" aria-label="${n} mode">${["allow","approve","off"].map(k=>`<button data-i="${i}" data-m="${k}" class="${m===k?{allow:"a",approve:"q",off:"x"}[k]:""}" aria-checked="${m===k}" role="radio">${LBL[k]}</button>`).join("")}</span></div>`).join("");
   const n=TOOLS.filter(t=>t[2]!=="off").length,q=TOOLS.filter(t=>t[2]==="approve").length;$(".tp").textContent=`${n} granted · ${q} ask first`};
 $("#dTools").onclick=e=>{const b=e.target.closest("button[data-m]");if(!b)return;TOOLS[+b.dataset.i][2]=b.dataset.m;drawTools()};
@@ -294,7 +326,9 @@ const chat=()=>CHAT.map(c=>c[0]==="me"?`<div class="me">${esc(c[1])}</div>`:c[0]
 $("#dChat").innerHTML=chat();
 const work=$(".work");
 const setTest=o=>{work.classList.toggle("testing",o);$("#tFab").setAttribute("aria-expanded",o);try{localStorage.setItem("abt",o?"1":"0")}catch(e){}if(o)$("#dForm input").focus();else $("#tFab").focus()};
-$("#tFab").onclick=()=>setTest(true);$("#tMin").onclick=()=>setTest(false);
+$("#tFab").onclick=()=>setTest(true);
+$$(".glance [data-go]").forEach(b=>b.onclick=()=>showSub(b.dataset.go));
+$(".dsi").oninput=e=>{const v=e.target.value.trim(),d=$(".dsv");d.textContent=v||"No description yet";d.classList.toggle("none",!v);markDirty()};$("#tMin").onclick=()=>setTest(false);
 document.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="t"&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!$("#desk").hidden){e.preventDefault();setTest(!work.classList.contains("testing"))}});
 try{if(localStorage.getItem("abt")==="1")work.classList.add("testing")}catch(e){}$("#pChat").innerHTML=chat()+'<p class="sample">Sample reply, for review only.</p>';
 $("#dForm").onsubmit=e=>{e.preventDefault();const i=$("input",e.target);if(!i.value.trim())return;$("#dChat").insertAdjacentHTML("beforeend",`<div class="me">${esc(i.value)}</div><div class="rl2">Thinking… (the prototype doesn't call the model)</div>`);i.value=""};
@@ -313,7 +347,7 @@ const close=()=>{$("#sheet").classList.remove("open");cur=null};
 $("#ph1").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(b)open(b.dataset.s)});
 $("#shC").onclick=close;$("#sheet").onclick=e=>{if(e.target.id==="sheet")close()};
 $("#shD").onclick=()=>{const x=$("#sx");if(cur==="instr"&&x){$(".it2").value=x.value;$(".it2").dispatchEvent(new Event("input"))}if(cur==="desc"&&x){$('[data-s=desc] small').textContent=x.value||"Not set";markDirty()}close()};
-$("#shB").onclick=e=>{const p=e.target.closest(".pick");if(p){model=+p.dataset.i;$$(".pick",$("#shB")).forEach(x=>x.classList.toggle("on",x===p));drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];markDirty()}
+$("#shB").onclick=e=>{const p=e.target.closest(".pick");if(p){model=+p.dataset.i;$$(".pick",$("#shB")).forEach(x=>x.classList.toggle("on",x===p));drawModels();$(".mp").textContent=`${MODELS[model][0]} · Workers AI`;$(".mdl").textContent=MODELS[model][0];$(".mdl2").textContent=MODELS[model][0]+" · Workers AI";markDirty()}
  const t=e.target.closest(".mode");if(t){asI=+t.dataset.t;$("#asT").textContent=`${TOOLS[asI][0]}: what can crmAgent do with it?`;$("#as").classList.add("open");$("#scrim").classList.add("open")}};
 let asI=-1;const asClose=()=>{$("#as").classList.remove("open");$("#scrim").classList.remove("open")};
 $("#as").onclick=e=>{const b=e.target.closest("button[data-m]");if(b){TOOLS[asI][2]=b.dataset.m;drawTools();$("#shB").innerHTML=S.tools[1]()}asClose()};
