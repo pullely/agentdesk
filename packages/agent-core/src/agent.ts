@@ -158,7 +158,7 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
   const result = streamText({
     model: input.model,
     system: input.system,
-    messages: input.messages,
+    messages: withoutReplyFooters(input.messages),
     tools: input.tools,
     stopWhen: stepCountIs(input.maxSteps ?? 10),
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
@@ -284,4 +284,28 @@ export function describeModelError(error: unknown): string {
   const cause = e?.cause as { message?: string } | undefined;
   if (cause?.message && cause.message !== e?.message) parts.push(`cause: ${cause.message}`);
   return `model call failed: ${parts.join(" — ")}`.slice(0, 400);
+}
+
+/** formatReply's "_🔧 …_" footers, at the end of a reply (one or several, from older turns). */
+const REPLY_FOOTERS = /(?:\s*\n\s*_🔧 [^\n]*_)+\s*$/u;
+
+/** A past reply as the model wrote it: without the footers formatReply added for people. */
+export function stripReplyFooter(text: string): string {
+  return text.replace(REPLY_FOOTERS, "").trimEnd();
+}
+
+/**
+ * AD-31: the playground sends back, and a Slack thread stores, each reply with
+ * its "_🔧 none_" footer. Seen in history, the model learned to write the
+ * footer itself, and replies came out with two. Strip it from assistant turns.
+ */
+export function withoutReplyFooters(messages: ModelMessage[]): ModelMessage[] {
+  return messages.map((m) => {
+    if (m.role !== "assistant") return m;
+    if (typeof m.content === "string") return { ...m, content: stripReplyFooter(m.content) };
+    if (Array.isArray(m.content)) {
+      return { ...m, content: m.content.map((p) => (p.type === "text" ? { ...p, text: stripReplyFooter(p.text) } : p)) } as ModelMessage;
+    }
+    return m;
+  });
 }
