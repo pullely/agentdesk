@@ -81,7 +81,10 @@ export function OrgScope({
 
   return (
     <div className="space-y-6">
-      <OrgBreadcrumbs orgSlug={org.slug} orgName={org.name} />
+      {/* CR-3: the desktop top bar carries the trail; phones keep it here. */}
+      <div className="md:hidden">
+        <OrgBreadcrumbs orgSlug={org.slug} orgName={org.name} />
+      </div>
       {children(org)}
     </div>
   );

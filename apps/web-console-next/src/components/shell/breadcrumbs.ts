@@ -18,6 +18,10 @@ export interface Crumb {
 
 /** Page labels for org-scoped leaf segments. */
 const SEGMENT_LABELS: Record<string, string> = {
+  agents: "Agents",
+  new: "New agent",
+  runs: "Runs",
+  connections: "Connections",
   projects: "Projects",
   environments: "Environments",
   usage: "Usage & quota",

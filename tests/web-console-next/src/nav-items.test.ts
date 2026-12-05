@@ -1,4 +1,4 @@
-import { buildNavSections, isLinkActive } from "@web-console-next/components/shell/nav-items";
+import { buildNavSections, buildRailLinks, isLinkActive } from "@web-console-next/components/shell/nav-items";
 
 describe("buildNavSections", () => {
   it("does not render Workspace/Account nav sections (org switcher + account chip own those)", () => {
@@ -108,5 +108,23 @@ describe("isLinkActive", () => {
 
   it("returns false for a null pathname", () => {
     expect(isLinkActive("/orgs", null)).toBe(false);
+  });
+});
+
+describe("buildRailLinks (CR-3)", () => {
+  it("flattens the org's product links in order for the icon rail", () => {
+    const links = buildRailLinks({ orgSlug: "acme" }, false);
+    expect(links.map((l) => l.label)).toEqual(["Agents", "Runs", "Connections", "Settings"]);
+    expect(links.every((l) => l.icon.length > 0)).toBe(true);
+  });
+
+  it("marks exactly one rail link active on an agent's page", () => {
+    const links = buildRailLinks({ orgSlug: "acme" }, false);
+    const active = links.filter((l) => isLinkActive(l.href, "/orgs/acme/agents/a1"));
+    expect(active.map((l) => l.label)).toEqual(["Agents"]);
+  });
+
+  it("is empty without an org", () => {
+    expect(buildRailLinks({}, false)).toEqual([]);
   });
 });

@@ -86,6 +86,14 @@ export function buildNavSections(scope: NavScope, soloMode: boolean = SOLO_MODE)
 }
 
 /**
+ * The icon rail's links (CR-3): the product sections flattened, in order. The
+ * rail has no section headers; each link shows its label as a tooltip.
+ */
+export function buildRailLinks(scope: NavScope, soloMode: boolean = SOLO_MODE): NavLink[] {
+  return buildNavSections(scope, soloMode).flatMap((s) => s.links);
+}
+
+/**
  * Resolve the active link for a pathname: the longest matching `href` prefix
  * wins, so `/orgs/x/projects/y/environments` highlights Environments, not
  * Projects. `/orgs` (exact) only highlights when the path is exactly `/orgs`.

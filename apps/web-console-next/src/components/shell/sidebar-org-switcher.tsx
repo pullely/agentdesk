@@ -21,7 +21,10 @@ import { SOLO_MODE } from "@/lib/solo-mode";
  * pattern): the current org as an avatar + name, opening a dropdown of orgs to
  * switch between, plus shortcuts to the full list and creating one.
  */
-export function SidebarOrgSwitcher({ onNavigate }: { onNavigate?: () => void } = {}) {
+export function SidebarOrgSwitcher({
+  onNavigate,
+  variant = "sidebar",
+}: { onNavigate?: () => void; variant?: "sidebar" | "topbar" } = {}) {
   const params = useParams<{ orgSlug?: string }>();
   const router = useRouter();
   const { client, token } = useSession();
@@ -60,14 +63,23 @@ export function SidebarOrgSwitcher({ onNavigate }: { onNavigate?: () => void } =
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-gradient-to-br from-primary to-primary/40 text-xs font-bold text-primary-foreground">
-          {seed}
-        </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">{label}</span>
-        <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="min-w-[240px]">
+      {variant === "topbar" ? (
+        // CR-3: the top bar's compact org chip.
+        <DropdownMenuTrigger className="flex h-8 max-w-[220px] items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-sm font-medium transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{label}</span>
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </DropdownMenuTrigger>
+      ) : (
+        <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-gradient-to-br from-primary to-primary/40 text-xs font-bold text-primary-foreground">
+            {seed}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">{label}</span>
+          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        </DropdownMenuTrigger>
+      )}
+      <DropdownMenuContent align={variant === "topbar" ? "end" : "start"} className="min-w-[240px]">
         <DropdownMenuLabel>Organizations</DropdownMenuLabel>
         {orgs?.map((o) => (
           <DropdownMenuItem key={o.id} onSelect={() => go(`/orgs/${o.slug}/projects`)}>

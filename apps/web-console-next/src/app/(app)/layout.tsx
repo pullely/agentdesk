@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/shell/sidebar";
+import { Rail } from "@/components/shell/rail";
 import { Topbar } from "@/components/shell/topbar";
 import { BottomTabs } from "@/components/shell/bottom-tabs";
 import { LastOrgRecorder } from "@/components/shell/last-org-recorder";
@@ -28,10 +28,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen bg-background">
       {ready ? (
-        <Sidebar />
+        <Rail />
       ) : (
         <aside
-          className="sticky top-0 hidden h-dvh w-60 shrink-0 self-start border-r bg-card/40 md:flex"
+          className="sticky top-0 hidden h-dvh w-[60px] shrink-0 self-start border-r bg-card md:flex"
           aria-hidden
         />
       )}
@@ -40,7 +40,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <Topbar />
         ) : (
           <header
-            className="sticky top-0 z-30 h-12 border-b bg-background/80 backdrop-blur-md pt-safe"
+            className="sticky top-0 z-30 h-12 border-b bg-card pt-safe"
             aria-hidden
           />
         )}
