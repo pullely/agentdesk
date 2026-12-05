@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-32
+  title: "Record the first stage run through Slack"
+spec:
+  goal: "IMPLEMENTATION-STATUS records the Slack apps, the stage install, the first answered @mention in #test, the models verified, what is not yet tested, and the five faults the live test found (AD-27..AD-31), plus AD-26."
+  affects:
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the status file has a 'Stage end to end' section naming each fix by task and PR"
+  gates: []

@@ -121,6 +121,35 @@ answers 401 without a session.
 | Load test (AD-24) | [load-test.md](load-test.md). Gateway: 5,000 signed events all acked and handed off once. ThreadAgent: 200 threads × 10 turns all answered once and in order. | Small sizes run in CI |
 | Docs (AD-25) | `docs/agentdesk/user-guide.md`, `operator-guide.md`, `slack-marketplace-checklist.md`; starter agents rewritten, plus **Release notes** | bots-worker template test |
 
+## Stage end to end (2026-12-05)
+
+The first live run through Slack on stage, and what it took.
+
+- **Slack apps exist.**
+  - Stage "agentdesk (stage)" (A0CPSMW9ZQR) and prod "agentdesk" (A0CP9FS7RT9) were created from the gateway's `/slack/manifest.json` in the Sourceplane workspace.
+  - Each environment's `SLACK_APP_ID`, `SLACK_CLIENT_ID`, `SLACK_SIGNING_SECRET` and `SLACK_CLIENT_SECRET` are in Orunbase.
+  - Both gateways report `"slack":"configured"`, and Slack verified both events URLs.
+- **Stage is installed** in Sourceplane through the console's Add to Slack. An agent on glm-5.3 is published and bound to #test.
+- **Verified in Slack:** an @mention in #test was answered in its thread with the reply streamed and one footer, and the run is listed on the console's Runs page.
+- **Verified in the playground:** every listed model answers (glm-5.3, deepseek-v4.1-flash, gemma-4, qwen3.8, llama-4-scout, gpt-oss-120b), and multi-turn chats keep one footer.
+- **Not yet tested:**
+  - follow-ups in a thread, DMs, `/agent`, approvals and tool grants in Slack;
+  - the prod install, which needs the owner's sign-in on the prod console.
+
+Testing found five faults no suite had caught, because every suite fakes Workers AI:
+
+- **AD-27 (#30):** a failed model call recorded only the AI SDK's "No output generated". The run now keeps the provider's error.
+- **AD-28 (#31):** the AI Gateways named in `AI_GATEWAY_ID` (`agentdesk-stage` / `agentdesk-prod`) do not exist, so every run failed with 2001. The runtime now falls back to Workers AI directly. Creating the gateways turns logging back on.
+- **AD-29 (#32):** workers-ai-provider 4.0.1 emits text twice for chunks that carry both `response` and `choices[].delta.content`. agent-core now wraps the binding.
+- **AD-30 (#33):** Cloudflare removed kimi-k2.6 (the default) and qwen3-30b on 2026-11-20 (5028).
+  - The default is now glm-5.3.
+  - Saved bots on a removed model run on its replacement.
+- **AD-31 (#34):** reply footers went back to the model in the history, and replies came out with two. They are now stripped from assistant turns.
+
+Known console issues:
+- Save draft doesn't refresh the page's state (publish stays disabled until a reload).
+- The "Draft saved" toast covers the playground's Send button.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The
@@ -160,3 +189,7 @@ answers 401 without a session.
   plan` on main; the agent Workers' rendered `wrangler.jsonc` is gitignored.
 - AD-2 (#5): the console's form resolver picked up zod 4 by hoisting;
   pinned to zod 3 with `packageExtensions`.
+- AD-26 (#29): a change to a shared package did not redeploy the Workers that
+  bundle it, so policy-worker ran the baseline's permissions and an agent's
+  page said not found; every Worker now lists its packages as build inputs.
+
