@@ -32,11 +32,8 @@ import { cn } from "@/lib/cn";
 import { orgHomePath } from "@/lib/solo-mode";
 import { buildNavSections, isLinkActive } from "./nav-items";
 import { buildSettingsNav, flattenSettingsNav, isSettingsLinkActive } from "./settings-nav";
-import { SidebarAccount } from "./sidebar-account";
-import { SidebarOrgSwitcher } from "./sidebar-org-switcher";
-import { SidebarFind } from "./sidebar-find";
 
-const ICONS: Record<string, LucideIcon> = {
+export const ICONS: Record<string, LucideIcon> = {
   Activity,
   Bot,
   Building2,
@@ -158,7 +155,7 @@ function ProductNav({
  * Settings-scoped sidebar: a "‹ Settings" back row that returns to the product
  * area, followed by the flat settings link list with the active item highlighted.
  */
-function SettingsNavContent({
+export function SettingsNavContent({
   orgSlug,
   pathname,
   onNavigate,
@@ -212,29 +209,6 @@ function SettingsNavContent({
         })}
       </div>
     </nav>
-  );
-}
-
-export function Sidebar() {
-  return (
-    // Sticky, full-viewport-height rail that stays put while the page scrolls.
-    // `self-start` keeps it from stretching to the (taller) content so `sticky`
-    // can pin it; the nav scrolls in its own region and the account chip is
-    // pinned at the bottom.
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col self-start border-r bg-card md:flex">
-      <div className="shrink-0 space-y-2 border-b p-2">
-        <SidebarOrgSwitcher />
-        <SidebarFind />
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin">
-        <NavContent />
-      </div>
-
-      <div className="shrink-0 border-t p-2">
-        <SidebarAccount />
-      </div>
-    </aside>
   );
 }
 

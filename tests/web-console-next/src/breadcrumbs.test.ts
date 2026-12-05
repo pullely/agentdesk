@@ -80,3 +80,16 @@ describe("buildBreadcrumbs (Solo)", () => {
     expect(crumbs[0]).toEqual({ label: "Acme Inc", href: "/orgs/acme/settings" });
   });
 });
+
+describe("buildBreadcrumbs (CR-3 agent pages)", () => {
+  it("labels the Agents area and the new-agent page", () => {
+    const trail = buildBreadcrumbs({ orgSlug: "acme", orgName: "Acme", pathname: "/orgs/acme/agents/new", soloMode: false });
+    expect(trail.map((c) => c.label)).toEqual(["Acme", "Agents", "New agent"]);
+    expect(trail[1]?.href).toBe("/orgs/acme/agents");
+  });
+
+  it("labels Runs and Connections", () => {
+    expect(buildBreadcrumbs({ orgSlug: "acme", orgName: "Acme", pathname: "/orgs/acme/runs", soloMode: false }).at(-1)?.label).toBe("Runs");
+    expect(buildBreadcrumbs({ orgSlug: "acme", orgName: "Acme", pathname: "/orgs/acme/connections", soloMode: false }).at(-1)?.label).toBe("Connections");
+  });
+});
