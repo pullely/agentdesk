@@ -11,7 +11,7 @@ import { createWorkersAI } from "workers-ai-provider";
 //
 import { parseModelRef, type Provider } from "./refs";
 
-export { DEFAULT_MODEL_REF, WORKERS_AI_MODELS, parseModelRef, type ModelRef, type Provider } from "./refs";
+export { DEFAULT_MODEL_REF, RETIRED_WORKERS_AI_MODELS, WORKERS_AI_MODELS, parseModelRef, type ModelRef, type Provider } from "./refs";
 
 export interface GatewayConfig {
   /** The gateway's base URL, when the caller already has it (env.AI.gateway(id).getUrl()). */

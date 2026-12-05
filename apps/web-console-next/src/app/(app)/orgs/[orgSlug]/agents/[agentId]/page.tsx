@@ -22,7 +22,14 @@ import { agentColor, initials } from "@/components/agents/identity";
 // publishing behind a diff of what changes.
 
 const BUILTINS = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile"];
-const WORKERS_AI = ["@cf/moonshotai/kimi-k2.6", "@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/qwen/qwen3-30b-a3b-fp8", "@cf/openai/gpt-oss-120b"];
+// Keep in step with WORKERS_AI_MODELS in packages/agent-core/src/refs.ts (AD-30).
+const WORKERS_AI = ["@cf/zai-org/glm-5.3", "@cf/deepseek-ai/deepseek-v4.1-flash-1017", "@cf/google/gemma-4-26b-a4b-it", "@cf/qwen/qwen3.8-27b", "@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/openai/gpt-oss-120b"];
+// Removed by Cloudflare on 2026-11-20; a bot saved with one runs on its replacement.
+const RETIRED: Record<string, string> = {
+  "workers-ai:@cf/moonshotai/kimi-k2.6": "workers-ai:@cf/zai-org/glm-5.3",
+  "workers-ai:@cf/moonshotai/kimi-k2.5": "workers-ai:@cf/zai-org/glm-5.3",
+  "workers-ai:@cf/qwen/qwen3-30b-a3b-fp8": "workers-ai:@cf/qwen/qwen3.8-27b",
+};
 
 export default function AgentPage() {
   const params = useParams<{ orgSlug: string; agentId: string }>();
@@ -227,7 +234,7 @@ function AgentTab(props: {
   const [name, setName] = React.useState(props.displayName);
   const [avatar, setAvatar] = React.useState(props.avatarUrl);
   const [prompt, setPrompt] = React.useState(props.draft?.systemPrompt ?? "");
-  const [modelRef, setModelRef] = React.useState(props.draft?.modelRef ?? `workers-ai:${WORKERS_AI[0]}`);
+  const [modelRef, setModelRef] = React.useState(() => { const m = props.draft?.modelRef ?? `workers-ai:${WORKERS_AI[0]}`; return RETIRED[m] ?? m; });
   const [keyId, setKeyId] = React.useState(props.draft?.providerKeyId ?? "");
   const [temperature, setTemperature] = React.useState(String(props.draft?.params.temperature ?? 0.3));
   const [maxSteps, setMaxSteps] = React.useState(String(props.draft?.params.maxSteps ?? 8));

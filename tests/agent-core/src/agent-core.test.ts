@@ -229,8 +229,14 @@ describe("approvals in Slack (AD2): pause and resume", () => {
 });
 
 describe("the model router", () => {
-  it("defaults to Workers AI kimi-k2.6", () => {
-    expect(parseModelRef(null)).toEqual({ provider: "workers-ai", id: "@cf/moonshotai/kimi-k2.6" });
+  it("defaults to Workers AI glm-5.3 (AD-30)", () => {
+    expect(parseModelRef(null)).toEqual({ provider: "workers-ai", id: "@cf/zai-org/glm-5.3" });
+  });
+
+  it("runs a bot saved with a model Cloudflare removed on its replacement (AD-30)", () => {
+    expect(parseModelRef("workers-ai:@cf/moonshotai/kimi-k2.6")).toEqual({ provider: "workers-ai", id: "@cf/zai-org/glm-5.3" });
+    expect(parseModelRef("workers-ai:@cf/qwen/qwen3-30b-a3b-fp8")).toEqual({ provider: "workers-ai", id: "@cf/qwen/qwen3.8-27b" });
+    expect(() => parseModelRef("workers-ai:@cf/meta/llama-3.2-1b-instruct")).toThrow(/not allowed/);
   });
   it("refuses a Workers AI model off the allow-list", () => {
     expect(() => parseModelRef("workers-ai:@cf/some/untested")).toThrow(/not allowed/);

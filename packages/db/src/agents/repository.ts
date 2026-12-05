@@ -570,7 +570,7 @@ export function createAgentsRepository(db: SqlExecutor) {
           projectId,
           next,
           published?.systemPrompt ?? "",
-          published?.modelRef ?? "workers-ai:@cf/moonshotai/kimi-k2.6",
+          published?.modelRef ?? "workers-ai:@cf/zai-org/glm-5.3",
           published?.providerKeyId ?? null,
           JSON.stringify(published?.params ?? { temperature: 0.3, maxSteps: 8 }),
           published?.policyRef ?? "builtin:v1",
