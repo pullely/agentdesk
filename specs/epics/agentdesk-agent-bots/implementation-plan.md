@@ -84,6 +84,41 @@ ask first.
   with the "via" line, and the call shows in the agent's Runs
 - revoking the client on the MCP tab makes its next call 401
 
+## AD6 — building agents over MCP (proposed 2026-12-05, AD-37)
+
+An MCP client can create and configure agents for the person who connected
+it (design §7b), under a separate **builder** permission that the person
+ticks on the consent screen; it is off by default and never part of acting
+as an agent. Builder tools run as that person through bots-worker and
+slack-gateway-worker, so every console rule and policy check applies.
+
+| Over MCP | |
+|---|---|
+| list agents, read an agent's config (draft vs published, tools, channels) | allow |
+| create an agent (blank: no tools, no channels) | allow |
+| edit the draft: name, description, avatar, instructions, model, parameters | allow |
+| try the draft in the playground | allow |
+| list the tools that could be granted | allow |
+| change an agent's tools | always ask first — the person approves the exact change |
+| change where an agent answers in Slack | always ask first |
+| **publish, roll back** | **never — publishing stays manual, in the console** |
+| delete an agent; secrets (model keys, connector sign-ins, Slack tokens) | never |
+
+A draft edited over MCP says so in the console until someone edits it there.
+
+| Task | What |
+|---|---|
+| AD-37 | this milestone and its contracts |
+| AD-38 | the builder permission, the builder tools and their approvals (agent-mcp-worker, bots-worker, db) |
+| AD-39 | the console: the builder checkbox on the consent screen, the change an approval makes, the "edited over MCP" mark |
+
+**Done when**
+- a connection without the builder permission is offered no builder tool and is refused one by name
+- with it, a client creates an agent, writes its draft and runs it in the playground; nothing reaches Slack
+- a tool or channel change waits for the connecting person's approval and applies only once approved
+- there is no MCP tool that publishes, rolls back, deletes or touches a secret, and a draft edited over MCP is marked in the console
+- on stage, Claude creates an agent over MCP and a person publishes it in the console
+
 ## AD4 — hardening
 
 Prompt-injection suite (tool output and Slack content that try to exfiltrate

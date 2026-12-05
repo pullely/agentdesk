@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-37
+  title: "Spec AD6: building agents over MCP"
+spec:
+  goal: "Add milestone AD6 to the agentdesk-agent-bots epic: an MCP client with a separate builder permission creates agents and edits their drafts for the person who connected it, through bots-worker as that person; tool and channel changes always ask first; publish, rollback, delete and secrets are never available over MCP. Design §7b, the plan's AD6 section, the README row, and the contracts for AD-38 and AD-39."
+  affects:
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "design §7b, the AD6 plan section and the README row are on main"
+    - "AD-38 and AD-39 have task contracts"
+  gates: []

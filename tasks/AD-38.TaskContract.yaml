@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-38
+  title: "Builder tools over MCP: create agents and edit drafts; tools and channels ask first; no publish"
+spec:
+  goal: "agent-mcp-worker gains a builder permission per connection (agent_mcp_clients.builder, set on OAuth consent only) and eight builder tools (design §7b) that call bots-worker and slack-gateway-worker over service bindings as the connecting person, marked x-agentdesk-via. builder_tools_set and builder_channels_set always create an approval holding the exact change and apply it only when the person approves. No tool publishes, rolls back, deletes or handles a secret. bots-worker records edited_via on a draft edited over MCP and clears it on a console edit."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/bots-worker/**"
+    - "packages/db/**"
+    - "tests/agent-mcp-worker/**"
+    - "tests/bots-worker/**"
+    - "tests/db/**"
+    - "tasks/**"
+  doneWhen:
+    - "a connection without builder is offered no builder tool and is refused one by name (test)"
+    - "with builder, a client creates a blank agent, writes its draft and runs the playground; the published version is untouched (test)"
+    - "builder_tools_set and builder_channels_set wait for approval and apply only once the connecting person approves (test)"
+    - "no MCP tool publishes, rolls back or deletes (test); a draft edited over MCP has edited_via, cleared by a console edit (test)"
+  gates: []

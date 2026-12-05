@@ -413,6 +413,43 @@ tokens in the vault. New permission `agent.mcp.manage` (owner, admin,
 project admin of that agent).
 
 
+## 7b. Building agents over MCP (AD6)
+
+§7 lets a client act *as* an agent. AD6 lets it *build* agents for the person
+who connected it. The two are kept apart because the first reads text other
+people wrote (Slack threads, tool output): a client that can also reconfigure
+agents could be talked by a planted message into widening an agent's reach.
+
+- **A separate permission.** `agent_mcp_clients.builder` is set only when the
+  person ticks "let it create and edit agents" on the consent screen. Agent
+  API keys never carry it. Without it, no builder tool is listed or runs.
+- **As the person, through the same APIs.** A builder tool calls bots-worker
+  (or slack-gateway-worker for channels) over a service binding with the
+  connecting person as the actor, so policy (`bot.config.write`,
+  `project.create`, `connector.manage`), validation, plan limits and audit are
+  the console's own. The call carries `x-agentdesk-via: mcp:<client>`, which
+  the edge never forwards from outside.
+- **Drafts only.** Edits land in the draft; the draft records that it was
+  edited over MCP (`bots_config_versions.edited_via`) until a console edit
+  clears it. New agents start blank: no tools, no channels.
+- **Ask first, always, for reach.** Changing an agent's tools or where it
+  answers creates an approval, whatever the agent's MCP capabilities say. The
+  approval stores the exact change ("+ create_contact (allow)") and runs it
+  only when the connecting person approves it in the console.
+- **Never over MCP.** Publish, rollback, delete, and anything holding a
+  secret. Publishing is the person's decision, made in the console.
+
+| Tool | Does | Mode |
+|---|---|---|
+| `builder_agents` | the agents the person can edit, with draft/published state | allow |
+| `builder_agent_get` | an agent's profile, draft, published version, tools, channels | allow |
+| `builder_agent_create` | a blank agent (optionally with instructions and model) | allow |
+| `builder_draft_update` | name, description, avatar, instructions, model, temperature, max steps | allow |
+| `builder_playground` | one message to the draft, with the reply and the tools it called | allow |
+| `builder_tools_available` | built-in tools and the org's connector tools | allow |
+| `builder_tools_set` | the agent's tool grants | ask first |
+| `builder_channels_set` | the agent's Slack bindings | ask first |
+
 ## 8. The console
 
 Org level, a new **Agents** area:
