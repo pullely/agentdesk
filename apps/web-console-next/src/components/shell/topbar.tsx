@@ -161,20 +161,29 @@ const PLAIN_TITLES: [string, string][] = [
  * shell already holds; other pages show their title.
  */
 function TopbarCrumbs() {
-  const params = useParams<{ orgSlug?: string }>();
+  const params = useParams<{ orgSlug?: string; agentId?: string }>();
   const pathname = usePathname();
   const { client, token } = useSession();
   const orgSlug = params?.orgSlug ?? null;
+  const agentId = params?.agentId ?? null;
   const orgs = useApiQuery(
     qk.orgs(),
     () => wrap(async () => (await client.organizations.list()).organizations),
     { enabled: !!token && !!orgSlug },
   ).data;
+  const org = orgs?.find((o) => o.slug === orgSlug);
+  // The builder loads this query; the top bar only reads it, to name the agent.
+  const bot = useApiQuery(
+    ["agents", "bot", org?.id ?? "", agentId ?? ""],
+    () => wrap(() => client.agents.getBot(org!.id, agentId!)),
+    { enabled: false },
+  ).data;
 
   let crumbs: Crumb[];
   if (orgSlug) {
-    const orgName = orgs?.find((o) => o.slug === orgSlug)?.name ?? orgSlug;
-    crumbs = buildBreadcrumbs({ orgSlug, orgName, pathname });
+    const orgName = org?.name ?? orgSlug;
+    const names: Record<string, string> = agentId && bot?.profile ? { [agentId]: bot.profile.displayName } : {};
+    crumbs = buildBreadcrumbs({ orgSlug, orgName, pathname, names });
   } else {
     const title = PLAIN_TITLES.find(([p]) => pathname === p || pathname?.startsWith(`${p}/`))?.[1];
     crumbs = title ? [{ label: title }] : [];
