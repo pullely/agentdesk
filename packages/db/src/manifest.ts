@@ -246,5 +246,14 @@ export const manifest: MigrationManifest = {
       description:
         "OAuth 2.1 for MCP clients (AD-21): registered client apps, consent requests, one-use codes, and access/refresh tokens — all hashed",
     },
+    {
+      id: "270_agent_mcp_builder",
+      context: "agents",
+      path: "270_agent_mcp_builder/up.sql",
+      checksum:
+        "331d265ac86338c01de70aca825aa6582508348bb91887324ef5a122716dee5a",
+      description:
+        "Building agents over MCP (AD-38): the builder permission on an MCP connection, and edited_via on a draft edited over MCP",
+    },
   ],
 };

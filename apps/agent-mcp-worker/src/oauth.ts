@@ -199,10 +199,12 @@ export async function handleConsent(request: Request, env: Env, requestId: strin
   }
 
   if (request.method === "GET") {
-    return ok({ client: { name: app.name, redirectHost: new URL(String(req.redirect_uri)).host }, agents: agents.map(({ projectId: _p, ...a }) => a), expiresAt: new Date(Number(req.expires_at)).toISOString() }, requestId);
+    // builderAvailable (AD-38): the consent screen may offer "let it create
+    // and edit agents"; it is off unless the person ticks it.
+    return ok({ client: { name: app.name, redirectHost: new URL(String(req.redirect_uri)).host }, agents: agents.map(({ projectId: _p, ...a }) => a), builderAvailable: true, expiresAt: new Date(Number(req.expires_at)).toISOString() }, requestId);
   }
   if (request.method !== "POST") return fail("unsupported", "Method not allowed", 405, requestId);
-  const body = await readJson<{ approve?: boolean; agents?: string[]; allAgents?: boolean }>(request);
+  const body = await readJson<{ approve?: boolean; agents?: string[]; allAgents?: boolean; builder?: boolean }>(request);
   const back = new URL(String(req.redirect_uri));
   if (req.state) back.searchParams.set("state", String(req.state));
   await db.execute(`DELETE FROM agent_mcp_oauth_requests WHERE id = $1`, [m[2]]);
@@ -213,10 +215,13 @@ export async function handleConsent(request: Request, env: Env, requestId: strin
   const allAgents = body.allAgents === true;
   const picked = new Set(body.agents ?? []);
   const grant = agents.filter((a) => a.canAct && (allAgents || picked.has(a.id))).map((a) => a.projectId);
-  if (!allAgents && grant.length === 0) return invalid(requestId, { agents: ["pick at least one agent you can act as"] });
+  // Building agents is a separate permission, never implied (AD-38). A
+  // builder-only connection may act as no agent at all.
+  const builder = body.builder === true;
+  if (!allAgents && grant.length === 0 && !builder) return invalid(requestId, { agents: ["pick at least one agent you can act as"] });
   const grantedBy = actorUuid(actor);
   if (!grantedBy || actor.subjectType !== "user") return fail("forbidden", "Only a person can connect a client", 403, requestId);
-  const client = await createAgentMcpRepository(db).createClient({ orgId, name: app.name, kind: "oauth", grantedBy, allAgents, secretHash: null, keyPrefix: null, agents: grant });
+  const client = await createAgentMcpRepository(db).createClient({ orgId, name: app.name, kind: "oauth", grantedBy, allAgents, builder, secretHash: null, keyPrefix: null, agents: grant });
   const code = random();
   await db.execute(`INSERT INTO agent_mcp_oauth_codes (code_hash, client_id, redirect_uri, code_challenge, mcp_client_id, org_id, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [
     await sha256Hex(code),
@@ -227,7 +232,7 @@ export async function handleConsent(request: Request, env: Env, requestId: strin
     orgId,
     Date.now() + CODE_TTL_MS,
   ]);
-  await recordAudit(db, { actor, requestId, orgId, type: "agent.mcp.client_connected", source: "agent-mcp-worker", subjectKind: "organization", subjectId: client.id, payload: { name: app.name, allAgents, agents: grant.map((p) => toPublicId("prj", p)) } });
+  await recordAudit(db, { actor, requestId, orgId, type: "agent.mcp.client_connected", source: "agent-mcp-worker", subjectKind: "organization", subjectId: client.id, payload: { name: app.name, allAgents, builder, agents: grant.map((p) => toPublicId("prj", p)) } });
   back.searchParams.set("code", code);
   return ok({ redirectTo: back.toString() }, requestId);
 }

@@ -9,6 +9,9 @@ export interface Env {
   POLICY_WORKER?: Fetcher;
   /** agent-runtime-worker: agent_ask and the agent's own tools (AD-22). */
   AGENT_RUNTIME?: Fetcher;
+  /** bots-worker and slack-gateway-worker: the builder tools, as the connecting person (AD-38). */
+  BOTS_WORKER?: Fetcher;
+  SLACK_GATEWAY_WORKER?: Fetcher;
   /** Vault key-encryption keys (the agent's Slack token). */
   VAULT_KEK_V1?: string;
   VAULT_KEK_V2?: string;

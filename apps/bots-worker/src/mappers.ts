@@ -29,6 +29,7 @@ export const publicVersion = (v: BotConfigVersion) => ({
   createdAt: v.createdAt,
   updatedAt: v.updatedAt,
   publishedAt: v.publishedAt,
+  editedVia: v.editedVia,
 });
 
 export const publicRun = (r: AgentRun & { steps?: AgentRunStep[] }) => ({
