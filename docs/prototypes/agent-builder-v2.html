@@ -54,7 +54,13 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke
 .tabs{display:flex;gap:4px;padding:0 24px;border-bottom:1px solid var(--line);margin-top:10px;overflow-x:auto}
 .tabs button{padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--sub);white-space:nowrap}
 .tabs button.on{border-color:var(--pri);color:var(--ink);font-weight:500}.tabs small{color:var(--sub);margin-left:5px}
-.work{display:grid;grid-template-columns:176px minmax(0,1fr) clamp(360px,30vw,560px);gap:20px;padding:16px 24px 0;overflow:hidden}
+.work{position:relative;display:grid;grid-template-columns:176px minmax(0,1fr);gap:20px;padding:16px 24px 0;overflow:hidden}
+.work.testing{grid-template-columns:176px minmax(0,1fr) clamp(360px,30vw,560px)}
+.work:not(.testing) .pane{display:none}.work.testing .fab{display:none}
+.fab{position:absolute;right:24px;bottom:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px 0 14px;border-radius:999px;background:var(--pri);color:var(--on-pri);font-weight:500;box-shadow:0 6px 20px rgb(0 0 0/.25),0 1px 3px rgb(0 0 0/.2)}
+.fab:hover{filter:brightness(1.08)}.fab kbd{font:inherit;font-size:11px;opacity:.75;border:1px solid currentColor;border-radius:4px;padding:0 5px;margin-left:2px}
+.fab .n{min-width:18px;height:18px;border-radius:9px;background:var(--on-pri);color:var(--pri);font-size:11px;font-weight:600;display:grid;place-items:center;padding:0 5px}
+.pane .min{margin-left:auto;width:28px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--sub)}.pane .min:hover{background:var(--accent);color:var(--ink)}
 .subtabs{display:flex;flex-direction:column;gap:2px;font-size:14px;align-self:start;border-left:1px solid var(--line)}
 .subtabs button{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;margin-left:-1px;border-left:2px solid transparent;color:var(--sub);text-align:left}
 .subtabs button:hover{color:var(--ink);background:var(--accent)}
@@ -160,7 +166,7 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
 <header class="rv">
   <h1>Agent builder · review</h1>
   <div class="seg" role="group" aria-label="View"><button id="vD" aria-pressed="true">Desktop</button><button id="vP" aria-pressed="false">Phone</button></div>
-  <p>Desktop: the builder fills the screen, with a wider test pane, and Configure uses sub-tabs (one section at a time) instead of a checklist. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
+  <p>Desktop: the builder fills the screen, with the test pane tucked into a floating button until you open it, and Configure uses sub-tabs (one section at a time) instead of a checklist. Phone: a native layout, and the breadcrumb names the agent. Sample content follows your crmAgent page.</p>
 </header>
 
 <main>
@@ -196,8 +202,9 @@ textarea.in{height:auto;min-height:150px;padding:10px;resize:vertical;line-heigh
           <div class="row"><span class="nm">@mention in #sales<small>Runs the published version</small></span></div>
           <div class="row"><span class="nm">Direct messages<small>Runs the published version</small></span></div></div><div><button class="btn o">+ Add a channel</button></div></div></section>
       </div>
-      <aside class="pane" aria-label="Test the draft">
-        <header><svg class="i" style="color:var(--pri)"><use href="#i-sp"/></svg><b style="font-weight:600">Test the draft</b><small>Same runtime and policy, no Slack</small></header>
+      <button type="button" class="fab" id="tFab" aria-expanded="false" aria-controls="dPane"><svg class="i"><use href="#i-sp"/></svg>Test the draft<kbd>T</kbd></button>
+      <aside class="pane" id="dPane" aria-label="Test the draft">
+        <header><svg class="i" style="color:var(--pri)"><use href="#i-sp"/></svg><b style="font-weight:600">Test the draft</b><small>Same runtime and policy, no Slack</small><button type="button" class="min" id="tMin" aria-label="Minimize test pane" title="Minimize (T)"><svg class="i"><use href="#i-r"/></svg></button></header>
         <div class="chat" id="dChat"></div>
         <form class="compose" id="dForm"><input class="in" placeholder="Ask something…" aria-label="Message"><button class="btn p" aria-label="Send"><svg class="i"><use href="#i-send"/></svg></button></form>
       </aside>
@@ -284,7 +291,12 @@ $$(".tabs button").forEach(b=>b.onclick=()=>{$$(".tabs button").forEach(x=>x.cla
 $$(".pseg button").forEach(b=>b.onclick=()=>{$$(".pseg button").forEach(x=>x.classList.toggle("on",x===b))});
 const CHAT=[["me","Which deals in Proposal stage close this month?"],["step","search","stage:proposal close:2026-12","180 ms"],["it","Three deals close in December: Northwind renewal ($18k, Dec 12), Acme pilot ($6k, Dec 19) and Globex expansion ($42k, Dec 30). Want notes added to any of them?"],["meta","glm-5.3 · 1,204 tokens · 2.1 s"]];
 const chat=()=>CHAT.map(c=>c[0]==="me"?`<div class="me">${esc(c[1])}</div>`:c[0]==="it"?`<div class="it">${esc(c[1])}</div>`:c[0]==="step"?`<div class="step">${ico("w")}<span class="mono">${c[1]}</span><span class="t" title="${esc(c[2])}">${esc(c[2])}</span><em>Allowed</em><span class="t">${c[3]}</span></div>`:`<div class="rl2">${c[1]}</div>`).join("");
-$("#dChat").innerHTML=chat();$("#pChat").innerHTML=chat()+'<p class="sample">Sample reply, for review only.</p>';
+$("#dChat").innerHTML=chat();
+const work=$(".work");
+const setTest=o=>{work.classList.toggle("testing",o);$("#tFab").setAttribute("aria-expanded",o);try{localStorage.setItem("abt",o?"1":"0")}catch(e){}if(o)$("#dForm input").focus();else $("#tFab").focus()};
+$("#tFab").onclick=()=>setTest(true);$("#tMin").onclick=()=>setTest(false);
+document.addEventListener("keydown",e=>{if(e.key.toLowerCase()==="t"&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)&&!$("#desk").hidden){e.preventDefault();setTest(!work.classList.contains("testing"))}});
+try{if(localStorage.getItem("abt")==="1")work.classList.add("testing")}catch(e){}$("#pChat").innerHTML=chat()+'<p class="sample">Sample reply, for review only.</p>';
 $("#dForm").onsubmit=e=>{e.preventDefault();const i=$("input",e.target);if(!i.value.trim())return;$("#dChat").insertAdjacentHTML("beforeend",`<div class="me">${esc(i.value)}</div><div class="rl2">Thinking… (the prototype doesn't call the model)</div>`);i.value=""};
 
 /* phone sheets */
