@@ -273,5 +273,14 @@ export const manifest: MigrationManifest = {
       description:
         "Questions with buttons (AD-42): a prompt is answered once, by someone allowed, before it expires, and the answer goes to whoever asked",
     },
+    {
+      id: "300_agent_mcp_builder_calls",
+      context: "agents",
+      path: "300_agent_mcp_builder_calls/up.sql",
+      checksum:
+        "a9b4f0c982a0c27e84d108c5c4bcadda0af3eba095809545015a6334540994ec",
+      description:
+        "A per-connection limit on building agents over MCP (AD-45): builder calls that change or run something, counted per minute",
+    },
   ],
 };

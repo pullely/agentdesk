@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-45
+  title: "Limit building calls per MCP connection; record AD6 and AD7 in the status"
+spec:
+  goal: "Builder calls that change or run something (create, draft edits, playground, tool and channel requests) are limited to 20 per MCP connection per minute (agent_mcp_builder_calls, migration 300); reads are not counted. IMPLEMENTATION-STATUS records AD6 and AD7, and the fixes from 2026-12-05's stage testing (AD-33 to AD-40)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "packages/db/**"
+    - "tests/agent-mcp-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the 21st building call in a minute is refused, reads still work, another connection has its own allowance (test)"
+    - "IMPLEMENTATION-STATUS lists AD6 and AD7 and the AD-33..AD-40 fixes"
+  gates: []

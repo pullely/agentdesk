@@ -241,6 +241,21 @@ export function createAgentMcpRepository(db: SqlExecutor) {
       );
       return Number(rows[0]?.n ?? 0);
     },
+    /**
+     * Count a builder call and say whether it fits the per-minute limit
+     * (AD-45). A refused call is not counted; rows older than a day go.
+     */
+    async takeBuilderCall(clientId: string, tool: string, perMinute: number): Promise<boolean> {
+      const t = new Date();
+      const since = new Date(t.getTime() - 60_000).toISOString();
+      const { rows } = await db.execute(`SELECT COUNT(*) AS n FROM agent_mcp_builder_calls WHERE client_id = $1 AND at >= $2`, [clientId, since]);
+      if (Number(rows[0]?.n ?? 0) >= perMinute) return false;
+      await executeBatch(db, [
+        { text: `INSERT INTO agent_mcp_builder_calls (client_id, tool, at) VALUES ($1, $2, $3)`, params: [clientId, tool, t.toISOString()] },
+        { text: `DELETE FROM agent_mcp_builder_calls WHERE client_id = $1 AND at < $2`, params: [clientId, new Date(t.getTime() - 86_400_000).toISOString()] },
+      ]);
+      return true;
+    },
     async setRunClient(orgId: string, runId: string, clientId: string): Promise<void> {
       await db.execute(`UPDATE agent_runs SET mcp_client_id = $3 WHERE org_id = $1 AND id = $2`, [orgId, runId, clientId]);
     },
