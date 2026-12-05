@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import "../styles/globals.css";
 import { themeCss } from "../styles/theme";
 import { Providers } from "./providers";
@@ -7,7 +7,9 @@ import { headers } from "next/headers";
 import { consoleTitle, rememberRequestHost, resolveAppConfig, type AppConfig } from "@/lib/app-config";
 
 // The console's type (CR-2), self-hosted by next/font at build time.
-const inter = Inter({ weight: ["400", "500", "600"], subsets: ["latin"], variable: "--font-inter", display: "swap" });
+// Inter, self-hosted (variable, latin; SIL OFL, see fonts/Inter-OFL.txt) so the
+// build never fetches from Google Fonts, whose failures broke CI builds.
+const inter = localFont({ src: "./fonts/InterVariable-latin.woff2", weight: "100 900", variable: "--font-inter", display: "swap" });
 
 // The product's identity for this request, from the Worker's `vars` (OpenNext
 // copies them into process.env per request), falling back to the compiled-in
