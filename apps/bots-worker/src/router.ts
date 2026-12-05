@@ -42,6 +42,17 @@ const ORG_RUNS = /^\/v1\/organizations\/([^/]+)\/runs$/;
 
 const MAX_PROMPT = 20_000;
 
+/** The same grants, whatever their order: what a tool may do, not how it was listed. */
+export function sameGrants(a: GrantRow[], b: GrantRow[]): boolean {
+  const key = (g: GrantRow) => {
+    const c = g.argConstraints ? Object.keys(g.argConstraints).sort().map((k) => [k, g.argConstraints![k]]) : null;
+    return JSON.stringify([g.serverId, g.toolName, g.mode, c]);
+  };
+  const ka = a.map(key).sort();
+  const kb = b.map(key).sort();
+  return ka.length === kb.length && ka.every((k, i) => k === kb[i]);
+}
+
 export async function route(request: Request, env: Env, ctx?: Pick<ExecutionContext, "waitUntil">): Promise<Response> {
   const requestId = requestIdOf(request);
   const url = new URL(request.url);
@@ -331,6 +342,13 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
           }
           if (errors.length) return invalid(requestId, { grants: errors });
           const saved = await repo.replaceGrants(orgId, projectId, rows, actorUuid(actor));
+          // Grants are part of a version: published, they are frozen with it.
+          // A change that differs from what is live opens a draft, so the
+          // console shows unpublished changes and Publish takes them live (AD-36).
+          if (!(await repo.getVersionByStatus(orgId, projectId, "draft"))) {
+            const live = await repo.getVersionByStatus(orgId, projectId, "published");
+            if (!live || !sameGrants(live.toolGrants, saved)) await repo.ensureDraft(orgId, projectId, actorUuid(actor));
+          }
           await audit(orgId, "grant.changed", projectId, { grants: saved.length });
           return list(saved.map(publicGrant), requestId);
         },
