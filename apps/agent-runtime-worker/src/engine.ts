@@ -9,6 +9,7 @@ import {
   mcpToolName,
   resolveModel,
   runAgent,
+  type AskChoice,
   type Grants,
   type PendingApproval,
   type RunStep,
@@ -79,6 +80,8 @@ export interface TurnInput {
   onText?: (text: string) => void | Promise<void>;
   /** Stop at an "ask first" call and return it pending (Slack, AD2). */
   pauseOnApproval?: boolean;
+  /** Post a question with buttons in this Slack thread (AD-43); absent off Slack. */
+  askChoice?: AskChoice;
 }
 
 /** A user-scoped connector the person must connect before it can act as them (AD-9). */
@@ -119,7 +122,7 @@ export async function toolsFor(
   bot: LoadedBot,
   orgId: string,
   projectId: string,
-  person: { slackUserId?: string | undefined; onAuthNeeded?: (server: string, authorizeUrl: string) => void } = {},
+  person: { slackUserId?: string | undefined; onAuthNeeded?: (server: string, authorizeUrl: string) => void; askChoice?: AskChoice | undefined } = {},
 ): Promise<{ tools: ToolSet; grants: Grants }> {
   const { grants, builtinGranted, mcpGrants } = compileGrants(bot.grants);
   let searchWeb;
@@ -129,7 +132,7 @@ export async function toolsFor(
     searchWeb = exaSearch(exaKey);
   }
   const tools: ToolSet = {
-    ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}) })),
+    ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}), ...(person.askChoice ? { askChoice: person.askChoice } : {}) })),
     ...(await mcpToolsFor(env, repo, orgId, projectId, mcpGrants, grants, person)),
   };
   return { tools, grants };
@@ -180,6 +183,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     // The tools: only granted ones reach the model.
     const { tools, grants } = await toolsFor(env, repo, vault, bot, input.orgId, input.projectId, {
       slackUserId: input.slackUserId,
+      askChoice: input.askChoice,
       onAuthNeeded: (server, authorizeUrl) => {
         if (!authLinks.some((l) => l.server === server)) authLinks.push({ server, authorizeUrl });
       },

@@ -1,4 +1,4 @@
-import { stepCountIs, streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import { hasToolCall, stepCountIs, streamText, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import { loadToolApproval } from "./policy/load";
 
 // THE AGENT LOOP. Ported from sourceplane/ai-slackbot's run-agent.ts (itself
@@ -160,7 +160,8 @@ export async function runAgent(input: RunAgentInput): Promise<AgentResult> {
     system: input.system,
     messages: withoutReplyFooters(input.messages),
     tools: input.tools,
-    stopWhen: stepCountIs(input.maxSteps ?? 10),
+    // A question with buttons ends the turn: the click starts the next one (AD-43).
+    stopWhen: [stepCountIs(input.maxSteps ?? 10), hasToolCall("askChoice")],
     ...(input.temperature !== undefined ? { temperature: input.temperature } : {}),
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
     runtimeContext: input.runtimeContext as never,

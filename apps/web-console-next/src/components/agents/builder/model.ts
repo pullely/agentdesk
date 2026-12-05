@@ -69,7 +69,7 @@ export function modelLabel(ref: string): string {
 
 /* ---------- tools ---------- */
 
-export const BUILTINS = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile"];
+export const BUILTINS = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile", "askChoice"];
 export const BUILTIN_SERVER = "builtin";
 
 /** The three segments a tool row shows. A stored "deny" reads as Off: neither reaches the model. */
