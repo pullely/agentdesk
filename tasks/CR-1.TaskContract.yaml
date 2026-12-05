@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-1
+  title: "Spec the console redesign"
+spec:
+  goal: "Write the agentdesk-console-redesign epic: a Cloudflare-style theme and the Datadog agent-builder layout for the console, from the approved prototype."
+  affects:
+    - "specs/epics/agentdesk-console-redesign/**"
+    - "docs/prototypes/**"
+    - "tasks/**"
+  doneWhen:
+    - "the five documents and the prototype are on main"
+  gates: []

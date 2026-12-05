@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: CR-3
+  title: "Move the console to an icon rail and a breadcrumb top bar"
+spec:
+  goal: "Design §2: a 60px icon rail with tooltips and a 48px top bar with breadcrumbs, find, theme toggle and org switcher; mobile keeps the drawer and bottom tabs."
+  affects:
+    - "apps/web-console-next/**"
+    - "tests/web-console-next/**"
+    - "tasks/**"
+  doneWhen:
+    - "nav tests cover the rail links and active state"
+    - "on stage every route keeps its navigation at desktop and phone widths"
+  gates: []
