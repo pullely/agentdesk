@@ -49,7 +49,15 @@ export async function handleConnectorsCallback(request: Request, env: Env, reque
   if (!worker) return errorResponse("internal_error", "Service unavailable", 503, requestId);
   const url = new URL(request.url);
   try {
-    return await worker.fetch(new URL(OAUTH_CALLBACK + url.search, "https://agents.internal").toString(), { method: "GET", headers: { "x-request-id": requestId } });
+    return await worker.fetch(new URL(OAUTH_CALLBACK + url.search, "https://agents.internal").toString(), {
+      method: "GET",
+      headers: { "x-request-id": requestId },
+      // A completed authorization answers with a 302 back to the console.
+      // Followed here, that request would go over the service binding to
+      // connectors-worker, which has no session for it and answers 401: hand
+      // the redirect to the browser instead (as auth-facade does).
+      redirect: "manual",
+    });
   } catch {
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }

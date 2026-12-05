@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-35
+  title: "Hand the connector OAuth callback's redirect to the browser"
+spec:
+  goal: "Connecting the BrokeCRM MCP connector on stage ended on a 401 'Authentication required' at /v1/connectors/oauth/callback. connectors-worker finished the authorization and answered with a 302 back to the console, but the edge's service-binding fetch followed it; a service binding sends every request to the bound worker, so the console URL reached connectors-worker without a session. The edge now forwards the callback with redirect: 'manual', as auth-facade already does."
+  affects:
+    - "apps/api-edge/**"
+    - "tests/api-edge/**"
+    - "tasks/**"
+  doneWhen:
+    - "handleConnectorsCallback forwards with redirect manual and returns the worker's 302 and Location unchanged"
+    - "after the deploy, authorizing the brokecrm connector from the stage console returns to the Connections page"
+  gates: []

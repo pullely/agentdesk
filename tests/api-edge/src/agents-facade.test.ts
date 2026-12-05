@@ -43,4 +43,23 @@ describe("connector OAuth callback", () => {
     expect(headers.get("authorization")).toBeNull();
     expect((await handleConnectorsCallback(new Request("https://api.example/v1/connectors/oauth/callback", { method: "POST" }), env, "req_2")).status).toBe(405);
   });
+
+  it("hands the worker's redirect back to the console to the browser, unfollowed", async () => {
+    // A service binding sends every request to the bound worker, whatever its
+    // URL: a followed redirect to the console would reach connectors-worker
+    // without a session and come back as 401 (found on stage with BrokeCRM).
+    const seen: RequestInit[] = [];
+    const env = {
+      CONNECTORS_WORKER: {
+        fetch: async (_url: string, init: RequestInit) => {
+          seen.push(init);
+          return new Response(null, { status: 302, headers: { location: "https://console.example/orgs/acme/connections" } });
+        },
+      },
+    } as never;
+    const res = await handleConnectorsCallback(new Request("https://api.example/v1/connectors/oauth/callback?code=c&state=s"), env, "req_3");
+    expect(seen[0]!.redirect).toBe("manual");
+    expect(res.status).toBe(302);
+    expect(res.headers.get("location")).toBe("https://console.example/orgs/acme/connections");
+  });
 });
