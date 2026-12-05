@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-30
+  title: "Move off the Workers AI models Cloudflare removed"
+spec:
+  goal: "Cloudflare removed @cf/moonshotai/kimi-k2.6 (agentdesk's default) and @cf/qwen/qwen3-30b-a3b-fp8 on 2026-11-20; calls fail with 5028, so every new agent failed every turn. The default becomes @cf/zai-org/glm-5.3 and the list follows Cloudflare's recommended replacements (glm-5.3, deepseek-v4.1-flash-1017, gemma-4-26b-a4b-it, qwen3.8-27b) plus the still-served llama-4-scout and gpt-oss-120b. A bot already saved with a removed model runs on its replacement, and the console shows the replacement."
+  affects:
+    - "packages/agent-core/**"
+    - "packages/db/src/agents/**"
+    - "apps/web-console-next/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "parseModelRef(null) is glm-5.3; a removed model maps to its replacement; a model never allowed is still refused"
+    - "after the deploy, the stage playground answers on each listed model"
+  gates: []

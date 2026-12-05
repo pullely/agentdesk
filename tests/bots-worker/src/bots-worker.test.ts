@@ -130,7 +130,7 @@ describe("bots-worker (AD-3)", () => {
 
     r = await call(env, "PUT", `${base}/bot/draft`, { systemPrompt: "You are {{bot_name}}.", params: { temperature: 0.2, maxSteps: 5 } });
     expect(r.status).toBe(200);
-    expect(r.json.data).toMatchObject({ version: 1, status: "draft", modelRef: "workers-ai:@cf/moonshotai/kimi-k2.6", params: { temperature: 0.2, maxSteps: 5 } });
+    expect(r.json.data).toMatchObject({ version: 1, status: "draft", modelRef: "workers-ai:@cf/zai-org/glm-5.3", params: { temperature: 0.2, maxSteps: 5 } });
 
     r = await call(env, "PUT", `${base}/grants`, { grants: [{ serverId: "builtin", toolName: "getWeather", mode: "allow" }] });
     expect(r.status).toBe(200);

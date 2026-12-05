@@ -57,8 +57,8 @@ describe("playground (POST /internal/playground)", () => {
     expect(data.run.error ?? null).toBeNull();
     expect(data.reply).toContain("Echo: hello");
     expect(data.reply).toContain("🔧 none");
-    expect(data.run).toMatchObject({ status: "completed", model: "workers-ai:@cf/moonshotai/kimi-k2.6" });
-    expect(ai.calls[0]!.model).toBe("@cf/moonshotai/kimi-k2.6");
+    expect(data.run).toMatchObject({ status: "completed", model: "workers-ai:@cf/zai-org/glm-5.3" });
+    expect(ai.calls[0]!.model).toBe("@cf/zai-org/glm-5.3");
     expect(ai.calls[0]!.tools).toEqual(["bash"]);
     const usage = db.prepare("SELECT metric, quantity FROM metering_usage_records WHERE org_id = ? ORDER BY metric").all(ORG) as { metric: string }[];
     expect(usage.map((u) => u.metric)).toEqual(expect.arrayContaining(["agent_runs", "agent_tokens_in", "agent_tokens_out"]));

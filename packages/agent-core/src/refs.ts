@@ -1,15 +1,30 @@
 // The vocabulary of a bot's config, free of the AI SDK so the config surface
 // (bots-worker) can validate without bundling providers.
 
-export const DEFAULT_MODEL_REF = "workers-ai:@cf/moonshotai/kimi-k2.6";
+export const DEFAULT_MODEL_REF = "workers-ai:@cf/zai-org/glm-5.3";
 
 // Workers AI models allowed as a bot's model: the ones that call tools well.
+// AD-30: Cloudflare removed kimi-k2.6 and qwen3-30b on 2026-11-20 (error
+// 5028); this list follows its recommended replacements.
 export const WORKERS_AI_MODELS = [
-  "@cf/moonshotai/kimi-k2.6",
+  "@cf/zai-org/glm-5.3",
+  "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
+  "@cf/google/gemma-4-26b-a4b-it",
+  "@cf/qwen/qwen3.8-27b",
   "@cf/meta/llama-4-scout-17b-16e-instruct",
-  "@cf/qwen/qwen3-30b-a3b-fp8",
   "@cf/openai/gpt-oss-120b",
 ] as const;
+
+/**
+ * Models Workers AI no longer serves, and the model a bot saved with one now
+ * runs on — so a draft or published version written before the removal keeps
+ * answering instead of failing every turn.
+ */
+export const RETIRED_WORKERS_AI_MODELS: Readonly<Record<string, (typeof WORKERS_AI_MODELS)[number]>> = {
+  "@cf/moonshotai/kimi-k2.6": "@cf/zai-org/glm-5.3",
+  "@cf/moonshotai/kimi-k2.5": "@cf/zai-org/glm-5.3",
+  "@cf/qwen/qwen3-30b-a3b-fp8": "@cf/qwen/qwen3.8-27b",
+};
 
 export type Provider = "workers-ai" | "openai" | "anthropic" | "openai-compatible";
 
@@ -22,7 +37,8 @@ export function parseModelRef(ref: string | null | undefined): ModelRef {
   const value = ref && ref.includes(":") ? ref : DEFAULT_MODEL_REF;
   const i = value.indexOf(":");
   const provider = value.slice(0, i) as Provider;
-  const id = value.slice(i + 1);
+  const raw = value.slice(i + 1);
+  const id = provider === "workers-ai" ? (RETIRED_WORKERS_AI_MODELS[raw] ?? raw) : raw;
   if (!["workers-ai", "openai", "anthropic", "openai-compatible"].includes(provider) || !id) {
     throw new Error(`unsupported model ref: ${value}`);
   }
