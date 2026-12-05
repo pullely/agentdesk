@@ -11,6 +11,7 @@ import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { ModeSegments } from "./mode-segments";
+import { approvalChange } from "../builder-mcp";
 
 // The builder's MCP access tab and the own-Slack-app card (AD-17, AD-20), in
 // the builder's section style (CR-6). Runs and Versions live in runs.tsx and
@@ -251,7 +252,16 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
                 <li key={a.id} className="flex flex-wrap items-start justify-between gap-2 p-3">
                   <span className="min-w-0">
                     <span className="font-semibold">{a.clientName ?? "A client"}</span> wants <span className="font-mono">{a.tool}</span>
-                    <pre className="mt-1 max-w-xl overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{JSON.stringify(a.input, null, 1)}</pre>
+                    {approvalChange(a.tool, a.input) ? (
+                      // A builder change (AD-38): what approving it does, line by line.
+                      <ul className="mt-1 max-w-xl rounded bg-muted p-2 font-mono text-xs">
+                        {approvalChange(a.tool, a.input)!.map((line) => (
+                          <li key={line} className={line.startsWith("+") ? "text-success" : line.startsWith("-") ? "text-destructive" : undefined}>{line}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <pre className="mt-1 max-w-xl overflow-auto whitespace-pre-wrap rounded bg-muted p-2 text-xs">{JSON.stringify(a.input, null, 1)}</pre>
+                    )}
                   </span>
                   <span className="flex gap-2">
                     <Button size="sm" onClick={() => decide(a.id, true)}>Approve</Button>
@@ -276,6 +286,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
                 <li key={c.id} className="flex items-center justify-between gap-2 p-3">
                   <span>
                     <span className="font-semibold">{c.name}</span> <Badge variant="outline">{c.kind === "key" ? `key ${c.keyPrefix ?? ""}…` : "OAuth"}</Badge>{" "}
+                    {c.builder ? <Badge variant="outline">can build agents</Badge> : null}{" "}
                     <span className="text-xs text-muted-foreground">{c.lastUsedAt ? `last used ${new Date(c.lastUsedAt).toLocaleString()}` : "never used"}</span>
                   </span>
                   <Button size="sm" variant="ghost" onClick={() => remove(c.id)}>Remove</Button>

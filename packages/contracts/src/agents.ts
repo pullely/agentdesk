@@ -63,6 +63,8 @@ export interface BotConfigVersion {
   createdAt: string;
   updatedAt: string;
   publishedAt: string | null;
+  /** "mcp:<client>" while the draft's last edit came over MCP (AD-38). */
+  editedVia?: string | null;
 }
 
 export interface Bot {
@@ -167,6 +169,8 @@ export interface AgentMcpClient {
   kind: "key" | "oauth";
   grantedBy: string;
   allAgents: boolean;
+  /** May also create agents and edit drafts for its person (AD-38). */
+  builder?: boolean;
   agents: string[];
   keyPrefix: string | null;
   lastUsedAt: string | null;

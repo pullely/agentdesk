@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
+import { canAllow, consentBody } from "@/components/agents/builder-mcp";
 
 // agentdesk (AD-21) — an MCP client (Claude Code, Cursor, …) asks to act as
 // your agents. You pick the organization and the agents; "all agents I can
@@ -26,13 +27,14 @@ export default function McpAuthorizePage() {
   const consent = useApiQuery(["mcp-consent", orgId, requestId], () => wrap(() => client.agents.getMcpConsent(orgId, requestId)), { enabled: Boolean(orgId && requestId) });
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
   const [all, setAll] = React.useState(false);
+  const [builder, setBuilder] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const decide = async (approve: boolean) => {
     setBusy(true);
     setError(null);
-    const r = await wrap(() => client.agents.decideMcpConsent(orgId, requestId, { approve, agents: [...picked], allAgents: all }));
+    const r = await wrap(() => client.agents.decideMcpConsent(orgId, requestId, approve ? consentBody(picked, all, builder) : { approve: false }));
     setBusy(false);
     if (!r.ok) return setError(r.error.message);
     window.location.assign(r.data.redirectTo);
@@ -91,9 +93,21 @@ export default function McpAuthorizePage() {
                   <span className="text-xs text-muted-foreground">Off unless you need it. Agents you lose access to drop off at once.</span>
                 </span>
               </label>
+              {data.builderAvailable ? (
+                <label className="flex items-start gap-2 rounded-md border p-3">
+                  <input type="checkbox" checked={builder} onChange={(e) => setBuilder(e.target.checked)} />
+                  <span>
+                    <span className="font-bold">Also let it create and edit agents for you</span>
+                    <br />
+                    <span className="text-xs text-muted-foreground">
+                      It can create agents and change their drafts and try them in the playground. Changing an agent&rsquo;s tools or channels waits for your approval. It can never publish, delete or see secrets: publishing stays with you, here in the console.
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               {error ? <p className="text-destructive">{error}</p> : null}
               <div className="flex gap-2">
-                <Button onClick={() => decide(true)} disabled={busy || (!all && picked.size === 0)}>{busy ? "Connecting…" : "Allow"}</Button>
+                <Button onClick={() => decide(true)} disabled={busy || !canAllow(picked.size, all, builder)}>{busy ? "Connecting…" : "Allow"}</Button>
                 <Button variant="ghost" onClick={() => decide(false)} disabled={busy}>Deny</Button>
               </div>
             </>
