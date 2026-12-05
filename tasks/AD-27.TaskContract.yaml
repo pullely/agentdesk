@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-27
+  title: "Record the real cause when a model call fails"
+spec:
+  goal: "A failed model call reached the run as the AI SDK's generic 'No output generated. Check the stream for errors.' — every playground run on stage failed this way on two Workers AI models, with nothing an admin could act on. runAgent now keeps the stream's own error (status, provider message, cause) and throws it, so the run's error and the console's trace name what went wrong."
+  affects:
+    - "packages/agent-core/**"
+    - "tests/agent-core/**"
+    - "tasks/**"
+  doneWhen:
+    - "a model whose stream fails makes runAgent reject with 'model call failed: …' carrying the provider's message"
+    - "after the deploy, a failing stage playground run shows that message in the trace"
+  gates: []

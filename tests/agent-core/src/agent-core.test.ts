@@ -118,6 +118,18 @@ describe("runAgent — the ported loop", () => {
     expect(formatReply(r.text, r.outcomes)).toContain("🔧 none");
   });
 
+  it("a failed model call surfaces the provider's error, not 'No output generated' (AD-27)", async () => {
+    const { approval } = await realPolicy();
+    const failing = new MockLanguageModelV4({
+      doStream: async () => {
+        throw Object.assign(new Error("Gateway not found"), { statusCode: 404, responseBody: '{"errors":[{"code":2001}]}' });
+      },
+    });
+    await expect(
+      runAgent({ model: failing, system: "s", messages: [{ role: "user", content: "hi" }], tools: {}, runtimeContext: ctx({}), toolApproval: approval }),
+    ).rejects.toThrow(/model call failed: .*Gateway not found/);
+  });
+
   it("runs a granted tool and records the step", async () => {
     const { approval } = await realPolicy();
     const execute = jest.fn(async () => ({ hits: ["doc-1"] }));
