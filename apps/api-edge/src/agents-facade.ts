@@ -35,6 +35,8 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/mcp\/clients(\/[^/]+)?$/, "AGENT_MCP_WORKER"],
   // SR-4: requests that belong to no agent yet (creating one over MCP).
   [/^\/v1\/organizations\/[^/]+\/mcp\/approvals(\/[^/]+)?$/, "AGENT_MCP_WORKER"],
+  // SR-8: the org's relays.
+  [/^\/v1\/organizations\/[^/]+\/mcp\/relays$/, "AGENT_MCP_WORKER"],
   // AD-21: the consent screen for an MCP client's OAuth sign-in.
   [/^\/v1\/organizations\/[^/]+\/mcp\/authorize\/[A-Za-z0-9_-]+$/, "AGENT_MCP_WORKER"],
 ];

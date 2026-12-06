@@ -15,6 +15,7 @@ import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { managementView } from "@/components/agents/slack-admin";
 import { approvalChange } from "@/components/agents/builder-mcp";
+import { relayRows } from "@/components/agents/relays-model";
 
 // agentdesk — the org's Agents area: Slack connections, model keys (BYOK),
 // MCP connectors. Each bot (a project) is configured on its Bot page.
@@ -47,6 +48,8 @@ function Inner({ orgId }: { orgId: string }) {
   const slackAdmin = useApiQuery(["agents", "slack-admin", orgId], () => wrap(() => client.agents.slackAdmin(orgId)));
   // SR-4: agents an MCP client asked to create, waiting for approval.
   const orgRequests = useApiQuery(["agents", "mcp-org-approvals", orgId], () => wrap(() => client.agents.listOrgMcpApprovals(orgId)));
+  // SR-8: Claude sessions relaying over Slack.
+  const relays = useApiQuery(["agents", "relays", orgId], () => wrap(() => client.agents.listRelays(orgId)));
   const decideRequest = async (id: string, approved: boolean) => {
     const r = await wrap(() => client.agents.decideOrgMcpApproval(orgId, id, approved));
     if (!r.ok) return toast({ kind: "error", title: "Not decided", description: r.error.message });
@@ -198,6 +201,33 @@ function Inner({ orgId }: { orgId: string }) {
                     <Button size="sm" onClick={() => decideRequest(a.id, true)}>Approve</Button>
                     <Button size="sm" variant="outline" onClick={() => decideRequest(a.id, false)}>Deny</Button>
                   </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {relays.data && relays.data.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Relays</CardTitle>
+            <CardDescription>Claude sessions reporting and asking in Slack, each in its own thread. Reply there; type stop, pause or resume to steer one.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border">
+              {relayRows(relays.data).slice(0, 20).map((r) => (
+                <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium">{r.title}</span>{" "}
+                    <Badge variant={r.live ? "success" : "secondary"}>{r.state}</Badge>
+                    <br />
+                    <span className="text-xs text-muted-foreground">
+                      {r.who}
+                      {r.openQuestions ? ` · ${r.openQuestions} open question${r.openQuestions === 1 ? "" : "s"}` : ""}
+                    </span>
+                  </span>
+                  <a className="text-xs underline" href={r.threadUrl} target="_blank" rel="noreferrer">Open thread</a>
                 </li>
               ))}
             </ul>

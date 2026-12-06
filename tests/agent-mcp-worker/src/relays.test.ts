@@ -410,4 +410,23 @@ describe("SR-5: relays", () => {
       }
     });
   });
+
+  it("the org's relays are listed for the console with who, state and open questions (SR-8)", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"] });
+      const res = await worker.fetch(
+        new Request(`https://edge.internal/v1/organizations/org_${ORG.replace(/-/g, "")}/mcp/relays`, { headers: { "x-actor-subject-id": `usr_${PERSON.replace(/-/g, "")}`, "x-actor-subject-type": "user" } }),
+        t.env,
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as any;
+      expect(body.data).toEqual([expect.objectContaining({ id: started.value.relay, title: "Deploy", status: "open", clientName: "Claude", agentName: "Ops bot", channelId: "C1", threadTs: "100.1", openQuestions: 1, waiting: false })]);
+    } finally {
+      t.restore();
+    }
+  });
 });
+

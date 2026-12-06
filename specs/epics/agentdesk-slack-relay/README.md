@@ -18,13 +18,13 @@ the job without someone opening the console.
 
 | Field | Value |
 |-------|-------|
-| Status | Proposed: SR0 (this spec) written |
+| Status | Shipped 2026-12-06 (SR0–SR3); live Slack check waits on the stage app's `groups:write` scope |
 | Cluster | **SR** (SR0–SR3; SR4 is out of this epic, see design §8) |
 | Owner(s) | `apps/agent-mcp-worker`, `apps/slack-gateway-worker`, `packages/db`, `apps/web-console-next` |
 | Builds on | `agentdesk-agent-bots` AD5 (MCP access), AD6 (building over MCP), AD7 (questions with buttons) |
 | Decisions locked | (1) A new epic, not more of EP-4. (2) Only a **linked agentdesk admin** (or the person who connected the client) approves from Slack; being in the channel is not enough. (3) Creating an agent over MCP **asks first** unless the connection is granted "create without asking". (4) Publishing stays in the console; Slack never publishes. (5) Relay is opt-in per session: without the relay prompt or the words, a session never posts. (6) Waiting is polling plus self-scheduled checks; push (channels, a local CLI) is not in this epic. |
 | Gate | Each milestone is one or more PRs, each verified on stage after merge, before the next starts. |
-| Shipped as | |
+| Shipped as | pullely/agentdesk#58–#65 (see IMPLEMENTATION-STATUS) |
 
 ## Read order
 
