@@ -155,6 +155,11 @@ export function createAgentMcpRepository(db: SqlExecutor) {
       return "removed";
     },
 
+    /** SR-6: let a connection act as one more agent (a relay agent made for it). */
+    async addAgentToClient(orgId: string, clientId: string, projectId: string): Promise<void> {
+      await db.execute(`INSERT INTO agent_mcp_client_agents (client_id, org_id, project_id) SELECT $1, $2, $3 WHERE NOT EXISTS (SELECT 1 FROM agent_mcp_client_agents WHERE client_id = $1 AND project_id = $3)`, [clientId, orgId, projectId]);
+    },
+
     async capabilities(orgId: string, projectId: string): Promise<Record<McpCapability, McpMode>> {
       const { rows } = await db.execute(`SELECT capability, mode FROM agent_mcp_capabilities WHERE org_id = $1 AND project_id = $2`, [orgId, projectId]);
       const out = { ...MCP_DEFAULTS };

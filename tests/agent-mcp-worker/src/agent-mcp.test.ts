@@ -107,7 +107,7 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "agentdesk" } });
     expect(init.headers.get("mcp-session-id")).toBeTruthy();
     const tools = (await rpc(env, created.key, "tools/list")).json.result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "prompt_status", "prompt_cancel", "approval_status", "relay_start", "relay_update", "relay_ask", "relay_end"]);
+    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "prompt_status", "prompt_cancel", "approval_status", "relay_start", "relay_update", "relay_ask", "relay_end", "wait"]);
     const listed = await call(env, created.key, "agent_list");
     expect(listed.value).toEqual([{ id: AGENT, name: "Ops bot", slug: "ops", capabilities: { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow" } }]);
     const tab = ((await (await worker.fetch(admin("GET", base), env)).json()) as any).data;

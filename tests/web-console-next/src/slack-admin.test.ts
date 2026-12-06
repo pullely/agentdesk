@@ -34,6 +34,9 @@ describe("reviewTarget (SR-3)", () => {
   it("opens the agent's MCP tab in the org the card belongs to", () => {
     expect(reviewTarget(orgs, "org_1", agent)).toBe(`/orgs/acme/agents/${agent}?tab=mcp`);
   });
+  it("sends a request with no agent yet to Connections", () => {
+    expect(reviewTarget(orgs, "org_1", null)).toBe("/orgs/acme/connections");
+  });
   it("goes nowhere for an org you are not in, or a malformed agent", () => {
     expect(reviewTarget(orgs, "org_2", agent)).toBeNull();
     expect(reviewTarget(orgs, "org_1", "prj_../x")).toBeNull();

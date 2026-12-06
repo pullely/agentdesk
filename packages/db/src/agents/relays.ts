@@ -24,6 +24,8 @@ export interface Relay {
   createdAt: string;
   lastEventAt: string | null;
   endedAt: string | null;
+  /** SR-6: the last event seq wait handed out. */
+  deliveredSeq: number;
 }
 
 export interface RelayEvent {
@@ -57,6 +59,7 @@ const mapRelay = (r: SqlRow): Relay => ({
   createdAt: String(r.created_at),
   lastEventAt: s(r.last_event_at),
   endedAt: s(r.ended_at),
+  deliveredSeq: Number(r.delivered_seq ?? 0),
 });
 
 const mapEvent = (r: SqlRow): RelayEvent => ({
@@ -139,6 +142,14 @@ export function createRelaysRepository(db: SqlExecutor) {
       const marks = relayIds.map((_, i) => `$${i + 1}`).join(", ");
       const { rows } = await db.execute(`SELECT COALESCE(MAX(seq), 0) AS n FROM agent_relay_events WHERE relay_id IN (${marks})`, relayIds);
       return Number(rows[0]?.n ?? 0);
+    },
+    /** SR-6: a new question starts the wait clock again. */
+    async resetWait(id: string): Promise<void> {
+      await db.execute(`UPDATE agent_relays SET wait_started_at = NULL, handover_at = NULL WHERE id = $1`, [id]);
+    },
+    /** SR-6: events wait handed out; never moves back. */
+    async markDelivered(id: string, seq: number): Promise<void> {
+      await db.execute(`UPDATE agent_relays SET delivered_seq = MAX(delivered_seq, $2) WHERE id = $1`, [id, seq]);
     },
     /** SR-6: the wait clock (design §7). */
     async markWait(id: string, at: string, fields: { started?: boolean; handover?: boolean }): Promise<void> {

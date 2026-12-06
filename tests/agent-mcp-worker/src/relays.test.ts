@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import worker, { McpApprovals } from "@agent-mcp-worker/index";
 import type { Env } from "@agent-mcp-worker/env";
 import { sha256Hex } from "@agent-mcp-worker/mcp";
+import { waitForRelays } from "@agent-mcp-worker/wait";
 import gateway from "@slack-gateway-worker/index";
 import { promptButtonValue } from "@saas/agent-core/prompts";
 import { slackSignature } from "@saas/agent-core/slack";
@@ -78,7 +79,13 @@ async function setup(o: { post?: "allow" | "approve" } = {}) {
       new URLSearchParams({ payload: JSON.stringify({ type: "block_actions", api_app_id: "ASHARED1", team: { id: "T1" }, user: { id: user }, response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ action_id: `agentdesk_prompt_${index}`, value: promptButtonValue(promptId, index), action_ts: "300.1" }] }) }).toString(),
       "application/x-www-form-urlencoded",
     );
-  return { db, env, relays, slack, turns, connect, call, say, click, restore: () => spy.mockRestore() };
+  const rpc = async (key: string, method: string, params?: unknown) => {
+    const res = await worker.fetch(new Request("https://mcp.test/mcp", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, ...(params ? { params } : {}) }) }), env);
+    return (await res.json()) as any;
+  };
+  const clientOf = async (name: string) => (await mcp.listClients(ORG)).find((c) => c.name === name)!;
+  const sqlx = sql();
+  return { db, sqlx, env, repo, mcp, relays, slack, turns, connect, call, rpc, say, click, clientOf, restore: () => spy.mockRestore() };
 }
 
 const relayIdOf = (v: { relay: string }) => v.relay.slice(4).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
@@ -118,9 +125,11 @@ describe("SR-5: relays", () => {
     const t = await setup();
     try {
       const key = await t.connect("Claude");
-      const r = await t.call(key, "relay_start", { channel: "C9", title: "x" });
+      // Naming the agent: refused. Leaving it out: told there is no agent there.
+      const r = await t.call(key, "relay_start", { agent: "Ops bot", channel: "C9", title: "x" });
       expect(r.isError).toBe(true);
       expect(r.value).toMatch(/not in that channel/);
+      expect((await t.call(key, "relay_start", { channel: "C9", title: "x" })).value).toMatchObject({ status: "no_agent" });
     } finally {
       t.restore();
     }
@@ -201,5 +210,124 @@ describe("SR-5: relays", () => {
     } finally {
       t.restore();
     }
+  });
+
+  describe("SR-6: wait, the relay prompt, choosing the agent", () => {
+    it("wait returns a reply at once, then nothing it already gave; a new session (no cursor) picks up what is new", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "101.1", thread_ts: "100.1", text: "go ahead" });
+        const got = await t.call(key, "wait", {});
+        expect(got.value).toMatchObject({ events: [{ relay: started.value.relay, kind: "reply", from: "<@UPERSON>", text: expect.stringContaining("go ahead") }], cursor: expect.any(String) });
+        // Text from Slack is marked untrusted.
+        expect(got.value.events[0].text).toMatch(/untrusted/i);
+        const client = await t.clientOf("Claude");
+        const again = await waitForRelays(t.sqlx, ORG, client, {}, { holdMs: 0 });
+        expect(again).toMatchObject({ open: true });
+        expect(again).not.toHaveProperty("events");
+        await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "102.1", thread_ts: "100.1", text: "and region eu" });
+        expect(((await t.call(key, "wait", {})).value.events as any[]).map((e) => e.text)).toEqual([expect.stringContaining("and region eu")]);
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("holds until a click lands, and stays small when nothing happens", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"] });
+        const promptId = (t.db.prepare("SELECT id FROM agent_prompts").get() as { id: string }).id;
+        const client = await t.clientOf("Claude");
+        let clock = Date.now();
+        let ticks = 0;
+        const out = await waitForRelays(t.sqlx, ORG, client, { relay: started.value.relay }, {
+          nowMs: () => clock,
+          sleep: async () => {
+            clock += 1000;
+            if (++ticks === 3) await t.click(promptId, 0);
+          },
+        });
+        expect(out).toMatchObject({ events: [{ kind: "answer", answer: "Yes", prompt: expect.stringMatching(/^mpr_/) }] });
+        const quiet = await waitForRelays(t.sqlx, ORG, client, { relay: started.value.relay }, { holdMs: 0 });
+        expect(JSON.stringify(quiet).length).toBeLessThan(60);
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("after ten minutes without an answer it hands over to scheduled checks; checks then answer at once", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        const client = await t.clientOf("Claude");
+        let clock = Date.parse("2026-12-06T10:00:00Z");
+        const opts = { nowMs: () => clock, sleep: async () => void (clock += 1000), holdMs: 25_000 };
+        expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).toEqual({ open: true, cursor: "0" });
+        clock += 9 * 60_000;
+        expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).not.toHaveProperty("handover");
+        clock += 60_000;
+        const handed = await waitForRelays(t.sqlx, ORG, client, {}, opts);
+        expect(handed).toMatchObject({ open: true, handover: expect.stringMatching(/Stop polling.*every 10 minutes/), loop_prompt: `check agentdesk relay ${started.value.relay} with wait, act on any answer, and continue the task` });
+        // A check one minute later is too soon, and does not hold.
+        clock += 60_000;
+        const before = clock;
+        expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).toMatchObject({ note: expect.stringMatching(/Too soon/) });
+        expect(clock).toBe(before);
+        // Ten minutes later: a quick look.
+        clock += 10 * 60_000;
+        expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).toMatchObject({ note: expect.stringMatching(/Still no answer/) });
+        // A reply restarts it all: it is returned at once.
+        await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "105.1", thread_ts: "100.1", text: "ok" });
+        expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).toMatchObject({ events: [{ kind: "reply" }] });
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("offers the relay prompt and says how to relay in its instructions", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const init = await t.rpc(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
+        expect(init.result.capabilities.prompts).toBeDefined();
+        expect(init.result.instructions).toMatch(/use the agentdesk relay/);
+        expect((await t.rpc(key, "prompts/list")).result.prompts).toEqual([expect.objectContaining({ name: "relay" })]);
+        const got = (await t.rpc(key, "prompts/get", { name: "relay", arguments: { agent: "Ops bot", channel: "C1" } })).result;
+        const textOut = got.messages[0].content.text as string;
+        expect(textOut).toMatch(/Use agent Ops bot and channel C1/);
+        expect(textOut).toMatch(/schedule a check every ten minutes/);
+        expect(textOut).toMatch(/stop, pause or resume/);
+        expect((await t.rpc(key, "prompts/get", { name: "other" })).error).toBeDefined();
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("relay_start without agent or channel uses the only place, or asks which, or offers a relay agent", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const one = await t.call(key, "relay_start", { title: "Deploy" });
+        expect(one.value).toMatchObject({ relay: expect.stringMatching(/^rly_/), channel: "C1" });
+        await t.repo.replaceBindings(ORG, PRJ, [
+          { teamId: "T1", channelId: "C1", runs: "published", trigger: "relay", commandSlug: null },
+          { teamId: "T1", channelId: "C2", runs: "published", trigger: "relay", commandSlug: null },
+        ]);
+        const two = await t.call(key, "relay_start", { title: "Deploy" });
+        expect(two.value).toMatchObject({ status: "choose", choices: [expect.objectContaining({ channel: "C1" }), expect.objectContaining({ channel: "C2" })] });
+        expect((await t.call(key, "relay_start", { title: "Deploy", channel: "C9" })).value).toMatchObject({ status: "no_agent" });
+        // Asking for a relay agent is an org-level approval with a card's change lines.
+        const asked = await t.call(key, "relay_start", { title: "Deploy", create: { name: "Deploy relay", channel: "C0777777" } });
+        expect(asked.value).toMatchObject({ status: "waiting_for_approval", change: [expect.stringContaining("+ new relay agent “Deploy relay” in <#C0777777>"), expect.stringContaining("may post as it"), "then start the relay “Deploy”"] });
+        expect(t.db.prepare("SELECT tool, project_id FROM agent_mcp_approvals").get()).toEqual({ tool: "relay_agent_create", project_id: null });
+      } finally {
+        t.restore();
+      }
+    });
   });
 });

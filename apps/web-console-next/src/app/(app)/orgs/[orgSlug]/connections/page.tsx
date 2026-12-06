@@ -189,9 +189,9 @@ function Inner({ orgId }: { orgId: string }) {
               {orgRequests.data.map((a) => (
                 <li key={a.id} className="space-y-2 p-3 text-sm">
                   <p>
-                    <span className="font-medium">{a.clientName ?? "An MCP client"}</span> asks: {a.tool === "builder_agent_create" ? `create “${String(a.input.name ?? "")}”` : a.tool}
+                    <span className="font-medium">{a.clientName ?? "An MCP client"}</span> asks: {a.tool === "builder_agent_create" ? `create “${String(a.input.name ?? "")}”` : a.tool === "relay_agent_create" ? `create the relay agent “${String(a.input.name ?? "")}”` : a.tool}
                   </p>
-                  {(approvalChange(a.tool, a.input) ?? []).map((l) => (
+                  {(approvalChange(a.tool, a.input) ?? (Array.isArray(a.input.change) ? (a.input.change as string[]) : [])).map((l) => (
                     <p key={l} className="font-mono text-xs text-muted-foreground">{l}</p>
                   ))}
                   <div className="flex gap-2">
