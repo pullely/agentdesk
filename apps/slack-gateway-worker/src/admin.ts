@@ -197,12 +197,13 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
             // `runs` (AD-14): draft | published; the old `env` (stage | prod) is still read.
             const runs = b.runs === "draft" || b.runs === "published" ? b.runs : b.runs === undefined ? (b.env === "stage" ? "draft" : b.env === undefined || b.env === "prod" ? "published" : null) : null;
             if (!teams.has(teamId)) errors.push(`${i}: Slack workspace ${teamId} is not connected to this organization`);
-            else if (trigger !== "mention" && trigger !== "all" && trigger !== "dm" && trigger !== "command") errors.push(`${i}: trigger is mention, all, dm or command`);
+            // "relay" (SR-5): present for relays only, never answering; kept when the console saves.
+            else if (trigger !== "mention" && trigger !== "all" && trigger !== "dm" && trigger !== "command" && trigger !== "relay") errors.push(`${i}: trigger is mention, all, dm, command or relay`);
             else if (!runs) errors.push(`${i}: runs is draft or published`);
             else {
               const channelId = trigger === "dm" || trigger === "command" ? "" : String(b.channelId ?? "");
               const commandSlug = trigger === "command" ? String(b.commandSlug ?? "").toLowerCase() : null;
-              if ((trigger === "mention" || trigger === "all") && !/^[CGD][A-Z0-9]{4,}$/.test(channelId)) errors.push(`${i}: a channel id (C…)`);
+              if ((trigger === "mention" || trigger === "all" || trigger === "relay") && !/^[CGD][A-Z0-9]{4,}$/.test(channelId)) errors.push(`${i}: a channel id (C…)`);
               else if (trigger === "command" && !/^[a-z][a-z0-9-]{1,30}$/.test(commandSlug ?? "")) errors.push(`${i}: a command slug`);
               else rows.push({ teamId, channelId, runs, trigger, commandSlug });
             }

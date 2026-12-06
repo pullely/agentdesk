@@ -167,6 +167,16 @@ describe("agents repository (200_agents_foundation)", () => {
     expect((await r.resolveCommand("o1", "T1", "newt"))!.projectId).toBe("p2");
   });
 
+  it("lets several relay agents share a channel beside its answering agent, and never routes to them (SR-5)", async () => {
+    const r = repo();
+    await r.replaceBindings("o1", "p1", [{ teamId: "T1", channelId: "C1", env: "prod", trigger: "mention", commandSlug: null }]);
+    await r.replaceBindings("o1", "p2", [{ teamId: "T1", channelId: "C1", env: "prod", trigger: "relay", commandSlug: null }]);
+    await r.replaceBindings("o1", "p3", [{ teamId: "T1", channelId: "C1", env: "prod", trigger: "relay", commandSlug: null }]);
+    expect((await r.resolveBinding("o1", "T1", "C1", "mention"))!.projectId).toBe("p1");
+    expect(await r.resolveBinding("o1", "T1", "C1", "all")).toBeNull();
+    expect((await r.listBindings("o1")).filter((b) => b.trigger === "relay").map((b) => b.projectId).sort()).toEqual(["p2", "p3"]);
+  });
+
   it("keeps connector grants and removes them with their server", async () => {
     const r = repo();
     const s = await r.insertServer({ orgId: "o1", name: "docs", url: "https://mcp.example.com", transport: "streamable-http", authType: "none", secretId: null });

@@ -4,6 +4,7 @@ import { authorize, recordAudit, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { isBuilderTool, runBuilderTool } from "./builder.js";
 import { publicAgentId, runTool, ToolError } from "./tools.js";
+import { startRelay } from "./relays.js";
 
 // agentdesk-slack-relay SR-3 — one way to decide an MCP approval, from the
 // console or from a card in the management channel (design §4), and the card
@@ -77,6 +78,9 @@ export async function decideMcpApproval(
         const input = { ...approval.input };
         delete input.change;
         result = await runBuilderTool(env, { repo, orgId: d.orgId, client }, approval.tool, { ...input, agent: publicAgentId(approval.projectId) }, { approved: true });
+      } else if (approval.tool === "relay_start") {
+        // One approval for the whole relay (SR-5): its later posts stay in its thread.
+        result = await startRelay(env, { repo, mcp, db, orgId: d.orgId, client }, { projectId: approval.projectId, publicId: publicAgentId(approval.projectId), name: project.name, slug: project.slug }, approval.input);
       } else {
         result = await runTool(
           env,

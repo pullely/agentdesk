@@ -309,5 +309,14 @@ export const manifest: MigrationManifest = {
       description:
         "Org-level MCP approvals (a creation has no agent yet: project_id nullable, table rebuilt) and connections that may create agents without asking (SR-4)",
     },
+    {
+      id: "340_agent_relays",
+      context: "agents",
+      path: "340_agent_relays/up.sql",
+      checksum:
+        "1a6403b7046b48a74d4b302a135c66c38f3f3bd04b93fc3dc11418dee8ab16f1",
+      description:
+        "Relays (a Claude session's thread in Slack as an agent) and their events; slack_bindings rebuilt to allow trigger 'relay' (SR-5)",
+    },
   ],
 };

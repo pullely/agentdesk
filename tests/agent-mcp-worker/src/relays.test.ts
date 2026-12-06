@@ -1,0 +1,205 @@
+import { jest } from "@jest/globals";
+import type { DatabaseSync } from "node:sqlite";
+import worker, { McpApprovals } from "@agent-mcp-worker/index";
+import type { Env } from "@agent-mcp-worker/env";
+import { sha256Hex } from "@agent-mcp-worker/mcp";
+import gateway from "@slack-gateway-worker/index";
+import { promptButtonValue } from "@saas/agent-core/prompts";
+import { slackSignature } from "@saas/agent-core/slack";
+import { createAgentMcpRepository, createAgentsRepository, createRelaysRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
+import { createSqlExecutor } from "@saas/db/d1";
+import { d1Over, migratedDatabase } from "./sqlite-d1";
+
+// agentdesk-slack-relay SR-5: a Claude session's thread in Slack as an agent.
+// Updates and questions go into the thread; people's replies and clicks come
+// back as relay events (and never reach the agent's runtime).
+
+const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
+const PRJ = "cccccccc-0000-4000-8000-000000000003";
+const PERSON = "eeeeeeee-0000-4000-8000-000000000005";
+const KEK = Buffer.from(new Uint8Array(32).fill(4)).toString("base64");
+const SECRET = "shared-signing-secret";
+
+async function setup(o: { post?: "allow" | "approve" } = {}) {
+  const db: DatabaseSync = migratedDatabase();
+  db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)").run(PRJ, ORG, "Ops bot", "ops", "ops");
+  const sql = () => createSqlExecutor(d1Over(db) as never);
+  const repo = createAgentsRepository(sql());
+  const mcp = createAgentMcpRepository(sql());
+  const relays = createRelaysRepository(sql());
+  const tokenId = await createVault(repo, kekRingFromEnv({ VAULT_KEK_V1: KEK })!).put(ORG, "slack_bot_token", "xoxb-shared");
+  await repo.upsertInstallation({ apiAppId: "ASHARED1", teamId: "T1", orgId: ORG, enterpriseId: null, teamName: "Acme", mode: "shared", projectId: null, botUserId: "UBOT", botTokenSecretId: tokenId, signingSecretId: null, scopes: "" });
+  // A relay agent: present in C1, never answering by itself.
+  await repo.replaceBindings(ORG, PRJ, [{ teamId: "T1", channelId: "C1", runs: "published", trigger: "relay", commandSlug: null }]);
+  await mcp.setCapabilities(ORG, PRJ, { "slack.post": o.post ?? "allow" });
+  const allow = { fetch: jest.fn(async () => Response.json({ data: { allow: true } })) } as unknown as Fetcher;
+  const membership = { fetch: jest.fn(async () => Response.json({ data: { memberships: [] } })) } as unknown as Fetcher;
+  const turns: unknown[] = [];
+  const runtime = { fetch: jest.fn(async () => (turns.push(1), Response.json({ data: { queued: true } }, { status: 202 }))) } as unknown as Fetcher;
+  const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: allow, VAULT_KEK_V1: KEK, SLACK_API_URL: "https://slack.test/api/" };
+  const gwEnv = { ENVIRONMENT: "stage", PUBLIC_HOST: "gw.test", PLATFORM_DB: env.PLATFORM_DB, MEMBERSHIP_WORKER: membership, POLICY_WORKER: allow, AGENT_RUNTIME: runtime, SLACK_APP_ID: "ASHARED1", SLACK_SIGNING_SECRET: SECRET, VAULT_KEK_V1: KEK, SLACK_API_URL: "https://slack.test/api/" } as never;
+  const slack: { method: string; body: any }[] = [];
+  let n = 0;
+  const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const method = String(input).replace("https://slack.test/api/", "");
+    slack.push({ method, body: JSON.parse(String(init?.body ?? "{}")) });
+    return Response.json({ ok: true, ts: `100.${++n}` });
+  });
+  const connect = async (name: string) => {
+    const key = `adk_${crypto.randomUUID().replace(/-/g, "")}`;
+    await mcp.createClient({ orgId: ORG, name, kind: "key", grantedBy: PERSON, allAgents: false, secretHash: await sha256Hex(key), keyPrefix: key.slice(0, 10), agents: [PRJ] });
+    return key;
+  };
+  let id = 1;
+  const call = async (key: string, name: string, args: Record<string, unknown> = {}) => {
+    const res = await worker.fetch(new Request("https://mcp.test/mcp", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: "2.0", id: id++, method: name === "tools/list" ? name : "tools/call", ...(name === "tools/list" ? {} : { params: { name, arguments: args } }) }) }), env);
+    const r = ((await res.json()) as any).result;
+    if (name === "tools/list") return { isError: false, value: r };
+    let value: any = r.content[0].text;
+    try {
+      value = JSON.parse(value);
+    } catch {
+      /* text */
+    }
+    return { isError: r.isError as boolean, value };
+  };
+  const signed = async (path: string, body: string, contentType: string) => {
+    const ts = String(Math.floor(Date.now() / 1000));
+    const pending: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as unknown as ExecutionContext;
+    const res = await gateway.fetch(new Request(`https://gw.test${path}`, { method: "POST", headers: { "content-type": contentType, "x-slack-request-timestamp": ts, "x-slack-signature": await slackSignature(SECRET, ts, body) }, body }), gwEnv, ctx);
+    await Promise.all(pending);
+    return res;
+  };
+  const say = (event: Record<string, unknown>) => signed("/slack/events", JSON.stringify({ type: "event_callback", api_app_id: "ASHARED1", team_id: "T1", event }), "application/json");
+  const click = (promptId: string, index: number, user = "UPERSON") =>
+    signed(
+      "/slack/interactivity",
+      new URLSearchParams({ payload: JSON.stringify({ type: "block_actions", api_app_id: "ASHARED1", team: { id: "T1" }, user: { id: user }, response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ action_id: `agentdesk_prompt_${index}`, value: promptButtonValue(promptId, index), action_ts: "300.1" }] }) }).toString(),
+      "application/x-www-form-urlencoded",
+    );
+  return { db, env, relays, slack, turns, connect, call, say, click, restore: () => spy.mockRestore() };
+}
+
+const relayIdOf = (v: { relay: string }) => v.relay.slice(4).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+
+describe("SR-5: relays", () => {
+  it("are offered as tools, start with a header, and keep updates in the thread with a status line", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const tools = (await t.call(key, "tools/list")).value.tools.map((x: any) => x.name);
+      expect(tools).toEqual(expect.arrayContaining(["relay_start", "relay_update", "relay_ask", "relay_end"]));
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Refactor billing" });
+      expect(started.isError).toBe(false);
+      expect(started.value).toMatchObject({ relay: expect.stringMatching(/^rly_/), title: "Refactor billing", status: "open", channel: "C1", thread_ts: "100.1" });
+      const header = t.slack.find((s) => s.method === "chat.postMessage")!.body;
+      expect(JSON.stringify(header.blocks)).toContain("*Refactor billing*");
+      expect(JSON.stringify(header.blocks)).toContain("Relay from Claude (MCP) · in progress");
+      expect(header.username).toBe("Ops bot");
+
+      const up = await t.call(key, "relay_update", { relay: started.value.relay, text: "Tests pass", status: "step 3/7 · running tests" });
+      expect(up.value).toMatchObject({ posted: true, status_line: "step 3/7 · running tests" });
+      const reply = t.slack.filter((s) => s.method === "chat.postMessage")[1]!.body;
+      expect(reply).toMatchObject({ channel: "C1", thread_ts: "100.1", text: "Tests pass" });
+      const edit = t.slack.find((s) => s.method === "chat.update")!.body;
+      expect(edit).toMatchObject({ channel: "C1", ts: "100.1" });
+      expect(JSON.stringify(edit.blocks)).toContain("in progress · step 3/7 · running tests");
+
+      // Another connection cannot touch it.
+      const other = await t.connect("Other");
+      expect((await t.call(other, "relay_update", { relay: started.value.relay, text: "hi" })).value).toBe("No such relay for this connection.");
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("only starts in a channel the agent is in", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const r = await t.call(key, "relay_start", { channel: "C9", title: "x" });
+      expect(r.isError).toBe(true);
+      expect(r.value).toMatch(/not in that channel/);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("a person's reply in the thread is a relay event, once, and never reaches the agent's runtime", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      // A reply that mentions the bot arrives as both events: kept once.
+      await t.say({ type: "app_mention", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "101.1", thread_ts: "100.1", text: "<@UBOT> go ahead" });
+      await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "101.1", thread_ts: "100.1", text: "<@UBOT> go ahead" });
+      // The agent's own posts are not replies.
+      await t.say({ type: "message", bot_id: "B1", user: "UBOT", channel: "C1", channel_type: "channel", ts: "101.2", thread_ts: "100.1", text: "Tests pass" });
+      const events = await t.relays.eventsAfter([relayIdOf(started.value)], 0);
+      expect(events).toEqual([expect.objectContaining({ kind: "reply", slackUser: "UPERSON", text: "<@UBOT> go ahead", ts: "101.1" })]);
+      expect(t.turns).toHaveLength(0);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("a question with buttons is answered by a click, which becomes the relay's event", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      const asked = await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship to prod?", buttons: [{ label: "Ship", value: "ship", style: "primary" }, { label: "Wait" }] });
+      expect(asked.value).toMatchObject({ asked: true, kind: "buttons", prompt: expect.stringMatching(/^mpr_/) });
+      const q = t.slack.filter((s) => s.method === "chat.postMessage").at(-1)!.body;
+      expect(q).toMatchObject({ channel: "C1", thread_ts: "100.1" });
+      const promptId = (t.db.prepare("SELECT id FROM agent_prompts").get() as { id: string }).id;
+      await t.click(promptId, 0);
+      const events = await t.relays.eventsAfter([relayIdOf(started.value)], 0);
+      expect(events).toEqual([expect.objectContaining({ kind: "answer", slackUser: "UPERSON", text: "Ship", promptId })]);
+
+      const text = await t.call(key, "relay_ask", { relay: started.value.relay, question: "Which region?" });
+      expect(text.value).toMatchObject({ asked: true, kind: "text" });
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("ending posts the summary, withdraws open questions, marks the header and refuses later posts", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"] });
+      const ended = await t.call(key, "relay_end", { relay: started.value.relay, summary: "Shipped." });
+      expect(ended.value).toMatchObject({ status: "ended", withdrawn: 1 });
+      expect(t.db.prepare("SELECT status FROM agent_prompts").get()).toEqual({ status: "cancelled" });
+      expect(JSON.stringify(t.slack.filter((s) => s.method === "chat.update").at(-1)!.body.blocks)).toContain("· ended");
+      expect((await t.call(key, "relay_update", { relay: started.value.relay, text: "more" })).value).toMatch(/was ended/);
+      // Replies after the end are not the relay's.
+      await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "109.1", thread_ts: "100.1", text: "late" });
+      expect(await t.relays.eventsAfter([relayIdOf(started.value)], 0)).toEqual([]);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("where posting asks first, the relay is approved once at the start; its later posts need nothing more", async () => {
+    const t = await setup({ post: "approve" });
+    try {
+      const key = await t.connect("Claude");
+      const asked = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      expect(asked.value).toMatchObject({ status: "waiting_for_approval" });
+      expect(t.slack.some((s) => s.method === "chat.postMessage")).toBe(false);
+      const approvalId = (t.db.prepare("SELECT id FROM agent_mcp_approvals").get() as { id: string }).id;
+      const decided = await new McpApprovals({} as ExecutionContext, t.env).decide({ orgId: ORG, approvalId, approved: true, personSubject: `usr_${PERSON.replace(/-/g, "")}` });
+      expect(decided).toMatchObject({ ok: true, status: "approved", result: { relay: expect.stringMatching(/^rly_/), title: "Deploy" } });
+      const relay = (decided as { result: { relay: string } }).result.relay;
+      const up = await t.call(key, "relay_update", { relay, text: "step 1" });
+      expect(up.value).toMatchObject({ posted: true });
+      expect((t.db.prepare("SELECT COUNT(*) AS n FROM agent_mcp_approvals").get() as { n: number }).n).toBe(1);
+    } finally {
+      t.restore();
+    }
+  });
+});

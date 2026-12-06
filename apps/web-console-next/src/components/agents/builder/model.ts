@@ -180,6 +180,7 @@ export const TRIGGER_LABELS: Record<SlackBinding["trigger"], string> = {
   all: "Every message in a channel",
   dm: "Direct messages",
   command: "/agent command",
+  relay: "Relays from Claude sessions (never answers by itself)",
 };
 
 export function bindingLabel(b: SlackBinding): string {

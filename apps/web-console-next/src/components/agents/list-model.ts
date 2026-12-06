@@ -12,7 +12,7 @@ import type { AgentSummary, AgentTemplate } from "@saas/contracts/agents";
 
 export type ListTab = "all" | "live" | "drafts";
 export type StatusFacet = "live" | "draft" | "unpublished";
-export type AnswerFacet = "mention" | "all" | "dm" | "command" | "none";
+export type AnswerFacet = "mention" | "all" | "dm" | "command" | "relay" | "none";
 
 export interface ListFilter {
   tab: ListTab;
@@ -34,6 +34,7 @@ export const ANSWER_LABELS: Record<AnswerFacet, string> = {
   all: "Every message",
   dm: "Direct messages",
   command: "Slash command",
+  relay: "Relay",
   none: "Not in Slack yet",
 };
 
@@ -81,7 +82,7 @@ export function facetCounts(agents: readonly Agent[], tab: ListTab): {
   answers: Record<AnswerFacet, number>;
 } {
   const status: Record<StatusFacet, number> = { live: 0, draft: 0, unpublished: 0 };
-  const answers: Record<AnswerFacet, number> = { mention: 0, all: 0, dm: 0, command: 0, none: 0 };
+  const answers: Record<AnswerFacet, number> = { mention: 0, all: 0, dm: 0, command: 0, relay: 0, none: 0 };
   for (const a of agents) {
     if (!inTab(a, tab)) continue;
     for (const s of statusFacets(a)) status[s]++;

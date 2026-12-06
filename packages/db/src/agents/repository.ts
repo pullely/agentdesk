@@ -184,7 +184,8 @@ function mapInstallation(r: SqlRow): SlackInstallation {
   };
 }
 
-export type BindingTrigger = "mention" | "all" | "command" | "dm";
+/** "relay" (SR-5): present in the channel for a relay, never answering by itself. */
+export type BindingTrigger = "mention" | "all" | "command" | "dm" | "relay";
 
 export interface SlackBinding {
   id: string;

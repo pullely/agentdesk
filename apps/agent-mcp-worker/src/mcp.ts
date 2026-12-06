@@ -1,9 +1,10 @@
-import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, type McpClient } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createRelaysRepository, type McpClient } from "@saas/db/agents";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { authorize, parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { clientFromAccessToken } from "./oauth.js";
 import { postApprovalCard } from "./approvals.js";
+import { RELAY_SCOPED, RELAY_TOOLS, runRelayTool, startRelay } from "./relays.js";
 import { BUILDER_TOOLS, builderTool, describeChange, isBuilderTool, resolveBuilderAgent, runBuilderTool } from "./builder.js";
 import { agentSummary, grantedTools, NeedsApproval, promptCancel, promptStatus, publicAgentId, runTool, ToolError, TOOLS, type Agent, type ToolDef } from "./tools.js";
 
@@ -14,6 +15,9 @@ import { agentSummary, grantedTools, NeedsApproval, promptCancel, promptStatus, 
 // the token), the agent's capability for the tool must be on, and the call
 // is recorded as a run in the agent's Runs.
 
+
+/** The agent tools, and the relay tools (SR-5). */
+const ALL_TOOLS: ToolDef[] = [...TOOLS, ...RELAY_TOOLS];
 export const PROTOCOL_VERSION = "2025-06-18";
 /** Posts (and post requests) a client may make per minute, per design §7. */
 export const POSTS_PER_MINUTE = 10;
@@ -113,7 +117,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       return respond(rpcResult(msg.id, {}));
     case "tools/list": {
       // A tool is offered when at least one granted agent allows its capability.
-      const offered = TOOLS.filter((t) => t.capability === null || agents.some((a) => capsOf.get(a.projectId)![t.capability!] !== "off"));
+      const offered = ALL_TOOLS.filter((t) => t.capability === null || agents.some((a) => capsOf.get(a.projectId)![t.capability!] !== "off"));
       const list = offered.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
       // The agents' own granted tools, under their own names (tools.use).
       const seen = new Set(list.map((t) => t.name));
@@ -133,7 +137,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
       const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
-      const def: ToolDef = TOOLS.find((t) => t.name === name) ?? { name, capability: "tools.use", write: true, description: "", inputSchema: {} };
+      const def: ToolDef = ALL_TOOLS.find((t) => t.name === name) ?? { name, capability: "tools.use", write: true, description: "", inputSchema: {} };
       if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(name)) return respond(rpcError(msg.id, -32602, `Unknown tool: ${name}`));
       if (name === "agent_list") return respond(rpcResult(msg.id, textResult(agents.map((a) => agentSummary(a, capsOf.get(a.projectId)!)))));
       if (name === "approval_status") {
@@ -152,6 +156,24 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
         }
       }
       if (isBuilderTool(name)) return respond(rpcResult(msg.id, await builderCall(env, { repo, mcp, orgId, client }, name, args)));
+
+      // A relay's update, question or end (SR-5): this connection's own relay,
+      // as its agent, while the connection may still post as that agent. The
+      // relay was approved once at relay_start where posting asks first.
+      if (RELAY_SCOPED.has(name)) {
+        try {
+          const id = parsePublicId(String(args.relay ?? ""), "rly");
+          const relay = id ? await createRelaysRepository(db).getRelay(orgId, client.id, id) : null;
+          if (!relay) return respond(rpcResult(msg.id, textResult("No such relay for this connection.", true)));
+          if (!agents.some((a) => a.projectId === relay.projectId) || capsOf.get(relay.projectId)!["slack.post"] === "off") {
+            return respond(rpcResult(msg.id, textResult("This connection can no longer post as that relay's agent.", true)));
+          }
+          return respond(rpcResult(msg.id, textResult(await runRelayTool(env, { repo, db, orgId, client }, name, args))));
+        } catch (e) {
+          if (!(e instanceof ToolError)) console.error("agent-mcp: relay tool failed", (e as Error).message);
+          return respond(rpcResult(msg.id, textResult(e instanceof ToolError ? e.message : "The call failed.", true)));
+        }
+      }
 
       // Which agent: named, or the only one.
       const want = typeof args.agent === "string" ? args.agent.trim() : "";
@@ -207,7 +229,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       }
       if (mode === "approve" && def.write) return askFirst(`${agent.name} asks first before ${name}.`);
       try {
-        const out = await runTool(env, { repo, mcp, prompts: createPromptsRepository(db), orgId, client, agents }, agent, name, input);
+        const out = name === "relay_start" ? await startRelay(env, { repo, mcp, db, orgId, client }, agent, input) : await runTool(env, { repo, mcp, prompts: createPromptsRepository(db), orgId, client, agents }, agent, name, input);
         if (!runtimeBacked) await record("completed", "allow", { input, output: def.write ? out : "(read)" });
         return respond(rpcResult(msg.id, textResult(out)));
       } catch (e) {
