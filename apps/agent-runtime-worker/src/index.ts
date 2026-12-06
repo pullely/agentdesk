@@ -7,10 +7,22 @@ import { threadName, type SlackTurn } from "./thread-agent.js";
 import { handleMcpDoor } from "./mcp-door.js";
 
 export { ThreadAgent } from "./thread-agent.js";
+export { AgentStore } from "./agent-store.js";
 
 // agent-runtime-worker — internal only (workers_dev off): reached by
 // slack-gateway-worker (POST /internal/turn → the thread's ThreadAgent) and
-// bots-worker (POST /internal/playground, the draft config, no Slack).
+// bots-worker (POST /internal/playground, the draft config, no Slack), and
+// the agent's datastore (POST /internal/store → its AgentStore, DS-2).
+
+const TENANT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+function isTenantId(v: unknown): v is string {
+  return typeof v === "string" && TENANT_ID_RE.test(v);
+}
+
+/** An agent's AgentStore name: its org, then its project (the DO tenancy rule). */
+export function agentStoreName(orgId: string, projectId: string): string {
+  return `${orgId}:${projectId}`;
+}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -28,6 +40,7 @@ export default {
             gateway: env.AI_GATEWAY_ID ?? null,
             vault: Boolean(env.VAULT_KEK_V1),
             threads: Boolean(env.THREAD_AGENT),
+            store: Boolean(env.AGENT_STORE),
             connectors: Boolean(env.CONNECTORS_WORKER),
           },
           requestId,
@@ -59,6 +72,20 @@ export default {
           method: "POST",
           body: JSON.stringify({ approvalId: body.approvalId, approved: body.approved, slackUserId: body.slackUserId }),
         });
+        return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
+      }
+
+      // The agent's datastore (agentdesk-agent-datastore DS-2): one call to its
+      // AgentStore. The caller has run the access check and passes the limits.
+      if (request.method === "POST" && pathname === "/internal/store") {
+        if (!env.AGENT_STORE) return fail("internal_error", "AgentStore not bound", 503, requestId);
+        const body = await readJson<{ orgId?: unknown; projectId?: unknown; op?: unknown }>(request);
+        if (!body || !isTenantId(body.orgId) || !isTenantId(body.projectId) || typeof body.op !== "string") {
+          return invalid(requestId, { body: ["orgId, projectId and op are required"] });
+        }
+        const { orgId, projectId, ...call } = body;
+        const stub = env.AGENT_STORE.get(env.AGENT_STORE.idFromName(agentStoreName(orgId, projectId)));
+        const res = await stub.fetch("https://agent-store/call", { method: "POST", body: JSON.stringify(call) });
         return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
       }
 

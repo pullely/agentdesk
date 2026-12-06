@@ -5,6 +5,8 @@ export interface Env {
   AI?: Ai;
   /** One ThreadAgent per org:project:team:channel:thread_ts. */
   THREAD_AGENT?: DurableObjectNamespace;
+  /** One AgentStore per agent (org_id:project_id): the agent's datastore (DS-2). */
+  AGENT_STORE?: DurableObjectNamespace;
   /** connectors-worker: MCP tool discovery and calls (AD-6). */
   CONNECTORS_WORKER?: Fetcher;
   /** The AI Gateway every model call goes through (agentdesk-<env>). */

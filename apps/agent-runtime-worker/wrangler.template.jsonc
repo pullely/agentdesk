@@ -19,9 +19,15 @@
   },
   "ai": { "binding": "AI" },
   "durable_objects": {
-    "bindings": [{ "name": "THREAD_AGENT", "class_name": "ThreadAgent" }]
+    "bindings": [
+      { "name": "THREAD_AGENT", "class_name": "ThreadAgent" },
+      { "name": "AGENT_STORE", "class_name": "AgentStore" }
+    ]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] },
+    { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
+  ],
   "env": {
     "dev": {
       "vars": {
@@ -29,9 +35,15 @@
       },
       "ai": { "binding": "AI" },
       "durable_objects": {
-        "bindings": [{ "name": "THREAD_AGENT", "class_name": "ThreadAgent" }]
+        "bindings": [
+          { "name": "THREAD_AGENT", "class_name": "ThreadAgent" },
+          { "name": "AGENT_STORE", "class_name": "AgentStore" }
+        ]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] }]
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] },
+        { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
+      ]
     },
     "stage": {
       "workers_dev": false,
@@ -49,9 +61,15 @@
         }
       ],
       "durable_objects": {
-        "bindings": [{ "name": "THREAD_AGENT", "class_name": "ThreadAgent" }]
+        "bindings": [
+          { "name": "THREAD_AGENT", "class_name": "ThreadAgent" },
+          { "name": "AGENT_STORE", "class_name": "AgentStore" }
+        ]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] }],
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] },
+        { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
+      ],
       "services": [
         { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-stage" }
       ]
@@ -72,9 +90,15 @@
         }
       ],
       "durable_objects": {
-        "bindings": [{ "name": "THREAD_AGENT", "class_name": "ThreadAgent" }]
+        "bindings": [
+          { "name": "THREAD_AGENT", "class_name": "ThreadAgent" },
+          { "name": "AGENT_STORE", "class_name": "AgentStore" }
+        ]
       },
-      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] }],
+      "migrations": [
+        { "tag": "v1", "new_sqlite_classes": ["ThreadAgent"] },
+        { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
+      ],
       "services": [
         { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-prod" }
       ]
