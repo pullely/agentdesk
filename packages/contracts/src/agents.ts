@@ -200,6 +200,43 @@ export interface SlackInstallation {
   createdAt: string;
 }
 
+/** SR-2: a Slack account linked to an agentdesk person. */
+export interface SlackPersonLink {
+  teamId: string;
+  slackUserId: string;
+  /** The person's subject id (usr_…). */
+  person: string;
+  linkedAt: string;
+  /** The signed-in person's own link (in the admin list only). */
+  you?: boolean;
+}
+
+/** SR-2: the org's private management channel, where admins approve requests. */
+export interface SlackManagementChannel {
+  teamId: string;
+  channelId: string;
+  name: string | null;
+  createdByApp: boolean;
+  updatedAt: string;
+}
+
+export interface SlackAdmin {
+  managementChannel: SlackManagementChannel | null;
+  /** The shared app lacks groups:write in every workspace: reinstall to make the channel. */
+  needsReinstall: boolean;
+  isAdmin: boolean;
+  /** An admin sees every link; anyone else sees their own. */
+  links: SlackPersonLink[];
+}
+
+export interface SlackLinkTicket {
+  org: string;
+  teamId: string;
+  teamName: string | null;
+  slackUserId: string;
+  expiresAt: string;
+}
+
 export interface SlackBinding {
   teamId: string;
   /** "" = the bot's DMs. */

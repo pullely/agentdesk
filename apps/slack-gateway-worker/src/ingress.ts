@@ -1,5 +1,6 @@
 import { answeredBlocks, clickTurnText, parsePromptValue, PROMPT_ACTION_ID } from "@saas/agent-core/prompts";
 import { isValidSlackRequest } from "@saas/agent-core/slack";
+import { handleLinkCommand } from "./management.js";
 import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
@@ -195,6 +196,8 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
   const inst = v.inst;
   if (!inst || inst.status !== "active" || !inst.botTokenSecretId) return Response.json({ response_type: "ephemeral", text: "agentdesk is not connected to this workspace." });
   const [slug, ...rest] = (form.get("text") ?? "").trim().split(/\s+/);
+  // SR-2: `/agent link` links this Slack account to an agentdesk person.
+  if (slug?.toLowerCase() === "link" && rest.length === 0 && form.get("user_id")) return handleLinkCommand(env, inst, form.get("user_id")!);
   const question = rest.join(" ").trim();
   if (!slug || !question) return Response.json({ response_type: "ephemeral", text: "Usage: /agent <bot> <question>" });
   const binding = await v.repo.resolveCommand(inst.orgId, inst.teamId, slug.toLowerCase());

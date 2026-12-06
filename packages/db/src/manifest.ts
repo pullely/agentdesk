@@ -282,5 +282,14 @@ export const manifest: MigrationManifest = {
       description:
         "A per-connection limit on building agents over MCP (AD-45): builder calls that change or run something, counted per minute",
     },
+    {
+      id: "310_slack_admin_links",
+      context: "agents",
+      path: "310_slack_admin_links/up.sql",
+      checksum:
+        "2c903ae8d70e905511adc804535d2ae5f59fef1d8ff5fc1d3497fd3a586a052b",
+      description:
+        "Slack accounts linked to agentdesk people, one-time link tickets, and each org's private management channel (SR-2)",
+    },
   ],
 };

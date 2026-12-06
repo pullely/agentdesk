@@ -4,6 +4,7 @@ import type { Env } from "./env.js";
 import { handleCommand, handleEvents, handleInteractivity } from "./ingress.js";
 import { AGENT_INGRESS, handleAgentApp, handleAgentAppCallback, isAgentAppRoute } from "./agent-app.js";
 import { manifest } from "./manifest.js";
+import { handleManagement, isManagementRoute } from "./management.js";
 
 // slack-gateway-worker — public ingress for Slack (its own workers.dev host,
 // not behind api-edge) plus the authenticated installation and binding
@@ -44,6 +45,7 @@ export default {
         if (request.method === "POST" && kind === "interactivity") return await handleInteractivity(request, env, ctx);
       }
       if (isAgentAppRoute(pathname)) return await handleAgentApp(request, env, requestId);
+      if (isManagementRoute(pathname)) return await handleManagement(request, env, requestId);
       if (isAdminRoute(pathname)) return await handleAdmin(request, env, requestId);
       return fail("not_found", `Route not found: ${pathname}`, 404, requestId);
     } catch (err) {

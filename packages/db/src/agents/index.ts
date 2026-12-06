@@ -2,3 +2,4 @@ export * from "./repository.js";
 export * from "./vault.js";
 export * from "./mcp.js";
 export * from "./prompts.js";
+export * from "./slack-admin.js";
