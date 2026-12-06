@@ -547,6 +547,46 @@ export function createAgentsRepository(db: SqlExecutor) {
       );
       return (await this.getProfile(input.orgId, input.projectId))!;
     },
+    // ── avatars (AD-48) ────────────────────────────────────
+    /**
+     * The public avatar route's one read: is `projectId` an active agent, and
+     * does it have an uploaded image. Null when there is no such agent.
+     */
+    async avatarForPublic(projectId: string): Promise<{ upload: { contentType: string; bytesB64: string; sha256: string } | null } | null> {
+      const { rows } = await db.execute(
+        `SELECT p.id, a.content_type, a.bytes_b64, a.sha256
+           FROM projects_projects p LEFT JOIN agent_avatars a ON a.project_id = p.id AND a.org_id = p.org_id
+          WHERE p.id = $1 AND p.status = 'active'`,
+        [projectId],
+      );
+      const r = rows[0];
+      if (!r) return null;
+      return { upload: r.bytes_b64 ? { contentType: String(r.content_type), bytesB64: String(r.bytes_b64), sha256: String(r.sha256) } : null };
+    },
+    async putAvatar(input: { orgId: string; projectId: string; contentType: string; bytesB64: string; byteLength: number; sha256: string }): Promise<void> {
+      await db.execute(
+        `INSERT INTO agent_avatars (project_id, org_id, content_type, bytes_b64, byte_length, sha256, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (project_id) DO UPDATE SET content_type = excluded.content_type, bytes_b64 = excluded.bytes_b64,
+           byte_length = excluded.byte_length, sha256 = excluded.sha256, updated_at = excluded.updated_at
+         WHERE agent_avatars.org_id = excluded.org_id`,
+        [input.projectId, input.orgId, input.contentType, input.bytesB64, input.byteLength, input.sha256, now()],
+      );
+    },
+    async deleteAvatar(orgId: string, projectId: string): Promise<void> {
+      await db.execute(`DELETE FROM agent_avatars WHERE org_id = $1 AND project_id = $2`, [orgId, projectId]);
+    },
+    /** Point the profile at an avatar (or none), creating the profile under `displayName` if it has none. */
+    async setProfileAvatar(input: { orgId: string; projectId: string; displayName: string; avatarUrl: string | null }): Promise<BotProfile> {
+      const t = now();
+      await db.execute(
+        `INSERT INTO bots_profiles (project_id, org_id, display_name, avatar_url, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $5)
+         ON CONFLICT (project_id) DO UPDATE SET avatar_url = excluded.avatar_url, updated_at = excluded.updated_at
+         WHERE bots_profiles.org_id = excluded.org_id`,
+        [input.projectId, input.orgId, input.displayName, input.avatarUrl, t],
+      );
+      return (await this.getProfile(input.orgId, input.projectId))!;
+    },
     /** Give the agent a profile named `displayName` if it has none; one statement, never overwrites. */
     async ensureProfile(input: { orgId: string; projectId: string; displayName: string }): Promise<void> {
       const t = now();

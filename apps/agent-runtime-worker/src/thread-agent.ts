@@ -5,7 +5,7 @@ import { normalizeOnly, normalizeOptions, promptBlocks, promptExpiry } from "@sa
 import { createPromptsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import type { Env } from "./env.js";
-import { loadBot, repoFor, runTurn, type ConfigChoice, type LoadedBot, type TurnResult } from "./engine.js";
+import { botIdentity, loadBot, repoFor, runTurn, type ConfigChoice, type LoadedBot, type TurnResult } from "./engine.js";
 import { slackClient, type SlackClient } from "./slack-api.js";
 import type { PendingApproval } from "@saas/agent-core";
 
@@ -342,8 +342,9 @@ export class ThreadAgent extends DurableObject<Env> {
     });
   }
 
+  /** The agent's name and icon: its own avatar, else its generated one (AD-48). */
   private identity(bot: LoadedBot): { username: string; icon_url?: string } {
-    return { username: bot.displayName, ...(bot.avatarUrl ? { icon_url: bot.avatarUrl } : {}) };
+    return botIdentity(bot, this.env.PUBLIC_API_ORIGIN);
   }
 
   /**

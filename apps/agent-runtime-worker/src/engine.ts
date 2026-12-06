@@ -24,7 +24,8 @@ import {
 } from "@saas/db/agents";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
-import { recordAudit } from "@saas/worker-kit";
+import { effectiveAvatarUrl } from "@saas/contracts/avatar";
+import { recordAudit, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { mcpToolsFor } from "./mcp.js";
 
@@ -63,6 +64,12 @@ export async function loadBot(repo: AgentsRepository, orgId: string, projectId: 
     avatarUrl: profile?.avatarUrl ?? null,
     grants,
   };
+}
+
+/** How the agent posts on the shared app: its name, and its avatar or the generated one (AD-48). */
+export function botIdentity(bot: Pick<LoadedBot, "displayName" | "avatarUrl" | "version">, apiOrigin: string | undefined): { username: string; icon_url?: string } {
+  const icon = effectiveAvatarUrl(bot.avatarUrl, apiOrigin, toPublicId("prj", bot.version.projectId));
+  return { username: bot.displayName, ...(icon ? { icon_url: icon } : {}) };
 }
 
 export interface TurnInput {

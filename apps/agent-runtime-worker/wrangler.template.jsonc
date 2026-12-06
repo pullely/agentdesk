@@ -37,6 +37,7 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "stage",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
         "AI_GATEWAY_ID": "agentdesk-stage"
       },
       "ai": { "binding": "AI" },
@@ -59,6 +60,7 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "prod",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
         "AI_GATEWAY_ID": "agentdesk-prod"
       },
       "ai": { "binding": "AI" },

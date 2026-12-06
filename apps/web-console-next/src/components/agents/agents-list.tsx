@@ -11,7 +11,7 @@ import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { agentColor, initials } from "./identity";
+import { AgentAvatar } from "./agent-avatar";
 import { NewAgentGallery } from "./new-agent-gallery";
 import {
   ANSWER_LABELS,
@@ -233,9 +233,7 @@ export function AgentsList({ orgId, orgSlug, startOpen = false }: { orgId: strin
                     >
                       <td className="px-3 py-2.5">
                         <Link href={`/orgs/${orgSlug}/agents/${a.id}`} className="flex items-center gap-2.5 focus:outline-none" onClick={(e) => e.stopPropagation()}>
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[13px] font-semibold text-white" style={{ background: agentColor(a.id) }}>
-                            {initials(a.name)}
-                          </span>
+                          <AgentAvatar id={a.id} avatarUrl={a.avatarUrl} className="h-8 w-8" />
                           <span className="min-w-0">
                             <span className="block truncate font-semibold">{a.name}</span>
                             {a.description ? <span className="block max-w-[240px] truncate text-[13px] text-muted-foreground">{a.description}</span> : null}

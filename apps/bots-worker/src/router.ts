@@ -19,6 +19,7 @@ import {
   unavailable,
 } from "@saas/worker-kit";
 import { agentRoutes } from "./agents.js";
+import { AVATAR_PATH, avatarRoutes, isUploadedAvatarFor, servePublicAvatar } from "./avatar.js";
 import type { Env } from "./env.js";
 import { publicGrant, publicProfile, publicRun, publicVersion } from "./mappers.js";
 
@@ -59,6 +60,10 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
   if (url.pathname === "/health") {
     return ok({ status: "ok", service: "bots-worker", environment: env.ENVIRONMENT ?? "unknown", runtime: Boolean(env.AGENT_RUNTIME) }, requestId);
   }
+  // AD-48: the one route with no session — an agent's avatar, read-only, for
+  // Slack's icon_url and <img> tags. Unknown ids answer 404.
+  const avatar = url.pathname.match(AVATAR_PATH);
+  if (avatar) return servePublicAvatar(request, env, avatar[1]!, url, requestId);
   const actor = actorOf(request);
   if (!actor) return unauthenticated(requestId);
   if (!env.PLATFORM_DB) return unavailable(requestId);
@@ -89,6 +94,7 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
     request,
     [
       ...agentRoutes(env, repo, db, actor, requestId, request),
+      ...avatarRoutes(env, repo, request, requestId, gate, audit),
       [
         // Every agent's runs the actor may read (AD-16): run.read is asked per agent.
         "GET",
@@ -150,12 +156,15 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
           if (body?.avatarUrl && !/^https:\/\/\S+$/.test(body.avatarUrl)) fields.avatarUrl = ["an https URL"];
           if (body?.description && body.description.length > 500) fields.description = ["at most 500 characters"];
           if (Object.keys(fields).length) return invalid(requestId, fields);
+          const avatarUrl = body?.avatarUrl ?? null;
+          // An uploaded image is kept only while the profile points at it (AD-48).
+          if (!isUploadedAvatarFor(avatarUrl, g.projectId)) await repo.deleteAvatar(g.orgId, g.projectId);
           const profile = await repo.upsertProfile({
             orgId: g.orgId,
             projectId: g.projectId,
             displayName,
             description: body?.description ?? null,
-            avatarUrl: body?.avatarUrl ?? null,
+            avatarUrl,
           });
           await audit(g.orgId, "bot.profile.updated", g.projectId, { displayName });
           return ok(publicProfile(profile), requestId);

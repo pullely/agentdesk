@@ -1,0 +1,33 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-48
+  title: "Agent avatars: a generated bot for every agent, and uploads"
+spec:
+  goal: "Every agent has an avatar: an uploaded image, an https URL, or else a generated bot figure on a colour picked from its project id. Avatars are served as images at a public, read-only path so Slack's icon_url can fetch them, every shared-app post uses one, and the console lets a person upload, reset or paste an avatar."
+  affects:
+    - "packages/contracts/**"
+    - "packages/db/src/agents/**"
+    - "packages/db/src/manifest.ts"
+    - "packages/db/src/migrations/380_agent_avatars/**"
+    - "packages/sdk/src/**"
+    - "apps/bots-worker/**"
+    - "apps/api-edge/src/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "apps/web-console-next/src/components/agents/**"
+    - "tests/contracts/**"
+    - "tests/bots-worker/**"
+    - "tests/api-edge/**"
+    - "tests/agent-runtime-worker/**"
+    - "tests/agent-mcp-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the colour function is stable per project id and every palette colour is at least 4.5:1 against the white figure (test)"
+    - "the generated avatar is a valid 128x128 PNG (signature, IHDR, IDAT inflates, IEND, CRCs) showing the bot on the agent's colour (test)"
+    - "PUT …/bot/avatar accepts PNG, JPEG, WebP and GIF up to 256 KB checked by magic bytes, refuses others, and DELETE resets to the generated one; both audited (test)"
+    - "GET|HEAD /v1/avatars/<prj>.png answers without a session, 404 for an unknown agent, and nothing else becomes public (test)"
+    - "shared-app posts from agent-runtime and agent-mcp fall back to the generated avatar URL (test)"
+    - "after deploy, the stage public avatar URL of an agent answers 200 image/png"
+  gates: []

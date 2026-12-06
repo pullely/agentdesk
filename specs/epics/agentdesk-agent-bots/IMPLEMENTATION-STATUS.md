@@ -178,6 +178,47 @@ Design §7c. A **prompt** is a question with 2–5 buttons posted as an agent (`
 
 Departures: the click for an MCP prompt is read from `agent_prompts` (`inbox_list kind:action` queries it) rather than an `agent_inbox` row, which would have needed rebuilding that table for its CHECK; the built-in is named `askChoice` like the others, not `ask_choice`.
 
+## AD-48 — agent avatars
+
+Every agent has an avatar. With none set it is generated: a bot (antenna,
+head, two eyes, mouth, shoulders) in white on a colour picked from its
+project id — the console's existing agent palette, now ten colours, each
+4.5:1 against white. The figure and the colour function live once in
+`@saas/contracts/avatar`; bots-worker rasterizes it to a 128×128 PNG
+(signed-distance anti-aliasing, zlib from `CompressionStream("deflate")`,
+no dependency), the console draws the same shapes as SVG.
+
+- **Public route.** `GET|HEAD /v1/avatars/prj_….png` on api-edge, no session,
+  forwarded to bots-worker: the upload with its own content type, else the
+  generated PNG; 404 for an id that is no active agent; nothing else is
+  public. `?v=` of the current image (`g1` for generated, the upload's
+  sha256 prefix) is cached a week, `immutable`; any other `?v=` five minutes.
+- **Upload.** `PUT …/projects/{p}/bot/avatar` (`bot.config.write`, like the
+  profile update): PNG, JPEG, WebP or GIF, at most 256 KB, checked by magic
+  bytes against the declared type. Stored in `agent_avatars` (migration
+  380); the profile's `avatarUrl` becomes the public URL with `?v=`.
+  `DELETE` the same path resets to the generated one. Audited as
+  `bot.avatar.uploaded` / `bot.avatar.reset`. A profile update that points
+  the avatar anywhere else drops the stored upload.
+- **Posting.** agent-runtime (`botIdentity`) and agent-mcp (`voiceFor`) post
+  on the shared app with the agent's avatar, else the generated PNG URL on
+  `PUBLIC_API_ORIGIN` (a new var, stage and prod, on bots, agent-runtime and
+  agent-mcp Workers).
+- **Console.** Configure → Details (desktop and phone) shows the avatar with
+  *Upload image* (type, size and magic-byte check before sending, a preview
+  while it uploads), *Reset to generated*, and *or paste an https URL*. An
+  upload or reset saves at once; a pasted URL saves with the draft. The
+  agents list, the builder header and the "In Slack" summary show the
+  avatar in place of the initials tile.
+
+Departures: the bytes are base64 in a TEXT column (`bytes_b64`), not a BLOB —
+the shared SQL executor binds objects as JSON and D1 returns BLOBs in more
+than one shape; 256 KB stays well under D1's 2 MB row limit. An agent's own
+Slack app (AD-17) posts with that app's icon, which Slack does not let an
+API set, so slack-gateway's own-app paths are unchanged. `agent_list` over
+MCP does not expose the avatar (it reads no profile today; not worth a read
+per agent).
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The

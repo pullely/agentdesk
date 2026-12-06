@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
-import { agentColor, initials } from "../identity";
+import { AgentAvatar } from "../agent-avatar";
 import { saveDraft, withSavedDraft } from "../save-draft";
 import { editedViaClient } from "../builder-mcp";
 import { ConfigureList, ConfigureSection, SubTabs, bindingsKey, grantsKey, type ConfigForm } from "./configure";
@@ -198,7 +198,15 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
   };
 
   const publishLabel = data.draft ? (live ? `Publish v${data.draft.version}` : "Publish") : "Published";
-  const configure = { orgId, projectId, form, setForm, keys: validKeys, onDelete: remove, summaries };
+  // An upload or reset is saved at once (AD-48): the saved form and the form
+  // both take the new avatar, so it is not an unsaved edit.
+  const onAvatarSaved = (avatarUrl: string) => {
+    setBase((b) => ({ ...b, avatar: avatarUrl }));
+    setForm((f) => ({ ...f, avatar: avatarUrl }));
+    queryClient.setQueryData<Bot>(botKey, (old) => (old?.profile ? { ...old, profile: { ...old.profile, avatarUrl: avatarUrl || null } } : old));
+    void queryClient.invalidateQueries({ queryKey: ["agents", "list", orgId] });
+  };
+  const configure = { orgId, projectId, form, setForm, keys: validKeys, onDelete: remove, summaries, onAvatarSaved };
 
   const runCount = runs.data ? (runs.data.length >= 50 ? "50+" : String(runs.data.length)) : null;
 
@@ -212,9 +220,7 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
         >
           <ArrowLeft className="h-4 w-4" />
         </Link>
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-sm font-semibold text-white" style={{ background: agentColor(projectId) }}>
-          {initials(form.name)}
-        </span>
+        <AgentAvatar id={projectId} avatarUrl={form.avatar} className="h-10 w-10 rounded-lg" />
         <div className="min-w-0 flex-1 basis-[180px]">
           <h1 className="truncate text-2xl font-bold leading-tight md:hidden">{form.name || "New agent"}</h1>
           <input
@@ -301,6 +307,7 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
                 className="sticky top-4 hidden xl:block"
                 projectId={projectId}
                 name={form.name}
+                avatarUrl={form.avatar}
                 description={form.description}
                 rows={[
                   { section: "model", label: "Model", value: summaries.model },

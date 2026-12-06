@@ -3,7 +3,8 @@
 import * as React from "react";
 import type { McpServer, ModelKey, SlackBinding, ToolGrant } from "@saas/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, ChevronRight, Plus, Search, Trash2, Wrench } from "lucide-react";
+import { Check, ChevronRight, ImageUp, Plus, RotateCcw, Search, Trash2, Wrench } from "lucide-react";
+import { AVATAR_CONTENT_TYPES, AVATAR_MAX_BYTES, checkAvatarUpload, isUploadedAvatarUrl } from "@saas/contracts/avatar";
 import { cn } from "@/lib/cn";
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
@@ -15,6 +16,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { useToast } from "@/components/ui/toast";
 import { ModeSegments } from "./mode-segments";
 import { OwnAppCard } from "./panels";
+import { AgentAvatar } from "../agent-avatar";
 import {
   PROMPT_VARIABLES,
   SECTIONS,
@@ -54,6 +56,8 @@ export interface ConfigureProps {
   onDelete: () => void;
   /** One line per section: the panel header, the phone rows. */
   summaries: Record<SectionId, string>;
+  /** An avatar upload or reset was saved: its new URL, or "" for the generated one (AD-48). */
+  onAvatarSaved?: (avatarUrl: string) => void;
 }
 
 /* ---------- desktop: sub-tabs and one section at a time (CR-7) ---------- */
@@ -184,17 +188,10 @@ export function ConfigureList(props: ConfigureProps) {
           <span className="text-base">Name</span>
           <input value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} className={inline} aria-label="Name in Slack" />
         </label>
-        <label className={rowCls}>
+        <div className="space-y-2 px-4 py-3">
           <span className="text-base">Avatar</span>
-          <input
-            value={form.avatar}
-            onChange={(e) => setForm((f) => ({ ...f, avatar: e.target.value }))}
-            placeholder="https://…"
-            inputMode="url"
-            className={inline}
-            aria-label="Avatar URL (https)"
-          />
-        </label>
+          <AvatarField {...props} />
+        </div>
         <RowButton label="Description" value={form.description || "Not set"} onClick={() => setOpen("description")} />
       </Group>
       <Group label="How it works">
@@ -260,7 +257,92 @@ function RowButton({ label, value, onClick }: { label: string; value: string; on
 
 const fieldCls = "w-full rounded-md border border-input bg-card px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
 
-function DetailsFields({ form, setForm }: ConfigureProps) {
+/**
+ * The avatar (AD-48): the current one (the generated bot when none is set),
+ * Upload image, Reset to generated, and an https URL as the second choice.
+ * An upload or reset is saved at once; a pasted URL is saved with the draft.
+ */
+function AvatarField({ orgId, projectId, form, setForm, onAvatarSaved }: ConfigureProps) {
+  const { client } = useSession();
+  const { toast } = useToast();
+  const fileRef = React.useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState<"upload" | "reset" | null>(null);
+  const uploaded = isUploadedAvatarUrl(form.avatar, projectId);
+  React.useEffect(() => () => (preview ? URL.revokeObjectURL(preview) : undefined), [preview]);
+
+  const upload = async (file: File) => {
+    if (file.size > AVATAR_MAX_BYTES) return toast({ kind: "error", title: "Image too large", description: "An avatar is at most 256 KB." });
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const check = checkAvatarUpload(file.type, bytes);
+    if (!check.ok) return toast({ kind: "error", title: "Not uploaded", description: `The avatar must be ${check.reason}.` });
+    setPreview(URL.createObjectURL(file));
+    setBusy("upload");
+    const r = await wrap(() => client.agents.uploadAvatar(orgId, projectId, bytes, check.contentType));
+    setBusy(null);
+    setPreview(null);
+    if (!r.ok) return toast({ kind: "error", title: "Not uploaded", description: r.error.message });
+    onAvatarSaved?.(r.data.avatarUrl ?? "");
+    toast({ kind: "success", title: "Avatar uploaded" });
+  };
+
+  const reset = async () => {
+    setBusy("reset");
+    const r = await wrap(() => client.agents.resetAvatar(orgId, projectId));
+    setBusy(null);
+    if (!r.ok) return toast({ kind: "error", title: "Not reset", description: r.error.message });
+    onAvatarSaved?.("");
+    toast({ kind: "success", title: "Back to the generated avatar" });
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3">
+        {preview ? (
+          <img src={preview} alt="" aria-hidden className="h-14 w-14 shrink-0 rounded-lg object-cover opacity-70" />
+        ) : (
+          <AgentAvatar id={projectId} avatarUrl={form.avatar} className="h-14 w-14 rounded-lg" />
+        )}
+        <div className="flex flex-wrap gap-2">
+          <input
+            ref={fileRef}
+            type="file"
+            accept={AVATAR_CONTENT_TYPES.join(",")}
+            className="hidden"
+            aria-label="Avatar image"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file) void upload(file);
+            }}
+          />
+          <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()} loading={busy === "upload"} disabled={busy !== null}>
+            <ImageUp /> Upload image
+          </Button>
+          {form.avatar ? (
+            <Button type="button" variant="ghost" size="sm" onClick={reset} loading={busy === "reset"} disabled={busy !== null}>
+              <RotateCcw /> Reset to generated
+            </Button>
+          ) : null}
+        </div>
+      </div>
+      <p className="text-[13px] text-muted-foreground">
+        {form.avatar ? (uploaded ? "Uploaded image." : "Image from a URL.") : "Generated from the agent — a bot on its own colour."} PNG, JPEG, WebP or GIF, up to 256 KB. Slack shows it
+        when the agent posts.
+      </p>
+      <Input
+        aria-label="Avatar URL (https)"
+        inputMode="url"
+        value={uploaded ? "" : form.avatar}
+        onChange={(e) => setForm((f) => ({ ...f, avatar: e.target.value }))}
+        placeholder="or paste an https URL"
+      />
+    </div>
+  );
+}
+
+function DetailsFields(props: ConfigureProps) {
+  const { form, setForm } = props;
   const set = <K extends keyof ConfigForm>(k: K) => (v: ConfigForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   return (
     <>
@@ -269,10 +351,10 @@ function DetailsFields({ form, setForm }: ConfigureProps) {
           <Label htmlFor="agent-name">Name in Slack</Label>
           <Input id="agent-name" value={form.name} onChange={(e) => set("name")(e.target.value)} />
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="agent-avatar">Avatar URL (https)</Label>
-          <Input id="agent-avatar" value={form.avatar} onChange={(e) => set("avatar")(e.target.value)} placeholder="https://…" />
-        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label>Avatar</Label>
+        <AvatarField {...props} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="agent-description">Description</Label>

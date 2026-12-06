@@ -1,12 +1,9 @@
-// An agent's mark: a stable colour from its id, and its initials.
-// CR-2: each is at least 4.5:1 against the white initials.
-const COLORS = ["#B34E00", "#1E7E34", "#6E44C8", "#0051C3", "#9A3B00", "#00708A"];
+// An agent's mark: a stable colour from its id, and its initials. The colour
+// is the one the generated avatar uses (AD-48, @saas/contracts/avatar); each
+// is at least 4.5:1 against white (CR-2).
+import { avatarColor } from "@saas/contracts/avatar";
 
-export function agentColor(id: string): string {
-  let h = 0;
-  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return COLORS[h % COLORS.length]!;
-}
+export const agentColor = avatarColor;
 
 export function initials(name: string): string {
   const w = name.trim().split(/\s+/);

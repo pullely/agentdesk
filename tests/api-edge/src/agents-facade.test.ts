@@ -1,4 +1,4 @@
-import { agentsTarget, handleConnectorsCallback, isConnectorsCallback } from "@api-edge/agents-facade";
+import { agentsTarget, handleConnectorsCallback, handlePublicAvatar, isConnectorsCallback, isPublicAvatar } from "@api-edge/agents-facade";
 
 // agentdesk: the agents route table, and the one public route (AD-9) — the
 // MCP connector OAuth callback, forwarded with its query and nothing else.
@@ -61,5 +61,41 @@ describe("connector OAuth callback", () => {
     expect(seen[0]!.redirect).toBe("manual");
     expect(res.status).toBe(302);
     expect(res.headers.get("location")).toBe("https://console.example/orgs/acme/connections");
+  });
+});
+
+describe("public agent avatar (AD-48)", () => {
+  const PRJ = `prj_${"a1".repeat(16)}`;
+  it("matches only an agent's avatar path; the upload route needs a session", () => {
+    expect(isPublicAvatar(`/v1/avatars/${PRJ}.png`)).toBe(true);
+    expect(isPublicAvatar(`/v1/avatars/${PRJ}.svg`)).toBe(false);
+    expect(isPublicAvatar("/v1/avatars/org_1.png")).toBe(false);
+    expect(isPublicAvatar(`/v1/avatars/${PRJ}.png/x`)).toBe(false);
+    expect(agentsTarget(`/v1/avatars/${PRJ}.png`)).toBeNull();
+    expect(agentsTarget(`/v1/organizations/org_x/projects/${PRJ}/bot/avatar`)).toBe("BOTS_WORKER");
+  });
+
+  it("forwards GET and HEAD to bots-worker with no credentials, the image as is; refuses writes", async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const env = {
+      BOTS_WORKER: {
+        fetch: async (url: string, init: RequestInit) => {
+          calls.push({ url, init });
+          return new Response(init.method === "HEAD" ? null : new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png", "cache-control": "public, max-age=300" } });
+        },
+      },
+    } as never;
+    const res = await handlePublicAvatar(new Request(`https://api.example/v1/avatars/${PRJ}.png?v=g1`, { headers: { authorization: "Bearer x", cookie: "s=1" } }), env, "req_a");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+    expect([...new Uint8Array(await res.arrayBuffer())]).toEqual([137, 80, 78, 71]);
+    expect(calls[0]!.url).toBe(`https://agents.internal/v1/avatars/${PRJ}.png?v=g1`);
+    const headers = new Headers(calls[0]!.init.headers);
+    expect(headers.get("authorization")).toBeNull();
+    expect(headers.get("x-actor-subject-id")).toBeNull();
+    expect((await handlePublicAvatar(new Request(`https://api.example/v1/avatars/${PRJ}.png`, { method: "HEAD" }), env, "req_b")).status).toBe(200);
+    expect(calls[1]!.init.method).toBe("HEAD");
+    expect((await handlePublicAvatar(new Request(`https://api.example/v1/avatars/${PRJ}.png`, { method: "PUT", body: "x" }), env, "req_c")).status).toBe(405);
   });
 });

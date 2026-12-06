@@ -68,6 +68,14 @@ export class AgentsClient {
   updateProfile(orgId: string, projectId: string, body: { displayName?: string; description?: string; avatarUrl?: string }, opts: RequestOptions = {}) {
     return this.transport.request<BotProfile>({ method: "PUT", path: `${p(orgId, projectId)}/bot`, body }, opts);
   }
+  /** Upload the agent's avatar: a PNG, JPEG, WebP or GIF of at most 256 KB (AD-48). */
+  uploadAvatar(orgId: string, projectId: string, image: Blob | ArrayBuffer | Uint8Array, contentType: string, opts: RequestOptions = {}) {
+    return this.transport.request<BotProfile>({ method: "PUT", path: `${p(orgId, projectId)}/bot/avatar`, rawBody: { contentType, data: image } }, opts);
+  }
+  /** Remove the uploaded or URL avatar: the agent shows its generated one again (AD-48). */
+  resetAvatar(orgId: string, projectId: string, opts: RequestOptions = {}) {
+    return this.transport.request<BotProfile>({ method: "DELETE", path: `${p(orgId, projectId)}/bot/avatar` }, opts);
+  }
   listVersions(orgId: string, projectId: string, opts: RequestOptions = {}) {
     return this.transport.request<BotConfigVersion[]>({ method: "GET", path: `${p(orgId, projectId)}/bot/versions` }, opts);
   }

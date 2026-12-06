@@ -20,7 +20,8 @@
     "stage": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "stage"
+        "ENVIRONMENT": "stage",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-stage.openproduct.workers.dev"
       },
       "d1_databases": [
         {
@@ -39,7 +40,8 @@
     "prod": {
       "workers_dev": false,
       "vars": {
-        "ENVIRONMENT": "prod"
+        "ENVIRONMENT": "prod",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-prod.openproduct.workers.dev"
       },
       "d1_databases": [
         {

@@ -345,5 +345,14 @@ export const manifest: MigrationManifest = {
       description:
         "Free plan holds 15 agents: raise materialized limit.projects rows from 3 (AD-47)",
     },
+    {
+      id: "380_agent_avatars",
+      context: "agents",
+      path: "380_agent_avatars/up.sql",
+      checksum:
+        "dc0a11c64a9e7a8ff3df873afbf9d691d1cd95c345f549acc31c5f6e5a9c5e0b",
+      description:
+        "An agent's uploaded avatar, served at the public avatar path (AD-48)",
+    },
   ],
 };
