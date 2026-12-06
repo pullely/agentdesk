@@ -41,12 +41,13 @@ reached over the service binding). The console approve route accepts admins.
 ### SR-4 — creating agents asks first
 
 `agent_mcp_approvals.project_id` nullable (table rebuild); `create_freely` on
-clients (consent checkbox); `builder_agent_create` ask-first otherwise; org
-approvals in the console and on cards; the relay bundle approval (template
-`relay`, binding trigger `relay`, `slack.post` allow for the client).
+clients (consent checkbox, granted only by an org admin); `builder_agent_create`
+ask-first otherwise; org approvals in the console (Connections) and on cards.
+The relay bundle approval moved to SR-6: it binds the agent with trigger
+`relay`, which SR-5 adds.
 
 **Done when**
-- tests: creation without `create_freely` waits for approval and creates on approve; with it, creates at once; the relay bundle creates the agent, binding and capability in one approval
+- tests: creation without `create_freely` waits for approval and creates on approve; with it, creates at once; only an admin can grant `create_freely`
 - on stage, asking over MCP to create an agent shows a card; approving creates it
 
 ## SR2 — the relay
@@ -66,7 +67,9 @@ questions with buttons are prompts owned by the relay.
 ### SR-6 — wait, the relay prompt, choosing the agent
 
 `wait` (design §7), `prompts/list` / `prompts/get` with `relay`,
-`instructions` text, `relay_start` choice logic and the `create` path.
+`instructions` text, `relay_start` choice logic and the `create` path: one
+approval that creates the relay agent, binds it with trigger `relay` and
+allows `slack.post` for the client (moved here from SR-4).
 
 **Done when**
 - tests: wait returns an event as soon as it lands; returns `{open:true}` small; hands over after ten minutes; answers at once when polled too soon after the hand-over; covers all open relays with no id

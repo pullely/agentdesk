@@ -26,15 +26,18 @@ function setup() {
   ins.run(DOCS, ORG, "Docs bot", "docs", "docs");
   // The person can act as Ops; Docs is view-only for them.
   const viewOnly = new Set([DOCS]);
+  // SR-4: whether the person is an org admin (may grant "create without asking").
+  const admin = { yes: true };
   const membership = { fetch: jest.fn(async () => Response.json({ data: { memberships: [] } })) } as unknown as Fetcher;
   const policy = {
     fetch: jest.fn(async (_u: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? "{}")) as { action?: string; resource?: { projectId?: string } };
+      if (body.action === "provider_key.manage") return Response.json({ data: { allow: admin.yes } });
       return Response.json({ data: { allow: !(body.action === "bot.config.write" && viewOnly.has(String(body.resource?.projectId))) } });
     }),
   } as unknown as Fetcher;
   const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: HOST, CONSOLE_URL: CONSOLE, PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy };
-  return { db, env, viewOnly };
+  return { db, env, viewOnly, admin };
 }
 
 const get = (env: Env, path: string) => worker.fetch(new Request(`https://${HOST}${path}`), env);
@@ -145,5 +148,22 @@ describe("OAuth 2.1 for MCP clients (AD-21)", () => {
     const { requestId: later } = await startFlow(env);
     db.prepare("UPDATE agent_mcp_oauth_requests SET expires_at = 0 WHERE id = ?").run(later);
     expect((await worker.fetch(asPerson("GET", consentPath(later)), env)).status).toBe(410);
+  });
+
+  it("only an org admin can let a builder connection create agents without asking (SR-4)", async () => {
+    const { db, env, admin } = setup();
+    admin.yes = false;
+    const ask = async () => {
+      const { requestId } = await startFlow(env);
+      await worker.fetch(asPerson("POST", consentPath(requestId), { approve: true, agents: [`prj_${hex(OPS)}`], builder: true, createFreely: true }), env);
+      return db.prepare("SELECT builder, create_freely FROM agent_mcp_clients ORDER BY created_at DESC, rowid DESC LIMIT 1").get();
+    };
+    expect(await ask()).toEqual({ builder: 1, create_freely: 0 });
+    admin.yes = true;
+    expect(await ask()).toEqual({ builder: 1, create_freely: 1 });
+    // Never without building.
+    const { requestId } = await startFlow(env);
+    await worker.fetch(asPerson("POST", consentPath(requestId), { approve: true, agents: [`prj_${hex(OPS)}`], createFreely: true }), env);
+    expect(db.prepare("SELECT builder, create_freely FROM agent_mcp_clients ORDER BY rowid DESC LIMIT 1").get()).toEqual({ builder: 0, create_freely: 0 });
   });
 });

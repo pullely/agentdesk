@@ -4,7 +4,7 @@ metadata:
   name: SR-6
   title: "wait, the relay prompt and choosing the agent"
 spec:
-  goal: "wait with small open replies, the ten-minute hand-over and the too-soon rule; the relay MCP prompt and instructions; relay_start choosing or offering to create the agent (design §7, §9)."
+  goal: "wait with small open replies, the ten-minute hand-over and the too-soon rule; the relay MCP prompt and instructions; relay_start choosing or offering to create the agent, the create path being one approval that creates the relay agent, binds it with trigger relay and allows posting for the client (design §5, §7, §9)."
   affects:
     - "apps/agent-mcp-worker/**"
     - "packages/**"
@@ -13,4 +13,5 @@ spec:
   doneWhen:
     - "wait returns events at once, small when open, hands over after ten minutes, answers at once when too soon (tests)"
     - "prompts/list offers relay and prompts/get returns the procedure (test)"
+    - "the relay bundle creates agent, binding and capability in one approval (test)"
   gates: []

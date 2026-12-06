@@ -57,9 +57,9 @@ async function setup() {
   const slack = { fetch: async (url: string, init?: RequestInit) => (record("slack", url, init), slackAdmin(new Request(url, init), shared as never, "req_t")) } as unknown as Fetcher;
   const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy, BOTS_WORKER: bots, SLACK_GATEWAY_WORKER: slack };
 
-  const connect = async (builder: boolean) => {
+  const connect = async (builder: boolean, createFreely = false) => {
     const key = `adk_${crypto.randomUUID().replace(/-/g, "")}${builder ? "b" : "n"}`;
-    await mcp.createClient({ orgId: ORG, name: "Claude", kind: "key", grantedBy: PERSON, allAgents: false, builder, secretHash: await sha256Hex(key), keyPrefix: key.slice(0, 10), agents: [PRJ] });
+    await mcp.createClient({ orgId: ORG, name: "Claude", kind: "key", grantedBy: PERSON, allAgents: false, builder, createFreely, secretHash: await sha256Hex(key), keyPrefix: key.slice(0, 10), agents: [PRJ] });
     return key;
   };
   return { db, repo, env, connect, playground, seen };
@@ -123,7 +123,8 @@ describe("building agents over MCP (AD-38)", () => {
 
   it("creates a blank agent, writes its draft and runs it in the playground, as the person; nothing is published", async () => {
     const { db, repo, env, connect, playground, seen } = await setup();
-    const key = await connect(true);
+    // A connection an admin let create without asking (SR-4).
+    const key = await connect(true, true);
     const created = await call(env, key, "builder_agent_create", { name: "CRM helper", description: "Answers CRM questions", systemPrompt: "You answer CRM questions." });
     expect(created.isError).toBe(false);
     expect(created.value).toMatchObject({ name: "CRM helper", status: "draft" });
@@ -148,6 +149,30 @@ describe("building agents over MCP (AD-38)", () => {
     expect((await repo.listBindings(ORG)).filter((b) => b.projectId === id)).toEqual([]);
     expect(await repo.getVersionByStatus(ORG, id, "published")).toBeNull();
     expect(seen.some((s) => /publish|rollback/.test(s.path) || s.method === "DELETE")).toBe(false);
+  });
+
+  it("creating an agent asks first (SR-4): nothing is made until it is approved, then the result names the new agent", async () => {
+    const { db, env, connect } = await setup();
+    const key = await connect(true);
+    const before = (db.prepare("SELECT COUNT(*) AS n FROM projects_projects").get() as { n: number }).n;
+    const asked = await call(env, key, "builder_agent_create", { name: "Relay bot", systemPrompt: "Relay." });
+    expect(asked.value).toMatchObject({ status: "waiting_for_approval", change: [expect.stringContaining("+ new agent “Relay bot”"), "instructions: “Relay.”"] });
+    expect((db.prepare("SELECT COUNT(*) AS n FROM projects_projects").get() as { n: number }).n).toBe(before);
+    expect(db.prepare("SELECT project_id FROM agent_mcp_approvals").get()).toEqual({ project_id: null });
+
+    // It is the org's request: listed and decided on the org's route.
+    const org = `https://edge.internal/v1/organizations/org_${hex(ORG)}/mcp/approvals`;
+    const headers = { "x-actor-subject-id": `usr_${hex(PERSON)}`, "x-actor-subject-type": "user", "content-type": "application/json" };
+    const listed = (await (await worker.fetch(new Request(org, { headers }), env)).json()) as any;
+    expect(listed.data).toEqual([expect.objectContaining({ id: asked.value.id, tool: "builder_agent_create", clientName: "Claude" })]);
+    const res = await worker.fetch(new Request(`${org}/${asked.value.id}`, { method: "POST", headers, body: JSON.stringify({ approved: true }) }), env);
+    expect(res.status).toBe(200);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM projects_projects").get() as { n: number }).n).toBe(before + 1);
+    const status = await call(env, key, "approval_status", { id: asked.value.id });
+    expect(status.value).toMatchObject({ status: "approved", result: { name: "Relay bot", status: "draft", id: expect.stringMatching(/^prj_/) } });
+    // Agent approvals are not decided on the org route.
+    const tools = await call(env, key, "builder_tools_set", { agent: "ops", tools: [{ serverId: "builtin", toolName: "getWeather", mode: "allow" }] });
+    expect((await worker.fetch(new Request(`${org}/${tools.value.id}`, { method: "POST", headers, body: JSON.stringify({ approved: true }) }), env)).status).toBe(404);
   });
 
   it("changing tools waits for the person's approval, shows the exact change, and applies only once approved", async () => {
