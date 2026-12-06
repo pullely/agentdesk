@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-47
+  title: "The free plan holds 15 agents"
+spec:
+  goal: "The free plan's limit.projects (one project per agent) is 15, not 3: new orgs get 15 on plan assignment, the fallback default is 15, and orgs already on free have their stored 3 raised to 15 by a migration."
+  affects:
+    - "apps/billing-worker/**"
+    - "apps/web-console-next/src/components/billing/**"
+    - "packages/db/src/manifest.ts"
+    - "packages/db/src/migrations/370_free_plan_projects_15/**"
+    - "tests/billing-worker/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "plan-catalog's free plan and the check-entitlement fallback give limit.projects 15 (test)"
+    - "migration 370 raises plan-derived limit.projects rows at 3 to 15 and leaves overrides alone"
+    - "after deploy, a fourth agent can be created in an org on free"
+  gates: []

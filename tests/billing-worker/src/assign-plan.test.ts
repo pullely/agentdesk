@@ -194,7 +194,7 @@ describe("assignPlanWithRepos", () => {
     const keys = state.entitlements.map((e) => e.entitlementKey).sort();
     expect(keys).toEqual(def.entitlements.map((e) => e.entitlementKey).sort());
     const proj = state.entitlements.find((e) => e.entitlementKey === "limit.projects")!;
-    expect(proj.limitValue).toBe(3);
+    expect(proj.limitValue).toBe(15);
     expect(proj.source).toBe("plan");
     expect(proj.subscriptionId).toBe(out.subscriptionId);
     // events emitted

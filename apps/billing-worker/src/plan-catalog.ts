@@ -78,7 +78,8 @@ export const PLAN_CATALOG: PlanDefinition[] = [
     priceAmountCents: 0,
     priceCurrency: "usd",
     entitlements: [
-      { entitlementKey: "limit.projects", valueType: "quantity", enabled: true, limitValue: 3 },
+      // agentdesk (AD-47): a project is an agent; the free tier holds 15.
+      { entitlementKey: "limit.projects", valueType: "quantity", enabled: true, limitValue: 15 },
       { entitlementKey: "limit.environments", valueType: "quantity", enabled: true, limitValue: 3 },
       { entitlementKey: "limit.members", valueType: "quantity", enabled: true, limitValue: 5 },
       { entitlementKey: "feature.custom_domains", valueType: "boolean", enabled: false, limitValue: null },

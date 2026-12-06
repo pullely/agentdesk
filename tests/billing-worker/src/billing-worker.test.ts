@@ -680,7 +680,7 @@ describe("decideEntitlement", () => {
 
   it("returns an allowed free-tier default for a missing bootstrap-critical limit key", async () => {
     for (const [key, limit] of [
-      ["limit.projects", 3],
+      ["limit.projects", 15],
       ["limit.environments", 3],
       ["limit.members", 5],
     ] as const) {

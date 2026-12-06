@@ -336,5 +336,14 @@ export const manifest: MigrationManifest = {
       description:
         "One reminder DM per question left open, and a relay question's expiry noted once (SR-7)",
     },
+    {
+      id: "370_free_plan_projects_15",
+      context: "billing",
+      path: "370_free_plan_projects_15/up.sql",
+      checksum:
+        "336a2167ce855b42e865baf6d6e8e7a21014f60f9be768969e48ab6795e1c318",
+      description:
+        "Free plan holds 15 agents: raise materialized limit.projects rows from 3 (AD-47)",
+    },
   ],
 };
