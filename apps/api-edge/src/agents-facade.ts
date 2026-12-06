@@ -23,6 +23,9 @@ const ROUTES: [RegExp, Target][] = [
   // slack-gateway-worker (AD-5): installations, the install URL, bindings.
   [/^\/v1\/organizations\/[^/]+\/slack\/(installations(\/[^/]+)?|install-url)$/, "SLACK_GATEWAY_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/slack\/bindings$/, "SLACK_GATEWAY_WORKER"],
+  // SR-2: Slack account links, the management channel, link tickets.
+  [/^\/v1\/organizations\/[^/]+\/slack\/(admin|management-channel|links\/[^/]+\/[^/]+)$/, "SLACK_GATEWAY_WORKER"],
+  [/^\/v1\/slack\/link-tickets\/slk_[a-f0-9]{48}$/, "SLACK_GATEWAY_WORKER"],
   // AD-17: an agent's own Slack app — manifest, create, register, install, remove.
   [/^\/v1\/organizations\/[^/]+\/agents\/[^/]+\/slack\/app(\/(register|install-url))?$/, "SLACK_GATEWAY_WORKER"],
   // connectors-worker (AD-6): the org's MCP servers.

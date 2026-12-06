@@ -2,6 +2,8 @@ export interface Env {
   ENVIRONMENT: string;
   /** This Worker's public host (Slack's request URLs and the OAuth redirect). */
   PUBLIC_HOST?: string;
+  /** The console: where a person confirms a Slack link (SR-2) and reviews an approval. */
+  CONSOLE_URL?: string;
   PLATFORM_DB?: D1Database;
   MEMBERSHIP_WORKER?: Fetcher;
   POLICY_WORKER?: Fetcher;

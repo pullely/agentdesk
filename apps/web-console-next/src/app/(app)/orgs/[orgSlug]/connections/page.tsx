@@ -13,6 +13,7 @@ import { useToast } from "@/components/ui/toast";
 import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
+import { managementView } from "@/components/agents/slack-admin";
 
 // agentdesk — the org's Agents area: Slack connections, model keys (BYOK),
 // MCP connectors. Each bot (a project) is configured on its Bot page.
@@ -42,6 +43,7 @@ function Inner({ orgId }: { orgId: string }) {
   const { client } = useSession();
   const { toast } = useToast();
   const slack = useApiQuery(["agents", "slack", orgId], () => wrap(() => client.agents.listSlackInstallations(orgId)));
+  const slackAdmin = useApiQuery(["agents", "slack-admin", orgId], () => wrap(() => client.agents.slackAdmin(orgId)));
   const keys = useApiQuery(["agents", "keys", orgId], () => wrap(() => client.agents.listModelKeys(orgId)));
   const connectors = useApiQuery(["agents", "connectors", orgId], () => wrap(() => client.agents.listConnectors(orgId)));
 
@@ -65,6 +67,20 @@ function Inner({ orgId }: { orgId: string }) {
     setApp({ apiAppId: "", teamId: "", botToken: "", signingSecret: "" });
     toast({ kind: "success", title: `Connected ${r.data.teamName ?? r.data.teamId}` });
     slack.reload();
+  };
+  // SR-2: the private management channel, made again when it was archived or never made.
+  const makeChannel = async () => {
+    const r = await wrap(() => client.agents.setManagementChannel(orgId, {}));
+    if (!r.ok) return toast({ kind: "error", title: "Could not create the channel", description: r.error.message });
+    toast({ kind: "success", title: `Created #${r.data.name ?? "agentdesk-admins"}` });
+    slackAdmin.reload();
+  };
+  const unlinkMe = async () => {
+    const own = slackAdmin.data?.links.find((l) => l.you);
+    if (!own) return;
+    const r = await wrap(() => client.agents.unlinkSlack(orgId, own.teamId, own.slackUserId));
+    if (!r.ok) return toast({ kind: "error", title: "Could not unlink", description: r.error.message });
+    slackAdmin.reload();
   };
   const removeInstall = async (i: SlackInstallation) => {
     const r = await wrap(() => client.agents.removeSlackInstallation(orgId, `${i.teamId}`));
@@ -178,6 +194,21 @@ function Inner({ orgId }: { orgId: string }) {
           ) : (
             <p className="text-sm text-muted-foreground">{slack.loading ? "Loading…" : slack.error ? slack.error.message : "No Slack workspace connected yet."}</p>
           )}
+          {slackAdmin.data ? (
+            <div className="space-y-2 rounded-md border p-3 text-sm">
+              <p className="font-medium">Management channel</p>
+              <p className="text-muted-foreground">{managementView(slackAdmin.data).channel}</p>
+              <div className="flex flex-wrap items-center gap-2">
+                {managementView(slackAdmin.data).action === "reinstall" ? <Button size="sm" variant="outline" onClick={addToSlack}>Reinstall the Slack app</Button> : null}
+                {managementView(slackAdmin.data).action === "create" ? <Button size="sm" variant="outline" onClick={makeChannel}>Create #agentdesk-admins</Button> : null}
+              </div>
+              <p className="text-muted-foreground">{managementView(slackAdmin.data).mine}</p>
+              {slackAdmin.data.links.some((l) => l.you) ? <Button size="sm" variant="ghost" onClick={unlinkMe}>Unlink my Slack account</Button> : null}
+              {slackAdmin.data.isAdmin && slackAdmin.data.links.length > 0 ? (
+                <p className="text-xs text-muted-foreground">{slackAdmin.data.links.length} linked Slack account{slackAdmin.data.links.length === 1 ? "" : "s"} in this organization.</p>
+              ) : null}
+            </div>
+          ) : null}
           <details className="rounded-md border p-3">
             <summary className="cursor-pointer text-sm font-medium">Register a Slack app you created</summary>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">

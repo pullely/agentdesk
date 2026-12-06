@@ -19,6 +19,7 @@ import {
 } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { signState, verifyState } from "./state.js";
+import { onInstalled } from "./management.js";
 
 // The authenticated half (through api-edge): an org's Slack installations,
 // the shared app's "Add to Slack" URL and its OAuth callback, a registered
@@ -35,6 +36,8 @@ export const SHARED_SCOPES = [
   "chat:write.customize",
   "commands",
   "users:read",
+  // SR-2: the private management channel (create it, invite admins).
+  "groups:write",
 ];
 
 const INSTALLS = /^\/v1\/organizations\/([^/]+)\/slack\/installations$/;
@@ -251,6 +254,7 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
     scope?: string;
     team?: { id?: string; name?: string };
     enterprise?: { id?: string } | null;
+    authed_user?: { id?: string };
   };
   if (!o.ok || !o.app_id || !o.access_token || !o.team?.id) return page("Slack refused the install.", 400);
   const repo = createAgentsRepository(createSqlExecutor(env.PLATFORM_DB));
@@ -259,7 +263,7 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
   const existing = await repo.getInstallation(o.app_id, o.team.id);
   if (existing && existing.orgId !== state.orgId && existing.status === "active") return page("This Slack workspace is already connected to another agentdesk organization.", 409);
   const tokenId = await createVault(repo, ring).put(state.orgId, "slack_bot_token", o.access_token);
-  await repo.upsertInstallation({
+  const inst = await repo.upsertInstallation({
     apiAppId: o.app_id,
     teamId: o.team.id,
     orgId: state.orgId,
@@ -282,6 +286,12 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
     subjectId: `${o.app_id}:${o.team.id}`,
     payload: { mode: "shared", teamId: o.team.id },
   });
+  // SR-2: link the installer to the Slack user who approved it; make the management channel.
+  try {
+    await onInstalled(env, createSqlExecutor(env.PLATFORM_DB), inst, { slackUserId: o.authed_user?.id ?? null, personId: state.actor });
+  } catch (e) {
+    console.error("slack-gateway: management channel setup failed", (e as Error).message);
+  }
   if (state.returnTo && /^https:\/\//.test(state.returnTo)) return Response.redirect(state.returnTo, 302);
   return page(`agentdesk is connected to ${o.team.name ?? "your Slack workspace"}. You can close this tab.`);
 }

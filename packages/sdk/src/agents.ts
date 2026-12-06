@@ -15,6 +15,10 @@ import type {
   PlaygroundResponse,
   SlackBinding,
   SlackInstallation,
+  SlackAdmin,
+  SlackLinkTicket,
+  SlackManagementChannel,
+  SlackPersonLink,
   AgentMcp,
   AgentMcpClient,
   McpCapabilityMode,
@@ -144,6 +148,23 @@ export class AgentsClient {
   }
   removeSlackInstallation(orgId: string, teamId: string, opts: RequestOptions = {}) {
     return this.transport.request<{ teamId: string; revoked: number }>({ method: "DELETE", path: `${o(orgId)}/slack/installations/${encodeURIComponent(teamId)}` }, opts);
+  }
+  // ── SR-2: Slack account links and the management channel ──
+  slackAdmin(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<SlackAdmin>({ method: "GET", path: `${o(orgId)}/slack/admin` }, opts);
+  }
+  /** Point at a private channel the app is in, or (no channelId) make agentdesk-admins again. */
+  setManagementChannel(orgId: string, body: { teamId?: string; channelId?: string }, opts: RequestOptions = {}) {
+    return this.transport.request<SlackManagementChannel>({ method: "PUT", path: `${o(orgId)}/slack/management-channel`, body }, opts);
+  }
+  unlinkSlack(orgId: string, teamId: string, slackUserId: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ teamId: string; slackUserId: string; unlinked: boolean }>({ method: "DELETE", path: `${o(orgId)}/slack/links/${encodeURIComponent(teamId)}/${encodeURIComponent(slackUserId)}` }, opts);
+  }
+  peekSlackLink(ticket: string, opts: RequestOptions = {}) {
+    return this.transport.request<SlackLinkTicket>({ method: "GET", path: `/v1/slack/link-tickets/${encodeURIComponent(ticket)}` }, opts);
+  }
+  claimSlackLink(ticket: string, opts: RequestOptions = {}) {
+    return this.transport.request<SlackPersonLink & { org: string; invitedToManagementChannel: boolean }>({ method: "POST", path: `/v1/slack/link-tickets/${encodeURIComponent(ticket)}` }, opts);
   }
   // ── an agent's own Slack app (AD-17) ─────────────────────
   getAgentSlackApp(orgId: string, agentId: string, opts: RequestOptions = {}) {

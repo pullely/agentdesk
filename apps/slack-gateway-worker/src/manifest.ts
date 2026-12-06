@@ -17,7 +17,7 @@ export function manifest(env: Env, host: string) {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
       bot_user: { display_name: "agentdesk", always_online: true },
       slash_commands: [
-        { command: "/agent", url: `${base}/slack/commands`, description: "Ask one of your agentdesk bots", usage_hint: "<bot> <question>", should_escape: false },
+        { command: "/agent", url: `${base}/slack/commands`, description: "Ask one of your agentdesk bots", usage_hint: "<bot> <question> | link", should_escape: false },
       ],
     },
     oauth_config: {
