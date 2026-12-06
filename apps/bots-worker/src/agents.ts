@@ -1,5 +1,5 @@
 import { BUILTIN_SERVER_ID } from "@saas/agent-core/refs";
-import type { AgentsRepository, GrantRow, SlackBinding } from "@saas/db/agents";
+import { createAgentMcpRepository, type AgentsRepository, type GrantRow, type SlackBinding } from "@saas/db/agents";
 import type { SqlExecutor } from "@saas/db/d1";
 import { actorUuid, authorize, fail, invalid, list, notFound, ok, parsePublicId, readJson, recordAudit, toPublicId, type Actor } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -84,6 +84,15 @@ export const TEMPLATES: AgentTemplateDef[] = [
     ].join("\n"),
     grants: [{ serverName: "github", toolName: "*", mode: "allow" }],
   },
+  // SR-8 (agentdesk-slack-relay): speaks for Claude sessions in their relay threads; never answers by itself.
+  {
+    id: "relay",
+    name: "Claude relay",
+    description: "Posts a Claude session's progress and questions in Slack, and brings the answers back.",
+    tools: "No tools: it relays",
+    prompt: "",
+    grants: [],
+  },
   { id: "blank", name: "Start from scratch", description: "Your own instructions and tools.", tools: "No tools yet", prompt: "", grants: [] },
 ];
 
@@ -158,8 +167,8 @@ export async function createAgent(env: Env, repo: AgentsRepository, db: SqlExecu
   if (ch) {
     const teams = new Set((await repo.listInstallations(orgId)).filter((i) => i.status === "active").map((i) => i.teamId));
     if (!ch.teamId || !teams.has(ch.teamId)) fields.channel = ["a Slack workspace connected to this organization"];
-    else if (!["mention", "all", "dm", "command"].includes(String(ch.trigger))) fields.channel = ["trigger is mention, all, dm or command"];
-    else if ((ch.trigger === "mention" || ch.trigger === "all") && !/^[CG][A-Z0-9]{4,}$/.test(ch.channelId ?? "")) fields.channel = ["a channel id (C…)"];
+    else if (!["mention", "all", "dm", "command", "relay"].includes(String(ch.trigger))) fields.channel = ["trigger is mention, all, dm, command or relay"];
+    else if ((ch.trigger === "mention" || ch.trigger === "all" || ch.trigger === "relay") && !/^[CG][A-Z0-9]{4,}$/.test(ch.channelId ?? "")) fields.channel = ["a channel id (C…)"];
   }
   if (Object.keys(fields).length) return invalid(requestId, fields);
 
@@ -211,6 +220,8 @@ export async function createAgent(env: Env, repo: AgentsRepository, db: SqlExecu
       // The channel is taken by another agent; the agent exists without it.
     }
   }
+  // A relay agent exists to post for MCP sessions in their own threads (SR-8).
+  if (template!.id === "relay") await createAgentMcpRepository(db).setCapabilities(orgId, projectId, { "slack.post": "allow" });
   await recordAudit(db, { actor, requestId, orgId, projectId, type: "agent.created", source: "bots-worker", subjectKind: "project", subjectId: projectId, payload: { template: template!.id, grants: grants.length } });
   return ok({ id: projectPublic, name, template: template!.id, status: "draft" }, requestId, 201);
 }

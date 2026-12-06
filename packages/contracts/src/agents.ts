@@ -186,6 +186,26 @@ export interface AgentMcpApproval {
   input: Record<string, unknown>;
   requestedAt: string;
 }
+/** SR-8: a Claude session's thread in Slack, as an agent. */
+export interface AgentRelay {
+  id: string;
+  title: string;
+  status: "open" | "paused" | "stopped" | "ended";
+  statusLine: string | null;
+  agent: string;
+  agentName: string | null;
+  client: string;
+  clientName: string | null;
+  teamId: string;
+  channelId: string;
+  threadTs: string;
+  openQuestions: number;
+  /** The session handed over to scheduled checks (waiting a while). */
+  waiting: boolean;
+  lastActivityAt: string;
+  createdAt: string;
+}
+
 /** SR-4: a request that belongs to the org (creating an agent), decided by the connector or an admin. */
 export type OrgMcpApproval = AgentMcpApproval;
 export interface AgentMcp {

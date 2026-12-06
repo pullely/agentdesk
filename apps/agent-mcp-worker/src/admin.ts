@@ -1,4 +1,4 @@
-import { createAgentMcpRepository, createAgentsRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createRelaysRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { actorOf, actorUuid, authorize, dispatch, fail, invalid, list, notFound, ok, parsePublicId, readJson, recordAudit, toPublicId, unauthenticated, unavailable } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -20,10 +20,12 @@ const ORG_CLIENT = /^\/v1\/organizations\/([^/]+)\/mcp\/clients\/([^/]+)$/;
 // SR-4: requests that belong to no agent yet (creating one).
 const ORG_APPROVALS = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals$/;
 const ORG_APPROVAL = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals\/([^/]+)$/;
+// SR-8: the org's relays (Claude sessions' threads in Slack).
+const ORG_RELAYS = /^\/v1\/organizations\/([^/]+)\/mcp\/relays$/;
 const MODES: McpMode[] = ["off", "allow", "approve"];
 
 export function isAdminRoute(pathname: string): boolean {
-  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT, ORG_APPROVALS, ORG_APPROVAL].some((re) => re.test(pathname));
+  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT, ORG_APPROVALS, ORG_APPROVAL, ORG_RELAYS].some((re) => re.test(pathname));
 }
 
 export const publicClient = (c: McpClient) => ({
@@ -152,6 +154,44 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
           const d = await decideMcpApproval(env, db, { orgId: g.orgId, projectId: g.projectId, approvalId: id, approved: body.approved, personSubject: actor.subjectId, via: "console", requestId });
           if (!d.ok) return d.code === "not_found" ? notFound(requestId) : fail(d.code, d.message, d.code === "forbidden" ? 403 : 409, requestId);
           return ok({ id: m[3], status: d.status, ...(d.status === "approved" ? { result: d.result } : {}) }, requestId);
+        },
+      ],
+      [
+        "GET",
+        ORG_RELAYS,
+        async (m) => {
+          const orgId = parsePublicId(m[1], "org");
+          if (!orgId || !(await authorize(env, actor, "project.list", { orgId }, requestId))) return notFound(requestId);
+          const relays = await createRelaysRepository(db).listRelays(orgId, { limit: 50 });
+          const [clients, agents] = await Promise.all([mcp.listClients(orgId), repo.listAgents(orgId)]);
+          const clientName = new Map(clients.map((c) => [c.id, c.name]));
+          const agentName = new Map(agents.map((a) => [a.projectId, a.displayName ?? a.name]));
+          const openBy = new Map<string, number>();
+          if (relays.length) {
+            const marks = relays.map((_, i) => `$${i + 1}`).join(", ");
+            const counted = await db.execute(`SELECT asked_by, COUNT(*) AS n FROM agent_prompts WHERE status = 'open' AND asked_by IN (${marks}) GROUP BY asked_by`, relays.map((r) => `relay:${r.id}`));
+            for (const r of counted.rows) openBy.set(String(r.asked_by), Number(r.n));
+          }
+          return list(
+            relays.map((r) => ({
+              id: toPublicId("rly", r.id),
+              title: r.title,
+              status: r.status,
+              statusLine: r.statusLine,
+              agent: publicAgentId(r.projectId),
+              agentName: agentName.get(r.projectId) ?? null,
+              client: toPublicId("mcc", r.clientId),
+              clientName: clientName.get(r.clientId) ?? null,
+              teamId: r.teamId,
+              channelId: r.channelId,
+              threadTs: r.threadTs,
+              openQuestions: openBy.get(`relay:${r.id}`) ?? 0,
+              waiting: Boolean(r.handoverAt),
+              lastActivityAt: r.lastEventAt ?? r.createdAt,
+              createdAt: r.createdAt,
+            })),
+            requestId,
+          );
         },
       ],
       [

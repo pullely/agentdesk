@@ -309,6 +309,17 @@ describe("bots-worker (AD-3)", () => {
       expect(mine.channels).toEqual([{ teamId: "T00001", channelId: "C00009", runs: "published", trigger: "mention", commandSlug: null }]);
     });
 
+    it("makes a Claude relay agent: bound with trigger relay beside another agent, allowed to post over MCP (SR-8)", async () => {
+      const { env, repo, db } = setup();
+      await repo.upsertInstallation({ apiAppId: "A1", teamId: "T00001", orgId: ORG_A, enterpriseId: null, teamName: "Acme", mode: "shared", projectId: null, botUserId: "B1", botTokenSecretId: null, signingSecretId: null, scopes: "" });
+      await call(env, "POST", `${orgBase}/agents`, { name: "Answers", template: "blank", channel: { teamId: "T00001", channelId: "C00009", trigger: "mention" } });
+      const r = await call(env, "POST", `${orgBase}/agents`, { name: "Deploy relay", template: "relay", channel: { teamId: "T00001", channelId: "C00009", trigger: "relay" } });
+      expect(r.status).toBe(201);
+      const projectId = r.json.data.id.slice(4).replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
+      expect((await repo.listBindings(ORG_A, projectId))[0]).toMatchObject({ channelId: "C00009", trigger: "relay" });
+      expect(db.prepare("SELECT mode FROM agent_mcp_capabilities WHERE project_id = ? AND capability = 'slack.post'").get(projectId)).toEqual({ mode: "allow" });
+    });
+
     it("validates the name, the template and the channel", async () => {
       const { env } = setup();
       let r = await call(env, "POST", `${orgBase}/agents`, { name: "", template: "nope" });
@@ -337,7 +348,7 @@ describe("bots-worker (AD-3)", () => {
     it("lists the templates", async () => {
       const { env } = setup();
       const r = await call(env, "GET", `${orgBase}/agent-templates`);
-      expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "release", "blank"]);
+      expect(r.json.data.map((t: any) => t.id)).toEqual(["sre", "support", "docs", "release", "relay", "blank"]);
     });
   });
 

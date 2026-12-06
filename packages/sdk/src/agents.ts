@@ -16,6 +16,7 @@ import type {
   SlackBinding,
   SlackInstallation,
   OrgMcpApproval,
+  AgentRelay,
   SlackAdmin,
   SlackLinkTicket,
   SlackManagementChannel,
@@ -218,6 +219,10 @@ export class AgentsClient {
   }
   decideOrgMcpApproval(orgId: string, approvalId: string, approved: boolean, opts: RequestOptions = {}) {
     return this.transport.request<{ id: string; status: "approved" | "denied"; result?: unknown }>({ method: "POST", path: `${o(orgId)}/mcp/approvals/${encodeURIComponent(approvalId)}`, body: { approved } }, opts);
+  }
+  /** SR-8: the org's relays, newest activity first. */
+  listRelays(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<AgentRelay[]>({ method: "GET", path: `${o(orgId)}/mcp/relays` }, opts);
   }
   listMcpClients(orgId: string, opts: RequestOptions = {}) {
     return this.transport.request<AgentMcpClient[]>({ method: "GET", path: `${o(orgId)}/mcp/clients` }, opts);
