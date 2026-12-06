@@ -3,6 +3,7 @@ import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { authorize, parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { clientFromAccessToken } from "./oauth.js";
+import { postApprovalCard } from "./approvals.js";
 import { BUILDER_TOOLS, builderTool, describeChange, isBuilderTool, resolveBuilderAgent, runBuilderTool } from "./builder.js";
 import { agentSummary, grantedTools, NeedsApproval, promptCancel, promptStatus, publicAgentId, runTool, ToolError, TOOLS, type Agent, type ToolDef } from "./tools.js";
 
@@ -177,6 +178,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
       };
       const askFirst = async (why: string) => {
         const approval = await mcp.createApproval({ orgId, projectId: agent.projectId, clientId: client.id, tool: name, input });
+        await postApprovalCard(env, db, approval, client, agent.name);
         await record("suspended", "approve", { input, approval: toPublicId("mca", approval.id) });
         return respond(
           rpcResult(
@@ -184,7 +186,7 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
             textResult({
               status: "waiting_for_approval",
               id: toPublicId("mca", approval.id),
-              message: `${why} The person who connected ${client.name} approves it on ${agent.name}'s MCP tab in agentdesk. Check with approval_status.`,
+              message: `${why} The person who connected ${client.name}, or an org admin, approves it on ${agent.name}'s MCP tab in agentdesk or in the Slack management channel. Check with approval_status.`,
             }),
           ),
         );
@@ -248,11 +250,12 @@ async function builderCall(
       const input = { ...args, agent: agent.publicId };
       const change = await describeChange(env, { repo, orgId, client }, name, agent.projectId, input);
       const approval = await mcp.createApproval({ orgId, projectId: agent.projectId, clientId: client.id, tool: name, input: { ...input, change } });
+      await postApprovalCard(env, createSqlExecutor(env.PLATFORM_DB!), approval, client, agent.name);
       return textResult({
         status: "waiting_for_approval",
         id: toPublicId("mca", approval.id),
         change,
-        message: `Changing ${agent.name}'s ${name === "builder_tools_set" ? "tools" : "channels"} always asks first. The person who connected ${client.name} approves it on ${agent.name}'s MCP tab in agentdesk. Check with approval_status.`,
+        message: `Changing ${agent.name}'s ${name === "builder_tools_set" ? "tools" : "channels"} always asks first. The person who connected ${client.name}, or an org admin, approves it on ${agent.name}'s MCP tab in agentdesk or in the Slack management channel. Check with approval_status.`,
       });
     }
     return textResult(await runBuilderTool(env, { repo, orgId, client }, name, args));

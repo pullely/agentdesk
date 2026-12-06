@@ -1,10 +1,10 @@
-import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, MCP_CAPABILITIES, type McpCapability, type McpClient, type McpMode } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { actorOf, actorUuid, authorize, dispatch, fail, invalid, list, notFound, ok, parsePublicId, readJson, recordAudit, toPublicId, unauthenticated, unavailable } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { sha256Hex } from "./mcp.js";
-import { isBuilderTool, runBuilderTool } from "./builder.js";
-import { publicAgentId, runTool, ToolError } from "./tools.js";
+import { decideMcpApproval } from "./approvals.js";
+import { publicAgentId } from "./tools.js";
 
 // The MCP tab (through api-edge): what MCP clients may do with an agent, its
 // API keys, the clients that can act as it, and the posts waiting for their
@@ -135,45 +135,19 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
         },
       ],
       [
-        // Decide an ask-first call. Only the person who connected the client.
+        // Decide an ask-first call: the person who connected the client, or
+        // an org admin (SR-3, design §4) — the same rule as a Slack card.
         "POST",
         APPROVAL,
         async (m) => {
           const g = await agentGate(m);
           const id = parsePublicId(m[3], "mca");
           if (!g || !id) return notFound(requestId);
-          const approval = await mcp.getApproval(g.orgId, id);
-          if (!approval || approval.projectId !== g.projectId) return notFound(requestId);
-          const client = await mcp.getClient(g.orgId, approval.clientId);
-          if (!client || client.revokedAt) return fail("conflict", "That client was revoked", 409, requestId);
-          if (client.grantedBy !== actorUuid(actor)) return fail("forbidden", "Only the person who connected this client can approve its calls", 403, requestId);
-          if (approval.status !== "pending") return fail("conflict", `Already ${approval.status}`, 409, requestId);
           const body = await readJson<{ approved?: boolean }>(request);
           if (typeof body?.approved !== "boolean") return invalid(requestId, { approved: ["true or false"] });
-          if (!body.approved) {
-            await mcp.decideApproval(g.orgId, id, { status: "denied", by: actorUuid(actor) });
-            await audit(g.orgId, g.projectId, "agent.mcp.call_denied", id, { tool: approval.tool });
-            return ok({ id: m[3], status: "denied" }, requestId);
-          }
-          // Claim it first, so a double click cannot post twice.
-          if (!(await mcp.decideApproval(g.orgId, id, { status: "approved", by: actorUuid(actor), result: { pending: true } }))) return fail("conflict", "Already decided", 409, requestId);
-          const project = (await repo.projectInOrg(g.orgId, g.projectId))!;
-          let result: unknown;
-          try {
-            if (isBuilderTool(approval.tool)) {
-              // A tool or channel change (AD-38): applied as the connecting
-              // person, who is the one approving it, and only if the
-              // connection still holds the builder permission.
-              if (!client.builder) throw new ToolError("That connection can no longer build agents.");
-              const { change: _shown, ...input } = approval.input as Record<string, unknown>;
-              result = await runBuilderTool(env, { repo, orgId: g.orgId, client }, approval.tool, { ...input, agent: publicAgentId(g.projectId) }, { approved: true });
-            } else result = await runTool(env, { repo, mcp, prompts: createPromptsRepository(db), orgId: g.orgId, client, agents: [] }, { projectId: g.projectId, publicId: publicAgentId(g.projectId), name: project.name, slug: project.slug }, approval.tool, approval.input, { approved: true });
-          } catch (e) {
-            result = { error: e instanceof ToolError ? e.message : "The call failed." };
-          }
-          await db.execute(`UPDATE agent_mcp_approvals SET result_json = $3 WHERE org_id = $1 AND id = $2`, [g.orgId, id, JSON.stringify(result)]);
-          await audit(g.orgId, g.projectId, "agent.mcp.call_approved", id, { tool: approval.tool });
-          return ok({ id: m[3], status: "approved", result }, requestId);
+          const d = await decideMcpApproval(env, db, { orgId: g.orgId, projectId: g.projectId, approvalId: id, approved: body.approved, personSubject: actor.subjectId, via: "console", requestId });
+          if (!d.ok) return d.code === "not_found" ? notFound(requestId) : fail(d.code, d.message, d.code === "forbidden" ? 403 : 409, requestId);
+          return ok({ id: m[3], status: d.status, ...(d.status === "approved" ? { result: d.result } : {}) }, requestId);
         },
       ],
       [

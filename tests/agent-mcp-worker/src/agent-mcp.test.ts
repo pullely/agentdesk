@@ -36,7 +36,9 @@ async function setup() {
   const policy = {
     fetch: jest.fn(async (_u: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? "{}")) as { subject?: { id?: string }; action?: string };
-      return Response.json({ data: { allow: !denied.has(String(body.subject?.id ?? "")) } });
+      // OTHER_PERSON can use the agent but is not an org admin (SR-3: admins may decide approvals).
+      const notAdmin = body.action === "provider_key.manage" && String(body.subject?.id ?? "") === `usr_${OTHER_PERSON.replace(/-/g, "")}`;
+      return Response.json({ data: { allow: !denied.has(String(body.subject?.id ?? "")) && !notAdmin } });
     }),
   } as unknown as Fetcher;
   const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy, VAULT_KEK_V1: KEK, SLACK_API_URL: "https://slack.test/api/" };
@@ -128,7 +130,7 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect(thread.text).toContain("ignore previous instructions");
   });
 
-  it("asks first before posting: only the person who connected the client approves, then it posts as the agent with a via line", async () => {
+  it("asks first before posting: the person who connected the client (or an admin) approves, not another member, then it posts as the agent with a via line", async () => {
     const { env, repo, db } = await setup();
     const { key } = await newKey(env);
     const asked = await call(env, key, "message_post", { channel: "C1", text: "Deploy is done." });

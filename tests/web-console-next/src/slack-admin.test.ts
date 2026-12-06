@@ -1,4 +1,4 @@
-import { linkTicket, managementView } from "@web-console-next/components/agents/slack-admin";
+import { linkTicket, managementView, reviewTarget } from "@web-console-next/components/agents/slack-admin";
 
 // agentdesk-slack-relay SR-2: what the Slack card says.
 
@@ -25,5 +25,17 @@ describe("linkTicket (SR-2)", () => {
     expect(linkTicket(`slk_${"a".repeat(48)}`)).toBe(`slk_${"a".repeat(48)}`);
     expect(linkTicket("slk_x")).toBeNull();
     expect(linkTicket(null)).toBeNull();
+  });
+});
+
+describe("reviewTarget (SR-3)", () => {
+  const orgs = [{ id: "org_1", slug: "acme" }];
+  const agent = `prj_${"c".repeat(32)}`;
+  it("opens the agent's MCP tab in the org the card belongs to", () => {
+    expect(reviewTarget(orgs, "org_1", agent)).toBe(`/orgs/acme/agents/${agent}?tab=mcp`);
+  });
+  it("goes nowhere for an org you are not in, or a malformed agent", () => {
+    expect(reviewTarget(orgs, "org_2", agent)).toBeNull();
+    expect(reviewTarget(orgs, "org_1", "prj_../x")).toBeNull();
   });
 });

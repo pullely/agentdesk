@@ -1,6 +1,6 @@
 import { answeredBlocks, clickTurnText, parsePromptValue, PROMPT_ACTION_ID } from "@saas/agent-core/prompts";
 import { isValidSlackRequest } from "@saas/agent-core/slack";
-import { handleLinkCommand } from "./management.js";
+import { handleApprovalCardClick, handleLinkCommand } from "./management.js";
 import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
@@ -272,6 +272,12 @@ export async function handleInteractivity(request: Request, env: Env, ctx: Execu
   const promptAction = payload.actions?.find((a) => a.action_id?.startsWith(PROMPT_ACTION_ID));
   if (promptAction) {
     ctx.waitUntil(handlePromptClick(env, ctx, inst, payload, promptAction).catch((e) => console.error("slack-gateway: prompt click failed", (e as Error).message)));
+    return text("");
+  }
+  // SR-3: a card in the management channel.
+  const cardAction = payload.actions?.find((a) => a.action_id === "agentdesk_mcp_approve" || a.action_id === "agentdesk_mcp_deny");
+  if (cardAction) {
+    ctx.waitUntil(handleApprovalCardClick(env, inst, payload, cardAction).catch((e) => console.error("slack-gateway: approval card click failed", (e as Error).message)));
     return text("");
   }
   const action = payload.actions?.find((a) => a.action_id?.startsWith("agentdesk_approval"));

@@ -1,4 +1,7 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+import { createSqlExecutor } from "@saas/db/d1";
 import { fail, ok, requestIdOf } from "@saas/worker-kit";
+import { decideMcpApproval, type Decision } from "./approvals.js";
 import { handleAdmin, isAdminRoute } from "./admin.js";
 import type { Env } from "./env.js";
 import { handleMcp, PROTOCOL_VERSION } from "./mcp.js";
@@ -29,3 +32,17 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+/**
+ * SR-3: deciding an approval from a Slack card. A named entrypoint is
+ * reachable only over a service binding (slack-gateway-worker's), never from
+ * this Worker's public host. The gateway has already checked the click came
+ * from the org's own workspace and maps the Slack user to a linked person;
+ * the rule on who may decide is applied here, as for the console.
+ */
+export class McpApprovals extends WorkerEntrypoint<Env> {
+  async decide(input: { orgId: string; approvalId: string; approved: boolean; personSubject: string }): Promise<Decision> {
+    if (!this.env.PLATFORM_DB) return { ok: false, code: "conflict", message: "agentdesk is not available right now." };
+    return decideMcpApproval(this.env, createSqlExecutor(this.env.PLATFORM_DB), { ...input, via: "slack", requestId: crypto.randomUUID() });
+  }
+}
