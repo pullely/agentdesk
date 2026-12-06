@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-2
+  title: "The AgentStore Durable Object"
+spec:
+  goal: "The item logic in packages/agent-core/src/datastore (key and store-name rules, size, JSON Merge Patch, increment and append at paths, the where compiler with bound parameters, cursors, the secret check) and the AgentStore SQLite Durable Object in agent-runtime-worker (items, changes, meta; get, put, update, delete, list, stores, delete-store; compare-and-set; expiry and change-log pruning by alarm; the per-agent write rate; limits passed in by the caller), bound as AGENT_STORE for every env and reached at POST /internal/store (design §2, §3, §6, §12)."
+  affects:
+    - "packages/agent-core/**"
+    - "apps/agent-runtime-worker/**"
+    - "tooling/wire/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "put, get, update, delete and list round-trip; if_version conflicts return the current version; if_version 0 only creates (tests)"
+    - "increment and append are atomic and refuse wrong types; where and prefix filter and page with a cursor; a scan stops at 1,000 rows with a cursor (tests)"
+    - "expired items read as absent and the alarm deletes them; over-size values, over-limit counts and secret-looking values are refused (tests)"
+    - "tooling/wire renders the AGENT_STORE binding and the v2 DO migration for dev, stage and prod"
+    - "on stage, agent-runtime-worker /health reports the store bound"
+  gates: []

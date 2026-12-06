@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-10
+  title: "Store changes as relay events"
+spec:
+  goal: "Migration 430_agent_store_watches (agent_store_watches; agent_relay_events rebuilt to allow kind store); store_watch and store_unwatch under store.read; the DO writes store events after the commit for matching watches, skipping the writer's own client and collapsing repeats on one key; wait renders them without the value (design §10)."
+  affects:
+    - "packages/db/**"
+    - "packages/agent-core/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "a watched change becomes one store event that wait returns; the watcher's own write does not; a prefix filters (tests)"
+    - "five quick writes on one key give one event; a watch ends with its relay; no event carries the value (tests)"
+    - "the rebuild keeps every relay event (test); migration 430 is registered with its checksum"
+    - "on stage, a relay watching drafts gets the change someone made in the Data tab from wait"
+  gates: []

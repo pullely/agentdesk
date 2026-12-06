@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-5
+  title: "MCP store tools and capabilities"
+spec:
+  goal: "Migration 400_mcp_store_capabilities rebuilds agent_mcp_capabilities to allow store.read and store.write (defaults allow and approve); store_list_stores, store_get, store_list, store_put, store_update and store_delete in agent-mcp-worker over AGENT_RUNTIME; untrusted results; approve-mode writes become approvals and cards that show the change and run with the asked if_version; 120 store calls a minute per client (design §5)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/agent-core/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "read tools work under allow and are hidden when off; an allowed write applies with updated_by mcp:<client> (tests)"
+    - "an approve-mode write creates an approval and a card with the change and applies on approve; a stale approval fails with version_conflict (tests)"
+    - "the 121st store call in a minute is refused; another org's client cannot reach the store (tests)"
+    - "migration 400 keeps every existing capability row (test) and is registered with its checksum"
+  gates: []

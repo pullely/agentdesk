@@ -1,0 +1,25 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-3
+  title: "Store catalog, REST routes, limits, metering and the SDK"
+spec:
+  goal: "Migration 390_agent_datastore (agent_stores); the repository and checkStoreAccess in packages/db/src/agents/datastore.ts; limit.datastore_* entitlements per plan; datastore_reads and datastore_writes metering flushed by the DO's alarm; the usage summary synced back; the datastore routes on bots-worker forwarded by api-edge, with If-Match / If-None-Match and audit events for people's changes; packages/sdk/src/datastore.ts (design §2, §6, §8, §11)."
+  affects:
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "apps/bots-worker/**"
+    - "apps/api-edge/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/billing-worker/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "stores are created, listed and deleted; item routes honour If-Match and If-None-Match: * (tests)"
+    - "a viewer reads and cannot write; a write over a plan limit is quota_exceeded; the monthly write quota is checked (tests)"
+    - "every change by a person is an audit event without the value; usage reaches agent_stores after the alarm; metering flushes are idempotent (tests)"
+    - "the SDK gets, puts with ifVersion, updates, deletes, lists across cursors and exports (tests)"
+    - "migration 390 is registered in packages/db/src/manifest.ts with its checksum"
+    - "on stage, an API key creates a store, puts an item and reads it back"
+  gates: []

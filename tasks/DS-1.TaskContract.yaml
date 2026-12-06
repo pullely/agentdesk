@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-1
+  title: "Spec the agent datastore epic"
+spec:
+  goal: "Write the agentdesk-agent-datastore epic: a JSON datastore per agent in a Durable Object, built-in tools, MCP access under store.read/store.write, sharing between agents, the console page, schemas and change events."
+  affects:
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "the five documents and DS-1..DS-11 contracts are on main"
+  gates: []

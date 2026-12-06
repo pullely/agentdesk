@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-11
+  title: "Datastore docs, the program-ops guide and the status"
+spec:
+  goal: "A Datastore section in docs/agentdesk/user-guide.md, AgentStore in apps/agent-runtime-worker/docs/architecture.md, the program-ops guide (moving [ops] CRM notes to stores; the change itself is made in sourceplane/program-ops), and IMPLEMENTATION-STATUS written as shipped."
+  affects:
+    - "docs/**"
+    - "apps/agent-runtime-worker/docs/**"
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "the user-guide section, the architecture note and program-ops-guide.md are on main"
+    - "IMPLEMENTATION-STATUS records what shipped and every departure from the design"
+  gates: []
