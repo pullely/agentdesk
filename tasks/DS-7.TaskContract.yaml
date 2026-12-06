@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-7
+  title: "Sharing a store with another agent"
+spec:
+  goal: "Migration 410_agent_store_shares; checkStoreAccess answers own, shared-read, shared-write or denied; share routes on bots-worker, audited; the built-ins take agent and the MCP tools take owner; listings include shared stores; GET …/changes reads the DO's change log; shares are removed when either agent is archived (design §7, §8)."
+  affects:
+    - "packages/db/**"
+    - "packages/agent-core/**"
+    - "packages/sdk/**"
+    - "apps/bots-worker/**"
+    - "apps/api-edge/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "no share is denied; read allows get and list only; write allows put, update and delete but never deleting the store or sharing it on (tests)"
+    - "a share across orgs is refused; a revoke applies on the next call; over MCP both the share and the capability must allow (tests)"
+    - "sharing and revoking are audited (test); migration 410 is registered with its checksum"
+    - "on stage, agent B reads an item from agent A's shared store and its write is refused"
+  gates: []

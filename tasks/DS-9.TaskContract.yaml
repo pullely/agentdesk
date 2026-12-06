@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-9
+  title: "Per-store JSON Schema"
+spec:
+  goal: "Migration 420_agent_store_schemas (schema_json, schema_version on agent_stores); @cfworker/json-schema in the DO, checked after the merge on every put and update; the DO reloads the schema when schema_version differs; PATCH sets or clears it and reports failing items; the Data tab edits it (design §9)."
+  affects:
+    - "packages/db/**"
+    - "packages/agent-core/**"
+    - "packages/sdk/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "a valid write passes; an invalid put and an update invalid after the merge are refused with schema_invalid and the errors (tests)"
+    - "a changed schema applies on the next write; a schema over 16 KB is refused; setting a schema reports failing items (tests)"
+    - "migration 420 is registered with its checksum"
+    - "on stage, a store with a schema refuses a bad value from the console and from an agent"
+  gates: []

@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-6
+  title: "Console store capability toggles"
+spec:
+  goal: "The MCP tab lists Read the datastore and Change the datastore with Off / Allow / Ask first and the bookkeeping hint; approval views render a store change as store, key and value or patch (design §5)."
+  affects:
+    - "apps/web-console-next/**"
+    - "packages/sdk/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "the toggles render with their defaults and save (test)"
+    - "a store approval renders its change (test)"
+    - "on stage, a Claude session through the connector writes an item, approved in #agentdesk-admins, and the agent reads it in Slack"
+  gates: []

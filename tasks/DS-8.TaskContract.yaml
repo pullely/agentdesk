@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-8
+  title: "The console Data tab"
+spec:
+  goal: "A Data tab in the agent builder, desktop and phone: stores with counts and size against the plan, an items table with prefix search and paging, a JSON editor that saves with If-Match and shows conflicts, delete, NDJSON export, shares and recent changes; read-only for viewers (design §8)."
+  affects:
+    - "apps/web-console-next/**"
+    - "packages/sdk/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "stores and items render from the API (unit-tested model); saving sends If-Match and a 409 shows the conflict (tests)"
+    - "a viewer sees no edit controls; export downloads NDJSON (tests)"
+    - "on stage, an edit made in the Data tab is read by the agent"
+  gates: []

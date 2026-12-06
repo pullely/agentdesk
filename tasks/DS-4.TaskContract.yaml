@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: DS-4
+  title: "The store built-in tools"
+spec:
+  goal: "storeGet, storePut, storeUpdate, storeDelete and storeList as built-ins (refs.ts, tools/builtins.ts), wired in agent-runtime-worker for Slack turns and the playground, granted per tool, results wrapped with untrusted(), and left out of the MCP tools.use re-export (design §4, §12)."
+  affects:
+    - "packages/agent-core/**"
+    - "apps/agent-runtime-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-datastore/**"
+    - "tasks/**"
+  doneWhen:
+    - "an ungranted store tool is not offered; granted, it writes with updated_by run:<id>; approve mode asks first (tests)"
+    - "store tool results reach the model inside <untrusted> (test)"
+    - "MCP tools/list never shows the store built-ins (test)"
+    - "on stage, in the playground, a value stored in one thread is recalled in a new thread"
+  gates: []
