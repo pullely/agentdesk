@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import type { Bot } from "@saas/contracts/agents";
 import { useQueryClient } from "@tanstack/react-query";
@@ -116,7 +116,9 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
   const [base, setBase] = React.useState(() => initialForm(data));
   const [form, setFormState] = React.useState(base);
   const setForm = React.useCallback((f: (old: ConfigForm) => ConfigForm) => setFormState(f), []);
-  const [tab, setTab] = React.useState<Tab>("configure");
+  // ?tab=mcp opens a tab directly (a Slack card's "Review in agentdesk", SR-3).
+  const asked = useSearchParams()?.get("tab");
+  const [tab, setTab] = React.useState<Tab>(() => (asked === "runs" || asked === "versions" || asked === "mcp" ? asked : "configure"));
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [testing, setTesting] = React.useState(false);

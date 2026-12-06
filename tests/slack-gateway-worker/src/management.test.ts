@@ -207,4 +207,50 @@ describe("SR-2: Slack links and the management channel", () => {
       t.restore();
     }
   });
+
+  describe("SR-3: clicks on approval cards", () => {
+    const click = async (t: Awaited<ReturnType<typeof setup>>, user: string, approve: boolean) => {
+      const body = new URLSearchParams({
+        payload: JSON.stringify({ type: "block_actions", api_app_id: "ASHARED1", team: { id: "T00001" }, user: { id: user }, response_url: "https://hooks.slack.com/actions/T1/1/x", actions: [{ action_id: approve ? "agentdesk_mcp_approve" : "agentdesk_mcp_deny", value: JSON.stringify({ a: "11111111-2222-4333-8444-555555555555" }) }] }),
+      }).toString();
+      const ts = String(Math.floor(Date.now() / 1000));
+      const pending: Promise<unknown>[] = [];
+      const c = { waitUntil: (p: Promise<unknown>) => void pending.push(p), passThroughOnException() {} } as unknown as ExecutionContext;
+      const res = await worker.fetch(new Request("https://gw.test/slack/interactivity", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "x-slack-request-timestamp": ts, "x-slack-signature": await slackSignature(SECRET, ts, body) }, body }), t.env, c);
+      await Promise.all(pending);
+      return res;
+    };
+
+    it("an unlinked clicker is offered a link and nothing is decided", async () => {
+      const t = await setup();
+      try {
+        await t.install();
+        const decide = jest.fn(async () => ({ ok: true as const, status: "approved" as const }));
+        t.env.AGENT_MCP_APPROVALS = { decide };
+        expect((await click(t, "USTRANGER", true)).status).toBe(200);
+        expect(decide).not.toHaveBeenCalled();
+        const reply = t.slack.find((s) => s.method.startsWith("https://hooks.slack.com"))!.body;
+        expect(reply).toMatchObject({ response_type: "ephemeral", replace_original: false });
+        expect(reply.text).toMatch(/not linked.*https:\/\/console\.test\/slack\/link\?t=slk_/);
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("a linked person's click is decided as them; a refusal is told privately", async () => {
+      const t = await setup();
+      try {
+        await t.install();
+        const decide = jest.fn(async (i: { approved: boolean }) => (i.approved ? { ok: true as const, status: "approved" as const } : { ok: false as const, code: "forbidden", message: "Only the person who connected Claude, or an org admin, can decide this." }));
+        t.env.AGENT_MCP_APPROVALS = { decide } as never;
+        await click(t, "UINSTALL", true);
+        expect(decide).toHaveBeenCalledWith({ orgId: ORG, approvalId: "11111111-2222-4333-8444-555555555555", approved: true, personSubject: ADMIN });
+        expect(t.slack.some((s) => s.method.startsWith("https://hooks.slack.com"))).toBe(false);
+        await click(t, "UINSTALL", false);
+        expect(t.slack.find((s) => s.method.startsWith("https://hooks.slack.com"))!.body.text).toMatch(/Only the person who connected Claude/);
+      } finally {
+        t.restore();
+      }
+    });
+  });
 });

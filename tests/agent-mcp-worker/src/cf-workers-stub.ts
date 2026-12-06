@@ -7,3 +7,13 @@ export class DurableObject<E = unknown> {
     this.env = env;
   }
 }
+
+/** The WorkerEntrypoint base class (named entrypoints reached over service bindings). */
+export class WorkerEntrypoint<E = unknown> {
+  ctx: unknown;
+  env: E;
+  constructor(ctx: unknown, env: E) {
+    this.ctx = ctx;
+    this.env = env;
+  }
+}

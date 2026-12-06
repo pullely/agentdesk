@@ -9,6 +9,10 @@ export interface Env {
   POLICY_WORKER?: Fetcher;
   /** agent-runtime-worker: POST /internal/turn → the thread's ThreadAgent. */
   AGENT_RUNTIME?: Fetcher;
+  /** agent-mcp-worker's McpApprovals entrypoint: decide an MCP approval from a card (SR-3). */
+  AGENT_MCP_APPROVALS?: {
+    decide(input: { orgId: string; approvalId: string; approved: boolean; personSubject: string }): Promise<{ ok: true; status: "approved" | "denied"; result?: unknown } | { ok: false; code: string; message: string }>;
+  };
   /** billing-worker: the org's plan limits (AD-19). */
   BILLING_WORKER?: Fetcher;
   /** The shared app (runtime secrets, set once the app exists in Slack). */

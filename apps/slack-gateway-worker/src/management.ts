@@ -240,3 +240,36 @@ export async function handleManagement(request: Request, env: Env, requestId: st
     requestId,
   );
 }
+
+/**
+ * SR-3: Approve / Deny on an approval card in the management channel. The
+ * click counts only as a linked person of this org; agent-mcp-worker decides
+ * who of them may (the connector or an admin) and edits the card.
+ */
+export async function handleApprovalCardClick(env: Env, inst: SlackInstallation, payload: { user?: { id?: string }; response_url?: string }, action: { action_id?: string; value?: string }): Promise<void> {
+  const user = payload.user?.id;
+  if (!user || !env.PLATFORM_DB) return;
+  let approvalId: string | null = null;
+  try {
+    const v = JSON.parse(action.value ?? "{}") as { a?: unknown };
+    approvalId = typeof v.a === "string" && /^[0-9a-f-]{36}$/.test(v.a) ? v.a : null;
+  } catch {
+    approvalId = null;
+  }
+  if (!approvalId) return;
+  const tell = (text: string) => respondPrivately(payload.response_url, text);
+  const db = createSqlExecutor(env.PLATFORM_DB);
+  const link = await createSlackAdminRepository(db).linkOf(inst.teamId, user);
+  if (!link || link.orgId !== inst.orgId) {
+    const url = await linkOffer(env, db, inst, user);
+    return tell(url ? `Your Slack account is not linked to agentdesk, so your click wasn't counted. Link it here (15 minutes), then click again: ${url}` : "Your Slack account is not linked to agentdesk, so your click wasn't counted.");
+  }
+  if (!env.AGENT_MCP_APPROVALS) return tell("Approving from Slack is not available right now; use agentdesk.");
+  const d = await env.AGENT_MCP_APPROVALS.decide({ orgId: inst.orgId, approvalId, approved: action.action_id === "agentdesk_mcp_approve", personSubject: link.personId });
+  if (!d.ok) return tell(d.message);
+}
+
+async function respondPrivately(url: string | undefined, text: string): Promise<void> {
+  if (!url || !/^https:\/\/hooks\.slack\.com\//.test(url)) return;
+  await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ response_type: "ephemeral", replace_original: false, text }) }).catch(() => undefined);
+}

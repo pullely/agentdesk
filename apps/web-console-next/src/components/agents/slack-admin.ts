@@ -27,3 +27,10 @@ export function managementView(a: SlackAdmin): ManagementView {
 export function linkTicket(raw: string | null | undefined): string | null {
   return raw && /^slk_[a-f0-9]{48}$/.test(raw) ? raw : null;
 }
+
+/** Where a Slack card's "Review in agentdesk" lands: the agent's MCP tab in the org it belongs to. */
+export function reviewTarget(orgs: { id: string; slug: string }[], org: string | null, agent: string | null): string | null {
+  if (!org || !agent || !/^prj_[a-f0-9]{32}$/.test(agent)) return null;
+  const o = orgs.find((x) => x.id === org);
+  return o ? `/orgs/${o.slug}/agents/${agent}?tab=mcp` : null;
+}

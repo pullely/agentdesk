@@ -54,6 +54,10 @@ export interface McpApproval {
   requestedAt: string;
   decidedBy: string | null;
   decidedAt: string | null;
+  /** SR-3: the card in the management channel, and how it was decided. */
+  cardChannelId: string | null;
+  cardTs: string | null;
+  decidedVia: string | null;
 }
 
 const mapClient = (r: SqlRow, agents: string[]): McpClient => ({
@@ -83,6 +87,9 @@ const mapApproval = (r: SqlRow): McpApproval => ({
   requestedAt: String(r.requested_at),
   decidedBy: str(r.decided_by),
   decidedAt: str(r.decided_at),
+  cardChannelId: str(r.card_channel_id),
+  cardTs: str(r.card_ts),
+  decidedVia: str(r.decided_via),
 });
 
 export function createAgentMcpRepository(db: SqlExecutor) {
@@ -225,12 +232,16 @@ export function createAgentMcpRepository(db: SqlExecutor) {
       return rows.map(mapApproval);
     },
     /** Decide a pending approval once; false if it was already decided. */
-    async decideApproval(orgId: string, id: string, d: { status: "approved" | "denied" | "expired"; by: string | null; result?: unknown }): Promise<boolean> {
+    async decideApproval(orgId: string, id: string, d: { status: "approved" | "denied" | "expired"; by: string | null; result?: unknown; via?: "console" | "slack" }): Promise<boolean> {
       const { rows } = await db.execute(
-        `UPDATE agent_mcp_approvals SET status = $3, decided_by = $4, decided_at = $5, result_json = $6 WHERE org_id = $1 AND id = $2 AND status = 'pending' RETURNING id`,
-        [orgId, id, d.status, d.by, now(), d.result === undefined ? null : JSON.stringify(d.result)],
+        `UPDATE agent_mcp_approvals SET status = $3, decided_by = $4, decided_at = $5, result_json = $6, decided_via = $7 WHERE org_id = $1 AND id = $2 AND status = 'pending' RETURNING id`,
+        [orgId, id, d.status, d.by, now(), d.result === undefined ? null : JSON.stringify(d.result), d.via ?? null],
       );
       return rows.length > 0;
+    },
+    /** SR-3: where the approval's card was posted. */
+    async setApprovalCard(orgId: string, id: string, channelId: string, ts: string): Promise<void> {
+      await db.execute(`UPDATE agent_mcp_approvals SET card_channel_id = $3, card_ts = $4 WHERE org_id = $1 AND id = $2`, [orgId, id, channelId, ts]);
     },
     /** How many times this client called one of `tools` since `since` (its runs' steps). */
     async recentCalls(clientId: string, tools: string[], since: string): Promise<number> {

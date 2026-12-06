@@ -291,5 +291,14 @@ export const manifest: MigrationManifest = {
       description:
         "Slack accounts linked to agentdesk people, one-time link tickets, and each org's private management channel (SR-2)",
     },
+    {
+      id: "320_mcp_approval_cards",
+      context: "agents",
+      path: "320_mcp_approval_cards/up.sql",
+      checksum:
+        "3e2091f36acccab172fce45184eadc8f9d5ca7b388eeb43bfbd612ac7b8e64ce",
+      description:
+        "Where an MCP approval's card was posted in the management channel, and how it was decided (SR-3)",
+    },
   ],
 };
