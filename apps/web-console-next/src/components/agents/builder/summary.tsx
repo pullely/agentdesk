@@ -2,7 +2,7 @@
 
 import type { AgentRun } from "@saas/contracts/agents";
 import { cn } from "@/lib/cn";
-import { agentColor, initials } from "../identity";
+import { AgentAvatar } from "../agent-avatar";
 import { RUN_STATUS_LABELS, formatMs, runDurationMs, runWhere, timeAgo, type SectionId } from "./model";
 
 const DOT: Record<AgentRun["status"], string> = {
@@ -20,6 +20,8 @@ const DOT: Record<AgentRun["status"], string> = {
 export function SummaryColumn(props: {
   projectId: string;
   name: string;
+  /** The agent's avatar URL, or empty for the generated one (AD-48). */
+  avatarUrl?: string;
   description: string;
   rows: { section: SectionId; label: string; value: string }[];
   runs: AgentRun[] | null | undefined;
@@ -35,9 +37,7 @@ export function SummaryColumn(props: {
     <aside aria-label="Summary" className={cn("space-y-3", props.className)}>
       <Card title="In Slack" note="how people see it">
         <div className="flex gap-3 px-4 py-3.5">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-sm font-semibold text-white" style={{ background: agentColor(props.projectId) }}>
-            {initials(props.name)}
-          </span>
+          <AgentAvatar id={props.projectId} avatarUrl={props.avatarUrl} className="h-9 w-9" />
           <div className="min-w-0">
             <p className="truncate text-sm">
               <b className="font-bold">{props.name || "New agent"}</b>

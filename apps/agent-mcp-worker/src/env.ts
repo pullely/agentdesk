@@ -15,6 +15,8 @@ export interface Env {
   /** Vault key-encryption keys (the agent's Slack token). */
   VAULT_KEK_V1?: string;
   VAULT_KEK_V2?: string;
+  /** The public API origin (api-edge): where an agent's generated avatar is served (AD-48). */
+  PUBLIC_API_ORIGIN?: string;
   /** TEST ONLY — where the Slack Web API is. */
   SLACK_API_URL?: string;
 }

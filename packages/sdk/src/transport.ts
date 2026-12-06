@@ -60,6 +60,8 @@ interface PerformInput {
   path: string;
   query?: Record<string, string | number | undefined> | undefined;
   body?: unknown;
+  /** A non-JSON body sent as is, with its own content type (an image upload, AD-48). */
+  rawBody?: { contentType: string; data: Blob | ArrayBuffer | Uint8Array };
 }
 
 /**
@@ -128,6 +130,9 @@ export class Transport {
     if (input.body !== undefined) {
       headers.set("content-type", "application/json");
       body = JSON.stringify(input.body);
+    } else if (input.rawBody !== undefined) {
+      headers.set("content-type", input.rawBody.contentType);
+      body = input.rawBody.data as BodyInit;
     }
 
     headers.set("accept", "application/json");

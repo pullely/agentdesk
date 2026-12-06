@@ -2,7 +2,7 @@ import { jest } from "@jest/globals";
 import type { DatabaseSync } from "node:sqlite";
 import worker from "@agent-runtime-worker/index";
 import { ThreadAgent, threadName, type SlackTurn } from "@agent-runtime-worker/thread-agent";
-import { compileGrants } from "@agent-runtime-worker/engine";
+import { botIdentity, compileGrants } from "@agent-runtime-worker/engine";
 import type { Env } from "@agent-runtime-worker/env";
 import { createAgentsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
@@ -339,5 +339,21 @@ describe("ThreadAgent", () => {
 
   it("names threads by tenant", () => {
     expect(threadName({ orgId: "o", projectId: "p", teamId: "T", channelId: "C", threadTs: "1.2" })).toBe("o:p:T:C:1.2");
+  });
+});
+
+describe("the agent's icon in Slack (AD-48)", () => {
+  const version = { projectId: "cccccccc-0000-4000-8000-000000000003" } as never;
+  it("posts with its own avatar when it has one", () => {
+    expect(botIdentity({ displayName: "Ops", avatarUrl: "https://example.com/ops.png", version }, "https://api.test")).toEqual({ username: "Ops", icon_url: "https://example.com/ops.png" });
+  });
+  it("falls back to the generated avatar on the public API origin", () => {
+    expect(botIdentity({ displayName: "Ops", avatarUrl: null, version }, "https://api.test")).toEqual({
+      username: "Ops",
+      icon_url: "https://api.test/v1/avatars/prj_cccccccc000040008000000000000003.png?v=g1",
+    });
+  });
+  it("sends no icon when the origin is not configured", () => {
+    expect(botIdentity({ displayName: "Ops", avatarUrl: null, version }, undefined)).toEqual({ username: "Ops" });
   });
 });

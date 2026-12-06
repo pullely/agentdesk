@@ -1,4 +1,4 @@
-import { handleAgentsRoute, handleConnectorsCallback, isAgentsRoute, isConnectorsCallback } from "./agents-facade.js";
+import { handleAgentsRoute, handleConnectorsCallback, handlePublicAvatar, isAgentsRoute, isConnectorsCallback, isPublicAvatar } from "./agents-facade.js";
 import { createD1Adapter } from "@saas/db/d1";
 import type { HealthStatus } from "@saas/contracts/health";
 import type { Env } from "./env";
@@ -53,6 +53,9 @@ export default {
       // Public OAuth callback for MCP connectors (no session) — the one-use
       // state is verified in connectors-worker (AD-9).
       response = await handleConnectorsCallback(request, env, requestId);
+    } else if (isPublicAvatar(url.pathname)) {
+      // Public, read-only agent avatar (no session) for Slack's icon_url (AD-48).
+      response = await handlePublicAvatar(request, env, requestId);
     } else if (isAgentsRoute(url.pathname)) {
       // agentdesk: bots, connectors, Slack connections, model keys.
       response = await handleAgentsRoute(request, env, requestId, url.pathname);

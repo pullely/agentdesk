@@ -17,7 +17,7 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/bots$/, "BOTS_WORKER"],
   // AD-14: agents (a bot backed by a hidden project) and their templates.
   [/^\/v1\/organizations\/[^/]+\/(agents(\/[^/]+)?|agent-templates)$/, "BOTS_WORKER"],
-  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|rollback|playground))?$/, "BOTS_WORKER"],
+  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|rollback|playground|avatar))?$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(grants|runs)$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/runs(\/[^/]+)?$/, "BOTS_WORKER"],
   // slack-gateway-worker (AD-5): installations, the install URL, bindings.
@@ -65,6 +65,32 @@ export async function handleConnectorsCallback(request: Request, env: Env, reque
       // the redirect to the browser instead (as auth-facade does).
       redirect: "manual",
     });
+  } catch {
+    return errorResponse("internal_error", "Service unavailable", 503, requestId);
+  }
+}
+
+// AD-48: an agent's avatar, with no session — Slack fetches icon_url
+// anonymously, and the console shows it in an <img>. Read-only (GET/HEAD);
+// bots-worker answers 404 for an id that is no active agent. Nothing else
+// under /v1/avatars is public.
+const PUBLIC_AVATAR = /^\/v1\/avatars\/prj_[a-f0-9]{32}\.png$/;
+
+export function isPublicAvatar(pathname: string): boolean {
+  return PUBLIC_AVATAR.test(pathname);
+}
+
+export async function handlePublicAvatar(request: Request, env: Env, requestId: string): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return errorResponse("unsupported", "Method not allowed", 405, requestId);
+  const worker = (env as unknown as Record<string, Fetcher | undefined>).BOTS_WORKER;
+  if (!worker) return errorResponse("internal_error", "Service unavailable", 503, requestId);
+  const url = new URL(request.url);
+  try {
+    const downstream = await worker.fetch(new URL(url.pathname + url.search, "https://agents.internal").toString(), {
+      method: request.method,
+      headers: { "x-request-id": requestId },
+    });
+    return new Response(downstream.body, { status: downstream.status, headers: downstream.headers });
   } catch {
     return errorResponse("internal_error", "Service unavailable", 503, requestId);
   }

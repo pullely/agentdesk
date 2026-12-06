@@ -41,7 +41,7 @@ async function setup() {
       return Response.json({ data: { allow: !denied.has(String(body.subject?.id ?? "")) && !notAdmin } });
     }),
   } as unknown as Fetcher;
-  const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy, VAULT_KEK_V1: KEK, SLACK_API_URL: "https://slack.test/api/" };
+  const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: d1Over(db) as unknown as D1Database, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy, VAULT_KEK_V1: KEK, SLACK_API_URL: "https://slack.test/api/", PUBLIC_API_ORIGIN: "https://api.test" };
   return { db, repo, mcp, env, denied };
 }
 
@@ -145,6 +145,8 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect((await worker.fetch(admin("POST", `${base}/approvals/${id}`, { approved: true }), env)).status).toBe(409);
     const post = slack.calls.find((c) => c.method === "chat.postMessage")!;
     expect(post.body).toMatchObject({ channel: "C1", username: "Ops bot" });
+    // No avatar set: it posts with its generated one (AD-48).
+    expect(post.body.icon_url).toMatch(/^https:\/\/api\.test\/v1\/avatars\/prj_[a-f0-9]{32}\.png\?v=g1$/);
     expect(post.body.text).toBe("Deploy is done.\n_via Claude Code (MCP)_");
     expect((await call(env, key, "approval_status", { id })).value).toMatchObject({ status: "approved", result: { posted: true } });
     // Each call is a run in the agent's Runs, naming the client.
