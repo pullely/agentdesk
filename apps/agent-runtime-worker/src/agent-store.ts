@@ -1,0 +1,472 @@
+import { DurableObject } from "cloudflare:workers";
+import {
+  DatastoreError,
+  LIST_DEFAULT_LIMIT,
+  LIST_MAX_LIMIT,
+  LIST_SCAN_ROWS,
+  ITEM_BYTES_HARD_CAP,
+  STORE_ERROR_STATUS,
+  applyUpdate,
+  checkBy,
+  checkIfVersion,
+  checkKey,
+  checkNoSecret,
+  checkStoreName,
+  checkTtl,
+  compileWhere,
+  decodeCursor,
+  encodeCursor,
+  itemBytes,
+  resolveLimits,
+  serializeValue,
+  type DatastoreLimits,
+  type DeleteResult,
+  type DeleteStoreResult,
+  type Json,
+  type ListResult,
+  type StoreItem,
+  type StoreRequest,
+  type StoreSummary,
+  type StoresResult,
+  type WriteResult,
+} from "@saas/agent-core/datastore";
+import type { Env } from "./env.js";
+
+// THE AGENT STORE — one Durable Object (SQLite) per agent, named
+// org_id:project_id (agentdesk-agent-datastore design §2). It holds the
+// agent's items, a 7-day change log and its usage. It trusts its caller:
+// every caller has run the access check and passes the agent's limits.
+//
+//   items   (store, key) → value, bytes, version, updated_at/by, expires_at
+//   changes seq → store, key, op, version, by, at   (7 days or 10,000 rows)
+//   stores  name → items, bytes, created_at/by, deleting
+//   meta    k → v
+//
+// Every operation is synchronous SQL inside one transaction, so a
+// compare-and-set, an increment or an append is one read and one write
+// that nothing can interleave with.
+
+/** Expired items and half-deleted stores are cleared this many rows at a time. */
+const BATCH = 500;
+/** delete_store clears at most this many rows in the call; the alarm does the rest. */
+const DELETE_STORE_INLINE_ROWS = 5000;
+const CHANGES_KEEP_MS = 7 * 24 * 3600 * 1000;
+const CHANGES_KEEP_ROWS = 10_000;
+/** The change log is pruned inline every this many changes. */
+const PRUNE_EVERY = 256;
+/** The per-agent write rate (design §6): a burst of 100, 20 a second sustained. */
+const WRITE_BURST = 100;
+const WRITE_PER_SECOND = 20;
+
+interface ItemRow {
+  store: string;
+  key: string;
+  value: string;
+  bytes: number;
+  version: number;
+  updated_at: string;
+  updated_by: string;
+  expires_at: number | null;
+}
+
+interface StoreRow {
+  name: string;
+  items: number;
+  bytes: number;
+  created_at: string;
+  deleting: number;
+}
+
+function iso(ms: number): string {
+  return new Date(ms).toISOString();
+}
+
+function toItem(row: ItemRow): StoreItem {
+  return {
+    store: row.store,
+    key: row.key,
+    value: JSON.parse(row.value) as unknown,
+    version: Number(row.version),
+    updatedAt: row.updated_at,
+    updatedBy: row.updated_by,
+    expiresAt: row.expires_at == null ? null : iso(Number(row.expires_at)),
+  };
+}
+
+export class AgentStore extends DurableObject<Env> {
+  private sql: SqlStorage;
+  private tokens = WRITE_BURST;
+  private tokensAt = Date.now();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS items (store TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, bytes INTEGER NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, expires_at INTEGER, PRIMARY KEY (store, key))`,
+      );
+      this.sql.exec(`CREATE INDEX IF NOT EXISTS items_expiry ON items (expires_at) WHERE expires_at IS NOT NULL`);
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, store TEXT NOT NULL, key TEXT NOT NULL, op TEXT NOT NULL, version INTEGER NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)`,
+      );
+      this.sql.exec(`CREATE INDEX IF NOT EXISTS changes_at ON changes (at)`);
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS stores (name TEXT PRIMARY KEY, items INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, created_by TEXT NOT NULL, deleting INTEGER NOT NULL DEFAULT 0)`,
+      );
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    });
+  }
+
+  /** POST with a StoreRequest body → { data } or { error }. */
+  override async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response("not found", { status: 404 });
+    let body: StoreRequest;
+    try {
+      body = (await request.json()) as StoreRequest;
+    } catch {
+      return Response.json({ error: { code: "invalid", message: "The body is not JSON." } }, { status: 400 });
+    }
+    try {
+      const data = await this.call(body);
+      return Response.json({ data });
+    } catch (e) {
+      if (e instanceof DatastoreError) {
+        return Response.json(
+          { error: { code: e.code, message: e.message, ...(e.details ? { details: e.details } : {}) } },
+          { status: STORE_ERROR_STATUS[e.code] },
+        );
+      }
+      console.error("agent-store: unhandled", e instanceof Error ? e.message : "error");
+      return Response.json({ error: { code: "internal_error", message: "Internal error" } }, { status: 500 });
+    }
+  }
+
+  /** One operation. Throws DatastoreError for anything the caller should see. */
+  async call(req: StoreRequest): Promise<unknown> {
+    if (!req || typeof req !== "object") throw new DatastoreError("invalid", "A request is an object with an op.");
+    const limits = resolveLimits(req.limits);
+    const now = Date.now();
+    switch (req.op) {
+      case "get":
+        return this.get(checkStoreName(req.store), checkKey(req.key), now);
+      case "list":
+        return this.list(req, now);
+      case "stores":
+        return this.stores();
+      case "put":
+      case "update":
+      case "delete":
+      case "create_store": {
+        this.takeWriteToken(now);
+        const result = this.ctx.storage.transactionSync(() => this.write(req, limits, now));
+        if (req.op !== "delete" && req.op !== "create_store") {
+          const expiresAt = (result as WriteResult).item.expiresAt;
+          if (expiresAt) await this.alarmBy(Date.parse(expiresAt));
+        }
+        return result;
+      }
+      case "delete_store": {
+        const result = this.ctx.storage.transactionSync(() => this.deleteStore(checkStoreName(req.store), checkBy(req.by), now));
+        if (!result.done) await this.alarmBy(now + 1000);
+        return result;
+      }
+      default:
+        throw new DatastoreError("invalid", `Unknown op: ${String((req as { op?: unknown }).op).slice(0, 40)}`, { field: "op" });
+    }
+  }
+
+  // ── Reads ────────────────────────────────────────────────────────
+
+  private liveRow(store: string, key: string, now: number): ItemRow | null {
+    const row = this.sql.exec(`SELECT * FROM items WHERE store = ? AND key = ?`, store, key).toArray()[0] as ItemRow | undefined;
+    if (!row) return null;
+    if (row.expires_at != null && Number(row.expires_at) <= now) return null;
+    return row;
+  }
+
+  private get(store: string, key: string, now: number): StoreItem {
+    const row = this.liveRow(store, key, now);
+    if (!row) throw new DatastoreError("not_found", `No item "${key}" in store "${store}".`, { store, key });
+    return toItem(row);
+  }
+
+  private list(req: Extract<StoreRequest, { op: "list" }>, now: number): ListResult {
+    const store = checkStoreName(req.store);
+    const after = decodeCursor(req.cursor);
+    const limit = req.limit == null ? LIST_DEFAULT_LIMIT : req.limit;
+    if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX_LIMIT) {
+      throw new DatastoreError("invalid", `limit is 1–${LIST_MAX_LIMIT}.`, { field: "limit" });
+    }
+    let prefix: string | null = null;
+    if (req.prefix != null && req.prefix !== "") {
+      if (typeof req.prefix !== "string" || req.prefix.length > 256) throw new DatastoreError("invalid", "prefix is a string of at most 256 characters.", { field: "prefix" });
+      prefix = req.prefix;
+    }
+    const where = compileWhere(req.where);
+
+    // Scan at most LIST_SCAN_ROWS rows in key order, reading only keys and
+    // whether each one matches; then read the values of the page's items.
+    const conds = ["store = ?"];
+    const params: unknown[] = [store];
+    if (after !== null) {
+      conds.push("key > ?");
+      params.push(after);
+    }
+    if (prefix !== null) {
+      conds.push("substr(key, 1, ?) = ?");
+      params.push(prefix.length, prefix);
+    }
+    const scanned = this.sql
+      .exec(
+        `SELECT key, expires_at, (${where.sql}) AS m FROM items WHERE ${conds.join(" AND ")} ORDER BY key LIMIT ?`,
+        ...where.params,
+        ...params,
+        LIST_SCAN_ROWS,
+      )
+      .toArray() as Array<{ key: string; expires_at: number | null; m: number | null }>;
+
+    const keys: string[] = [];
+    let cursorKey: string | null = null;
+    for (let i = 0; i < scanned.length; i++) {
+      const row = scanned[i]!;
+      const live = row.expires_at == null || Number(row.expires_at) > now;
+      if (!live || !row.m) continue;
+      keys.push(row.key);
+      if (keys.length === limit) {
+        // More rows after this one (in the window, or past a full window) → a cursor.
+        if (i < scanned.length - 1 || scanned.length === LIST_SCAN_ROWS) cursorKey = row.key;
+        break;
+      }
+    }
+    if (keys.length < limit && scanned.length === LIST_SCAN_ROWS) {
+      // The scan cap was reached before the page filled: return what was found
+      // and a cursor past the last row read.
+      cursorKey = scanned[scanned.length - 1]!.key;
+    }
+
+    let items: StoreItem[] = [];
+    if (keys.length > 0) {
+      const rows = this.sql
+        .exec(`SELECT * FROM items WHERE store = ? AND key IN (${keys.map(() => "?").join(", ")}) ORDER BY key`, store, ...keys)
+        .toArray() as unknown as ItemRow[];
+      items = rows.map(toItem);
+    }
+    return { items, cursor: cursorKey === null ? null : encodeCursor(cursorKey) };
+  }
+
+  private stores(): StoresResult {
+    const rows = this.sql.exec(`SELECT name, items, bytes, created_at, deleting FROM stores WHERE deleting = 0 ORDER BY name`).toArray() as unknown as StoreRow[];
+    const stores: StoreSummary[] = rows.map((r) => ({ name: r.name, items: Number(r.items), bytes: Number(r.bytes), createdAt: r.created_at }));
+    const usage = this.usage();
+    return { stores, usage };
+  }
+
+  private usage(): { items: number; bytes: number; stores: number } {
+    const u = this.sql
+      .exec(`SELECT COALESCE(SUM(items), 0) AS items, COALESCE(SUM(bytes), 0) AS bytes, COALESCE(SUM(CASE WHEN deleting = 0 THEN 1 ELSE 0 END), 0) AS stores FROM stores`)
+      .one() as { items: number; bytes: number; stores: number };
+    return { items: Number(u.items), bytes: Number(u.bytes), stores: Number(u.stores) };
+  }
+
+  // ── Writes ───────────────────────────────────────────────────────
+
+  /** The per-agent write rate: a token bucket, kept in memory. */
+  private takeWriteToken(now: number): void {
+    this.tokens = Math.min(WRITE_BURST, this.tokens + (Math.max(0, now - this.tokensAt) / 1000) * WRITE_PER_SECOND);
+    this.tokensAt = now;
+    if (this.tokens < 1) {
+      const retryAfterMs = Math.ceil(((1 - this.tokens) / WRITE_PER_SECOND) * 1000);
+      throw new DatastoreError("rate_limited", "Too many writes to this agent's datastore; slow down.", { retryAfterMs });
+    }
+    this.tokens -= 1;
+  }
+
+  private storeRow(name: string): StoreRow | null {
+    return (this.sql.exec(`SELECT * FROM stores WHERE name = ?`, name).toArray()[0] as StoreRow | undefined) ?? null;
+  }
+
+  /** The store's row, created on first write if the plan allows another store. */
+  private ensureStore(name: string, by: string, limits: DatastoreLimits, now: number): { row: StoreRow; created: boolean } {
+    const existing = this.storeRow(name);
+    if (existing) {
+      if (existing.deleting) throw new DatastoreError("invalid", `Store "${name}" is being deleted; try again in a moment.`, { store: name });
+      return { row: existing, created: false };
+    }
+    if (limits.stores !== null && this.usage().stores >= limits.stores) {
+      throw new DatastoreError("quota_exceeded", `This agent has reached its limit of ${limits.stores} stores (limit.datastore_stores).`, {
+        limit: "limit.datastore_stores",
+        value: limits.stores,
+      });
+    }
+    this.sql.exec(`INSERT INTO stores (name, items, bytes, created_at, created_by) VALUES (?, 0, 0, ?, ?)`, name, iso(now), by);
+    return { row: this.storeRow(name)!, created: true };
+  }
+
+  private write(req: Extract<StoreRequest, { op: "put" | "update" | "delete" | "create_store" }>, limits: DatastoreLimits, now: number): WriteResult | DeleteResult | StoreSummary {
+    const store = checkStoreName(req.store);
+    const by = checkBy(req.by);
+    if (req.op === "create_store") {
+      const { row } = this.ensureStore(store, by, limits, now);
+      return { name: row.name, items: Number(row.items), bytes: Number(row.bytes), createdAt: row.created_at };
+    }
+    const key = checkKey(req.key);
+    const ifVersion = checkIfVersion(req.ifVersion);
+    const physical = this.sql.exec(`SELECT * FROM items WHERE store = ? AND key = ?`, store, key).toArray()[0] as ItemRow | undefined;
+    const live = physical && (physical.expires_at == null || Number(physical.expires_at) > now) ? physical : undefined;
+
+    // Compare-and-set: 0 means "only if absent", n means "only if at version n".
+    if (ifVersion !== null) {
+      const current = live ? Number(live.version) : 0;
+      if (ifVersion !== current) {
+        throw new DatastoreError(
+          "version_conflict",
+          live ? `"${key}" is at version ${current}, not ${ifVersion}.` : `"${key}" does not exist (asked for version ${ifVersion}).`,
+          { store, key, current: live ? { version: current, value: JSON.parse(live.value) as unknown } : null },
+        );
+      }
+    }
+
+    if (req.op === "delete") {
+      if (!live) throw new DatastoreError("not_found", `No item "${key}" in store "${store}".`, { store, key });
+      this.removeRow(physical!, "delete", by, now);
+      return { deleted: true, version: Number(live.version) };
+    }
+
+    const ttl = checkTtl(req.ttlSeconds);
+    let value: Json;
+    if (req.op === "put") {
+      value = req.value as Json;
+    } else {
+      value = applyUpdate(live ? (JSON.parse(live.value) as Json) : undefined, { merge: req.merge, increment: req.increment, append: req.append });
+    }
+    const json = serializeValue(value);
+    const bytes = itemBytes(key, json);
+    const itemCap = limits.itemBytes === null ? ITEM_BYTES_HARD_CAP : Math.min(limits.itemBytes, ITEM_BYTES_HARD_CAP);
+    if (bytes > itemCap) {
+      throw new DatastoreError("quota_exceeded", `The item is ${bytes} bytes; the limit is ${itemCap} (limit.datastore_item_bytes).`, {
+        limit: "limit.datastore_item_bytes",
+        value: itemCap,
+        bytes,
+      });
+    }
+    checkNoSecret(json);
+
+    const { row: storeRow } = this.ensureStore(store, by, limits, now);
+    const usage = this.usage();
+    const oldBytes = physical ? Number(physical.bytes) : 0;
+    const addsItem = physical ? 0 : 1;
+    if (addsItem && limits.agentItems !== null && usage.items + 1 > limits.agentItems) {
+      throw new DatastoreError("quota_exceeded", `This agent has reached its limit of ${limits.agentItems} items (limit.datastore_agent_items).`, {
+        limit: "limit.datastore_agent_items",
+        value: limits.agentItems,
+      });
+    }
+    if (bytes > oldBytes && limits.agentBytes !== null && usage.bytes - oldBytes + bytes > limits.agentBytes) {
+      throw new DatastoreError("quota_exceeded", `This write would take the agent past its ${limits.agentBytes} bytes (limit.datastore_agent_bytes).`, {
+        limit: "limit.datastore_agent_bytes",
+        value: limits.agentBytes,
+      });
+    }
+
+    const version = live ? Number(live.version) + 1 : 1;
+    const at = iso(now);
+    const expiresAt = ttl === null ? null : now + ttl * 1000;
+    this.sql.exec(
+      `INSERT INTO items (store, key, value, bytes, version, updated_at, updated_by, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (store, key) DO UPDATE SET value = excluded.value, bytes = excluded.bytes, version = excluded.version,
+         updated_at = excluded.updated_at, updated_by = excluded.updated_by, expires_at = excluded.expires_at`,
+      store,
+      key,
+      json,
+      bytes,
+      version,
+      at,
+      by,
+      expiresAt,
+    );
+    this.sql.exec(`UPDATE stores SET items = items + ?, bytes = bytes + ? WHERE name = ?`, addsItem, bytes - oldBytes, storeRow.name);
+    this.logChange(store, key, req.op, version, by, now);
+    return {
+      item: { store, key, value: JSON.parse(json) as unknown, version, updatedAt: at, updatedBy: by, expiresAt: expiresAt === null ? null : iso(expiresAt) },
+      created: !live,
+    };
+  }
+
+  private removeRow(row: ItemRow, op: "delete" | "expire", by: string, now: number): void {
+    this.sql.exec(`DELETE FROM items WHERE store = ? AND key = ?`, row.store, row.key);
+    this.sql.exec(`UPDATE stores SET items = items - 1, bytes = bytes - ? WHERE name = ?`, Number(row.bytes), row.store);
+    this.logChange(row.store, row.key, op, Number(row.version), by, now);
+  }
+
+  private logChange(store: string, key: string, op: string, version: number, by: string, now: number): void {
+    const { seq } = this.sql
+      .exec(`INSERT INTO changes (store, key, op, version, by, at) VALUES (?, ?, ?, ?, ?, ?) RETURNING seq`, store, key, op, version, by, now)
+      .one() as { seq: number };
+    if (Number(seq) % PRUNE_EVERY === 0) this.pruneChanges(now);
+  }
+
+  /** The change log keeps 7 days or 10,000 rows, whichever is smaller. */
+  private pruneChanges(now: number): void {
+    this.sql.exec(`DELETE FROM changes WHERE at < ?`, now - CHANGES_KEEP_MS);
+    this.sql.exec(`DELETE FROM changes WHERE seq <= (SELECT MAX(seq) FROM changes) - ?`, CHANGES_KEEP_ROWS);
+  }
+
+  /** Mark the store deleting and clear its items; the alarm finishes a large one. */
+  private deleteStore(store: string, by: string, now: number): DeleteStoreResult {
+    const row = this.storeRow(store);
+    if (!row) return { deleted: 0, done: true };
+    if (!row.deleting) {
+      this.sql.exec(`UPDATE stores SET deleting = 1 WHERE name = ?`, store);
+      this.logChange(store, "*", "delete", 0, by, now);
+    }
+    return this.clearStore(store, DELETE_STORE_INLINE_ROWS);
+  }
+
+  private clearStore(store: string, budget: number): DeleteStoreResult {
+    let deleted = 0;
+    while (deleted < budget) {
+      const n = this.sql
+        .exec(`DELETE FROM items WHERE rowid IN (SELECT rowid FROM items WHERE store = ? LIMIT ?) RETURNING bytes`, store, Math.min(BATCH, budget - deleted))
+        .toArray().length;
+      deleted += n;
+      if (n < BATCH) break;
+    }
+    const left = Number((this.sql.exec(`SELECT COUNT(*) AS n FROM items WHERE store = ?`, store).one() as { n: number }).n);
+    if (left === 0) {
+      this.sql.exec(`DELETE FROM stores WHERE name = ?`, store);
+      return { deleted, done: true };
+    }
+    const bytes = Number((this.sql.exec(`SELECT COALESCE(SUM(bytes), 0) AS b FROM items WHERE store = ?`, store).one() as { b: number }).b);
+    this.sql.exec(`UPDATE stores SET items = ?, bytes = ? WHERE name = ?`, left, bytes, store);
+    return { deleted, done: false };
+  }
+
+  // ── The alarm: expiry, half-done deletes ─────────────────────────
+
+  /** Make sure the alarm fires no later than `at`. */
+  private async alarmBy(at: number): Promise<void> {
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || current > at) await this.ctx.storage.setAlarm(at);
+  }
+
+  override async alarm(): Promise<void> {
+    const now = Date.now();
+    const more = this.ctx.storage.transactionSync(() => {
+      const expired = this.sql
+        .exec(`SELECT * FROM items WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at LIMIT ?`, now, BATCH)
+        .toArray() as unknown as ItemRow[];
+      for (const row of expired) this.removeRow(row, "expire", "system:expiry", now);
+      const deleting = this.sql.exec(`SELECT name FROM stores WHERE deleting = 1`).toArray() as Array<{ name: string }>;
+      let unfinished = false;
+      for (const { name } of deleting) unfinished = !this.clearStore(name, BATCH).done || unfinished;
+      this.pruneChanges(now);
+      return expired.length === BATCH || unfinished;
+    });
+    if (more) {
+      await this.ctx.storage.setAlarm(now + 1000);
+      return;
+    }
+    const next = this.sql.exec(`SELECT MIN(expires_at) AS t FROM items WHERE expires_at IS NOT NULL`).one() as { t: number | null };
+    if (next.t != null) await this.ctx.storage.setAlarm(Math.max(Number(next.t), now + 1000));
+  }
+}

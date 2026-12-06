@@ -12,7 +12,8 @@
     "./ssrf": "./src/ssrf.ts",
     "./verify": "./src/verify.ts",
     "./refs": "./src/refs.ts",
-    "./prompts": "./src/prompts.ts"
+    "./prompts": "./src/prompts.ts",
+    "./datastore": "./src/datastore.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

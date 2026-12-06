@@ -20,6 +20,18 @@ export function fakeState() {
         alarm = t;
       },
       getAlarm: async () => alarm,
+      // storage.transactionSync: the callback's SQL commits together or not at all.
+      transactionSync<T>(fn: () => T): T {
+        db.exec("BEGIN");
+        try {
+          const out = fn();
+          db.exec("COMMIT");
+          return out;
+        } catch (e) {
+          db.exec("ROLLBACK");
+          throw e;
+        }
+      },
       deleteAll: async () => {
         for (const t of ["messages", "turns", "meta"]) db.exec(`DELETE FROM ${t}`);
       },
