@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-1
+  title: "Spec the Slack relay epic"
+spec:
+  goal: "Write the agentdesk-slack-relay epic: the management channel, approvals in Slack, relays for Claude sessions and waiting."
+  affects:
+    - "specs/epics/agentdesk-slack-relay/**"
+    - "tasks/**"
+  doneWhen:
+    - "the five documents and SR-1..SR-8 contracts are on main"
+  gates: []

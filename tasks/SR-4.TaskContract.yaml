@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-4
+  title: "Creating agents over MCP asks first"
+spec:
+  goal: "builder_agent_create asks for approval unless the connection may create freely; org-level approvals; the relay bundle approval creates a relay agent, binds the channel and allows posting for the client (design §5)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/web-console-next/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "creation waits for approval without create_freely and creates on approve (test)"
+    - "the relay bundle creates agent, binding and capability in one approval (test)"
+  gates: []

@@ -1,0 +1,19 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-2
+  title: "Slack account links and the management channel"
+spec:
+  goal: "Link Slack users to agentdesk people (at install, and by a one-time link), and create a private agentdesk-admins channel at onboarding with the linked admins in it (design §2-3)."
+  affects:
+    - "apps/slack-gateway-worker/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "a test install links the installer and creates the private channel with them invited"
+    - "a link ticket works once, expires after 15 minutes and cannot link into another org"
+    - "Settings → Slack shows links and the channel"
+  gates: []

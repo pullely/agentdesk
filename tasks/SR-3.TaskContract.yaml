@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-3
+  title: "Approval cards in the management channel"
+spec:
+  goal: "Post every MCP approval to the management channel as a card with Approve, Deny and Review; a click counts only from the linked connector or an org admin, once, through the same decision function as the console (design §4)."
+  affects:
+    - "apps/slack-gateway-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "apps/web-console-next/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "connector and admin approve; a linked non-admin is refused; an unlinked clicker gets the link offer; a second click is already decided (tests)"
+    - "the card is replaced with the outcome and the decision is audited"
+  gates: []

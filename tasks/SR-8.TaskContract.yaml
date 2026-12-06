@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-8
+  title: "Relays in the console and the epic status"
+spec:
+  goal: "Settings → Relays, the Claude relay template, and IMPLEMENTATION-STATUS written as shipped."
+  affects:
+    - "apps/web-console-next/**"
+    - "apps/agent-mcp-worker/**"
+    - "packages/**"
+    - "tests/**"
+    - "specs/epics/agentdesk-slack-relay/**"
+    - "tasks/**"
+  doneWhen:
+    - "the Relays list renders from the API (test)"
+    - "IMPLEMENTATION-STATUS records what shipped"
+  gates: []

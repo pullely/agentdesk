@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-7
+  title: "Control messages, reminders and expiry"
+spec:
+  goal: "stop, pause, resume and status in a relay thread become control events; one reminder DM per question left open; expired questions become events (design §8)."
+  affects:
+    - "apps/slack-gateway-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "control words end, pause and resume a relay (tests)"
+    - "one reminder per question and an expired event (tests)"
+  gates: []
