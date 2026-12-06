@@ -1,6 +1,6 @@
 import { jest } from "@jest/globals";
 import type { DatabaseSync } from "node:sqlite";
-import worker from "@agent-mcp-worker/index";
+import worker, { McpApprovals } from "@agent-mcp-worker/index";
 import type { Env } from "@agent-mcp-worker/env";
 import { BUILDER_WRITES_PER_MINUTE, sha256Hex } from "@agent-mcp-worker/mcp";
 import { route as botsRoute } from "@bots-worker/router";
@@ -173,6 +173,25 @@ describe("building agents over MCP (AD-38)", () => {
     // Agent approvals are not decided on the org route.
     const tools = await call(env, key, "builder_tools_set", { agent: "ops", tools: [{ serverId: "builtin", toolName: "getWeather", mode: "allow" }] });
     expect((await worker.fetch(new Request(`${org}/${tools.value.id}`, { method: "POST", headers, body: JSON.stringify({ approved: true }) }), env)).status).toBe(404);
+  });
+
+  it("a relay agent is one approval (SR-6): made as the person, bound with trigger relay, granted to the connection with posting allowed", async () => {
+    const { db, repo, env, connect } = await setup();
+    // No builder permission needed: the bundle is its own request.
+    const key = await connect(false);
+    const asked = await call(env, key, "relay_start", { create: { name: "Deploy relay", channel: "C0777777" } });
+    expect(asked.value).toMatchObject({ status: "waiting_for_approval" });
+    const approvalId = (db.prepare("SELECT id FROM agent_mcp_approvals").get() as { id: string }).id;
+    const d = await new McpApprovals({} as ExecutionContext, env).decide({ orgId: ORG, approvalId, approved: true, personSubject: `usr_${hex(PERSON)}` });
+    expect(d).toMatchObject({ ok: true, status: "approved", result: { name: "Deploy relay", channel: "C0777777", agent: expect.stringMatching(/^prj_/) } });
+    const agent = (d as { result: { agent: string } }).result.agent;
+    const projectId = (db.prepare("SELECT id FROM projects_projects WHERE replace(id, '-', '') = ?").get(agent.slice(4)) as { id: string }).id;
+    expect((await repo.listBindings(ORG)).filter((b) => b.projectId === projectId).map((b) => [b.channelId, b.trigger])).toEqual([["C0777777", "relay"]]);
+    expect(db.prepare("SELECT mode FROM agent_mcp_capabilities WHERE project_id = ? AND capability = 'slack.post'").get(projectId)).toEqual({ mode: "allow" });
+    // The connection can now act as it, and never publishes it.
+    const list = await call(env, key, "agent_list");
+    expect((list.value as any[]).map((a) => a.name)).toContain("Deploy relay");
+    expect(await repo.getVersionByStatus(ORG, projectId, "published")).toBeNull();
   });
 
   it("changing tools waits for the person's approval, shows the exact change, and applies only once approved", async () => {

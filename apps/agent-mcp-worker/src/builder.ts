@@ -358,3 +358,10 @@ export async function runBuilderTool(env: Env, ctx: Ctx, tool: string, args: Rec
       throw new ToolError(`Unknown tool: ${tool}`);
   }
 }
+
+/** SR-6: create a blank agent as the connecting person (the relay agent bundle). */
+export async function createAgentAsPerson(env: Env, ctx: Ctx, name: string, description?: string): Promise<{ id: string }> {
+  const created = await asPerson(env, ctx, "bots", "POST", "/agents", { name, template: "blank" });
+  if (description) await asPerson(env, ctx, "bots", "PUT", `/projects/${created.id}/bot`, { displayName: name, description });
+  return { id: String(created.id) };
+}

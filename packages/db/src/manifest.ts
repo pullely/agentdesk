@@ -318,5 +318,14 @@ export const manifest: MigrationManifest = {
       description:
         "Relays (a Claude session's thread in Slack as an agent) and their events; slack_bindings rebuilt to allow trigger 'relay' (SR-5)",
     },
+    {
+      id: "350_agent_relay_cursor",
+      context: "agents",
+      path: "350_agent_relay_cursor/up.sql",
+      checksum:
+        "33d55deadcdd674e9d355be342f6f7f2c3aa1f425113aa126664c9c32c3fc53b",
+      description:
+        "What wait has already handed out per relay, so a resumed session picks up where the last stopped (SR-6)",
+    },
   ],
 };

@@ -1,0 +1,124 @@
+import { untrusted } from "@saas/agent-core/prompt";
+import { createRelaysRepository, type McpClient, type Relay, type RelayEvent } from "@saas/db/agents";
+import type { SqlExecutor } from "@saas/db/d1";
+import { parsePublicId, toPublicId } from "@saas/worker-kit";
+import { lenient, ToolError, type ToolDef } from "./tools.js";
+import { publicRelayId } from "./relays.js";
+
+// agentdesk-slack-relay SR-6 — wait: one long-poll over a connection's relays
+// (design §7). It answers as soon as a person replies or clicks; when nothing
+// happens it stays tiny; after ten minutes it hands over to self-scheduled
+// checks, and a check sooner than five minutes after that answers at once.
+
+export const WAIT_HOLD_MS = 25_000;
+export const HANDOVER_AFTER_MS = 10 * 60_000;
+export const TOO_SOON_MS = 5 * 60_000;
+
+export const WAIT_TOOL: ToolDef = {
+  name: "wait",
+  capability: null,
+  write: false,
+  description:
+    "Wait for people in your relay threads: returns as soon as someone replies or clicks (holds up to 25 s per call). With no relay it covers every open relay of this connection and returns what you have not been given yet. After ten minutes with no answer it tells you to stop polling and schedule a check every ten minutes instead.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      relay: { type: "string", description: "One relay (rly_…); default every open relay of this connection." },
+      cursor: { type: "string", description: "The cursor from the last wait; default what this connection has not been given yet." },
+    },
+    additionalProperties: false,
+  },
+};
+
+export const loopPrompt = (relays: Pick<Relay, "id">[]) =>
+  `check agentdesk relay ${relays.map((r) => publicRelayId(r.id)).join(" ")} with wait, act on any answer, and continue the task`;
+
+export function publicEvent(e: RelayEvent): Record<string, unknown> {
+  return {
+    relay: publicRelayId(e.relayId),
+    kind: e.kind,
+    from: e.slackUser ? `<@${e.slackUser}>` : null,
+    ...(e.kind === "answer" ? { answer: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null } : { text: e.text ? untrusted(e.text) : null }),
+    at: e.createdAt,
+  };
+}
+
+export async function waitForRelays(
+  db: SqlExecutor,
+  orgId: string,
+  client: McpClient,
+  args: Record<string, unknown>,
+  opts: { nowMs?: () => number; sleep?: (ms: number) => Promise<void>; holdMs?: number } = {},
+): Promise<Record<string, unknown>> {
+  const nowMs = opts.nowMs ?? (() => Date.now());
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const hold = opts.holdMs ?? WAIT_HOLD_MS;
+  const repo = createRelaysRepository(db);
+
+  let relays: Relay[];
+  if (args.relay !== undefined) {
+    const id = parsePublicId(String(args.relay), "rly");
+    const r = id ? await repo.getRelay(orgId, client.id, id) : null;
+    if (!r) throw new ToolError("No such relay for this connection.");
+    relays = [r];
+  } else {
+    relays = await repo.listRelays(orgId, { clientId: client.id, live: true, limit: 50 });
+    if (!relays.length) return { open: false, note: "No open relays. Start one with relay_start." };
+  }
+  const ids = relays.map((r) => r.id);
+  const raw = lenient(args.cursor);
+  const explicit = typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+  // Without a cursor: what this connection has not been given yet, per relay.
+  const fresh = async (): Promise<RelayEvent[]> => {
+    if (explicit !== null) return repo.eventsAfter(ids, explicit);
+    const floor = Math.min(...relays.map((r) => r.deliveredSeq));
+    const since = new Map(relays.map((r) => [r.id, r.deliveredSeq]));
+    return (await repo.eventsAfter(ids, floor)).filter((e) => e.seq > (since.get(e.relayId) ?? 0));
+  };
+  const deliver = async (events: RelayEvent[]) => {
+    for (const r of relays) {
+      const top = Math.max(0, ...events.filter((e) => e.relayId === r.id).map((e) => e.seq));
+      if (top) await repo.markDelivered(r.id, top);
+    }
+    const cursor = String(Math.max(...events.map((e) => e.seq)));
+    const ended = relays.filter((r) => r.status === "ended" || r.status === "stopped");
+    return { events: events.map(publicEvent), cursor, ...(ended.length ? { ended: ended.map((r) => publicRelayId(r.id)) } : {}) };
+  };
+
+  const first = await fresh();
+  if (first.length) return deliver(first);
+
+  const at = nowMs();
+  const iso = new Date(at).toISOString();
+  const cursor = String(explicit ?? (await repo.lastSeq(ids)));
+  // After the hand-over, a check sooner than five minutes answers at once.
+  // Once handed over, a check does not hold: a scheduled check is one quick look.
+  if (relays.every((r) => r.handoverAt)) {
+    const tooSoon = relays.every((r) => r.lastWaitAt && at - Date.parse(r.lastWaitAt) < TOO_SOON_MS);
+    for (const r of relays) await repo.markWait(r.id, iso, {});
+    return { open: true, cursor, note: tooSoon ? "Too soon: check again in about ten minutes." : "Still no answer. Keep the scheduled check.", loop_prompt: loopPrompt(relays) };
+  }
+  for (const r of relays) await repo.markWait(r.id, iso, { started: true });
+
+  // Hold for an event.
+  const until = at + hold;
+  while (nowMs() < until) {
+    await sleep(1000);
+    const got = await fresh();
+    if (got.length) return deliver(got);
+  }
+
+  // Ten minutes without an answer: hand over to scheduled checks.
+  const current = await Promise.all(ids.map((id) => repo.getRelayById(id)));
+  const started = current.map((r) => (r?.waitStartedAt ? Date.parse(r.waitStartedAt) : nowMs()));
+  if (nowMs() - Math.min(...started) >= HANDOVER_AFTER_MS) {
+    for (const r of relays) await repo.markWait(r.id, new Date(nowMs()).toISOString(), { handover: true });
+    return {
+      open: true,
+      cursor,
+      handover: `Stop polling. Tell the user you are waiting for an answer in Slack. Schedule a check every 10 minutes (for example /loop with a 10 minute interval) with this prompt: "${loopPrompt(relays)}". Each check calls wait once; the answer is kept until you read it.`,
+      loop_prompt: loopPrompt(relays),
+    };
+  }
+  return { open: true, cursor };
+}

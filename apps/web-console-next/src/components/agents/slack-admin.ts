@@ -30,7 +30,9 @@ export function linkTicket(raw: string | null | undefined): string | null {
 
 /** Where a Slack card's "Review in agentdesk" lands: the agent's MCP tab in the org it belongs to. */
 export function reviewTarget(orgs: { id: string; slug: string }[], org: string | null, agent: string | null): string | null {
-  if (!org || !agent || !/^prj_[a-f0-9]{32}$/.test(agent)) return null;
-  const o = orgs.find((x) => x.id === org);
-  return o ? `/orgs/${o.slug}/agents/${agent}?tab=mcp` : null;
+  const o = org ? orgs.find((x) => x.id === org) : undefined;
+  if (!o) return null;
+  // A request with no agent yet (creating one, SR-4/SR-6) waits on Connections.
+  if (!agent) return `/orgs/${o.slug}/connections`;
+  return /^prj_[a-f0-9]{32}$/.test(agent) ? `/orgs/${o.slug}/agents/${agent}?tab=mcp` : null;
 }

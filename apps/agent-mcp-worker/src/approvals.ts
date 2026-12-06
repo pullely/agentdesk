@@ -4,7 +4,8 @@ import { authorize, recordAudit, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { isBuilderTool, runBuilderTool } from "./builder.js";
 import { publicAgentId, runTool, ToolError } from "./tools.js";
-import { startRelay } from "./relays.js";
+import { RELAY_AGENT_CREATE, startRelay } from "./relays.js";
+import { createAgentAsPerson } from "./builder.js";
 
 // agentdesk-slack-relay SR-3 — one way to decide an MCP approval, from the
 // console or from a card in the management channel (design §4), and the card
@@ -61,7 +62,10 @@ export async function decideMcpApproval(
   if (!(await mcp.decideApproval(d.orgId, d.approvalId, { status: "approved", by, result: { pending: true }, via: d.via }))) return { ok: false, code: "conflict", message: "Already decided." };
   let result: unknown;
   try {
-    if (approval.projectId === null) {
+    if (approval.projectId === null && approval.tool === RELAY_AGENT_CREATE) {
+      // SR-6: one approval makes a relay agent for this connection and starts the relay.
+      result = await createRelayAgent(env, db, d.orgId, client, approval.input);
+    } else if (approval.projectId === null) {
       // An org-level request: creating an agent (SR-4), as the connecting person.
       if (!client.builder) throw new ToolError("That connection can no longer build agents.");
       if (!isBuilderTool(approval.tool)) throw new ToolError("Unknown request.");
@@ -200,4 +204,31 @@ async function updateApprovalCard(env: Env, db: SqlExecutor, approval: McpApprov
   } catch (e) {
     console.error("agent-mcp: approval card not updated", (e as Error).message);
   }
+}
+
+/**
+ * SR-6: the relay bundle. As the connecting person: a blank agent, bound to
+ * the channel with trigger "relay" (present, never answering), granted to this
+ * connection with posting allowed; then the relay itself when a title was given.
+ */
+async function createRelayAgent(env: Env, db: SqlExecutor, orgId: string, client: McpClient, input: Record<string, unknown>): Promise<unknown> {
+  const repo = createAgentsRepository(db);
+  const mcp = createAgentMcpRepository(db);
+  const name = String(input.name ?? "").trim().slice(0, 80);
+  const channel = String(input.channel ?? "");
+  const teamId = String(input.teamId ?? "");
+  if (!name || !channel || !teamId) throw new ToolError("The request is incomplete.");
+  const created = await createAgentAsPerson(env, { repo, orgId, client }, name, `Relays Claude sessions in <#${channel}>.`);
+  const projectId = created.id.startsWith("prj_") ? created.id.slice(4).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5") : created.id;
+  await repo.replaceBindings(orgId, projectId, [{ teamId, channelId: channel, runs: "published", trigger: "relay", commandSlug: null }]);
+  if (!client.allAgents) await mcp.addAgentToClient(orgId, client.id, projectId);
+  await mcp.setCapabilities(orgId, projectId, { "slack.post": "allow" });
+  const agent = { projectId, publicId: publicAgentId(projectId), name, slug: "" };
+  const out: Record<string, unknown> = { agent: agent.publicId, name, channel };
+  if (typeof input.title === "string" && input.title) {
+    Object.assign(out, await startRelay(env, { repo, mcp, db, orgId, client }, agent, { channel, title: input.title }));
+  } else {
+    out.next = "Call relay_start with this agent and channel.";
+  }
+  return out;
 }
