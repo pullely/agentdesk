@@ -247,7 +247,7 @@ export interface SlackBinding {
   channelId: string;
   /** Which version this channel runs (AD-14). */
   runs: "draft" | "published";
-  trigger: "mention" | "all" | "command" | "dm";
+  trigger: "mention" | "all" | "command" | "dm" | "relay";
   commandSlug: string | null;
 }
 

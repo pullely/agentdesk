@@ -1,7 +1,7 @@
 import { answeredBlocks, clickTurnText, parsePromptValue, PROMPT_ACTION_ID } from "@saas/agent-core/prompts";
 import { isValidSlackRequest } from "@saas/agent-core/slack";
 import { handleApprovalCardClick, handleLinkCommand } from "./management.js";
-import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
+import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createRelaysRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -123,6 +123,17 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
   // Never answer a bot (ourselves included) or an edit/join/etc.
   if (event.bot_id || event.bot_profile || event.subtype || !event.user || !event.channel || !event.ts) return text("ok");
   if (inst.botUserId && event.user === inst.botUserId) return text("ok");
+
+  // SR-5: a reply in a relay's thread is the relay's, for the MCP session
+  // that owns it: recorded as an event and never answered by an agent.
+  if (event.thread_ts && (event.type === "message" || event.type === "app_mention") && event.channel_type !== "im" && env.PLATFORM_DB) {
+    const relays = createRelaysRepository(createSqlExecutor(env.PLATFORM_DB));
+    const relay = await relays.relayForThread(inst.teamId, event.channel, event.thread_ts);
+    if (relay && relay.orgId === inst.orgId) {
+      await relays.addEvent({ relayId: relay.id, kind: "reply", slackUser: event.user, text: (event.text ?? "").slice(0, 4000), ts: event.ts });
+      return text("ok");
+    }
+  }
 
   let trigger: "mention" | "dm" | "all" | null = null;
   if (event.type === "app_mention") trigger = "mention";
@@ -358,6 +369,10 @@ export async function handlePromptClick(
       botUserId: inst.botUserId,
       botTokenSecretId: inst.botTokenSecretId,
     });
+  }
+  // A relay asked (SR-5): the click is the relay's next event.
+  if (answered.askedBy.startsWith("relay:")) {
+    await createRelaysRepository(db).addEvent({ relayId: answered.askedBy.slice("relay:".length), kind: "answer", slackUser: user, text: option.label, promptId: answered.id, ts: action.action_ts ?? null });
   }
   // An MCP client asked: the answer stays on the prompt, for that connection only.
   return "answered";
