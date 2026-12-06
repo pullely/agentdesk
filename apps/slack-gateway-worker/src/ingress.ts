@@ -1,6 +1,7 @@
 import { answeredBlocks, clickTurnText, parsePromptValue, PROMPT_ACTION_ID } from "@saas/agent-core/prompts";
 import { isValidSlackRequest } from "@saas/agent-core/slack";
 import { handleApprovalCardClick, handleLinkCommand } from "./management.js";
+import { applyControl, controlWord, tellPrivately } from "./relay-care.js";
 import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createRelaysRepository, createVault, kekRingFromEnv, type SlackInstallation } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
@@ -130,7 +131,14 @@ export async function handleEvents(request: Request, env: Env, ctx: ExecutionCon
     const relays = createRelaysRepository(createSqlExecutor(env.PLATFORM_DB));
     const relay = await relays.relayForThread(inst.teamId, event.channel, event.thread_ts);
     if (relay && relay.orgId === inst.orgId) {
-      await relays.addEvent({ relayId: relay.id, kind: "reply", slackUser: event.user, text: (event.text ?? "").slice(0, 4000), ts: event.ts });
+      // SR-7: stop, pause, resume or status from the people in the thread.
+      const word = controlWord(event.text);
+      const added = await relays.addEvent({ relayId: relay.id, kind: word ? "control" : "reply", slackUser: event.user, text: word ?? (event.text ?? "").slice(0, 4000), ts: event.ts });
+      if (word && added) {
+        const db = createSqlExecutor(env.PLATFORM_DB);
+        const note = await applyControl(db, relay, word);
+        ctx.waitUntil(tellPrivately(env, db, inst.orgId, inst.teamId, event.channel, event.user, event.thread_ts, note).catch(() => undefined));
+      }
       return text("ok");
     }
   }

@@ -137,7 +137,10 @@ export async function runRelayTool(
   const id = parsePublicId(String(args.relay ?? ""), "rly");
   const relay = id ? await relays.getRelay(ctx.orgId, ctx.client.id, id) : null;
   if (!relay) throw new ToolError("No such relay for this connection.");
-  if (relay.status === "ended" || relay.status === "stopped") throw new ToolError(`That relay was ${relay.status}. Start a new one with relay_start if the user wants it.`);
+  if (relay.status === "ended") throw new ToolError("That relay was ended. Start a new one with relay_start if the user wants it.");
+  // SR-7: stopped or paused by the people in the thread.
+  if (relay.status === "stopped" && tool !== "relay_end") throw new ToolError("The people in the thread stopped this relay. Stop the task and call relay_end with a summary.");
+  if (relay.status === "paused" && tool !== "relay_end") throw new ToolError("The people in the thread paused this relay. Do not continue; call wait until they resume.");
   const voice = await voiceFor(env, ctx.repo, ctx.orgId, relay.projectId, relay.teamId);
   if (!voice) throw new ToolError("The agent is not connected to that Slack workspace.");
   const post = async (body: Record<string, unknown>) => {

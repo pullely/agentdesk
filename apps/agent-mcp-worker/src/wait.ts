@@ -33,12 +33,26 @@ export const WAIT_TOOL: ToolDef = {
 export const loopPrompt = (relays: Pick<Relay, "id">[]) =>
   `check agentdesk relay ${relays.map((r) => publicRelayId(r.id)).join(" ")} with wait, act on any answer, and continue the task`;
 
+/** SR-7: what a control word asks of the session. */
+const CONTROL_NOTE: Record<string, string> = {
+  stop: "The people in the thread stopped this relay: stop the task, then call relay_end with a short summary.",
+  pause: "Paused by the people in the thread: do not continue the task; keep waiting (posts are refused until resume).",
+  resume: "Resumed: carry on with the task.",
+  status: "Someone asked for status: post one with relay_update.",
+};
+
 export function publicEvent(e: RelayEvent): Record<string, unknown> {
   return {
     relay: publicRelayId(e.relayId),
     kind: e.kind,
     from: e.slackUser ? `<@${e.slackUser}>` : null,
-    ...(e.kind === "answer" ? { answer: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null } : { text: e.text ? untrusted(e.text) : null }),
+    ...(e.kind === "answer"
+      ? { answer: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null }
+      : e.kind === "control"
+        ? { command: e.text, note: CONTROL_NOTE[e.text ?? ""] ?? "" }
+        : e.kind === "expired"
+          ? { question: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null, note: "No answer before it expired: use the safe default the user would expect, or stop and say so." }
+          : { text: e.text ? untrusted(e.text) : null }),
     at: e.createdAt,
   };
 }
@@ -62,7 +76,7 @@ export async function waitForRelays(
     if (!r) throw new ToolError("No such relay for this connection.");
     relays = [r];
   } else {
-    relays = await repo.listRelays(orgId, { clientId: client.id, live: true, limit: 50 });
+    relays = await repo.listRelays(orgId, { clientId: client.id, waitable: true, limit: 50 });
     if (!relays.length) return { open: false, note: "No open relays. Start one with relay_start." };
   }
   const ids = relays.map((r) => r.id);
@@ -81,8 +95,10 @@ export async function waitForRelays(
       if (top) await repo.markDelivered(r.id, top);
     }
     const cursor = String(Math.max(...events.map((e) => e.seq)));
-    const ended = relays.filter((r) => r.status === "ended" || r.status === "stopped");
-    return { events: events.map(publicEvent), cursor, ...(ended.length ? { ended: ended.map((r) => publicRelayId(r.id)) } : {}) };
+    // The relays' state now (a control word may have just changed it).
+    const now = await Promise.all(relays.map((r) => repo.getRelayById(r.id)));
+    const notOpen = now.filter((r): r is Relay => Boolean(r && r.status !== "open")).map((r) => ({ relay: publicRelayId(r.id), status: r.status }));
+    return { events: events.map(publicEvent), cursor, ...(notOpen.length ? { relays: notOpen } : {}) };
   };
 
   const first = await fresh();
