@@ -327,5 +327,14 @@ export const manifest: MigrationManifest = {
       description:
         "What wait has already handed out per relay, so a resumed session picks up where the last stopped (SR-6)",
     },
+    {
+      id: "360_agent_prompt_care",
+      context: "agents",
+      path: "360_agent_prompt_care/up.sql",
+      checksum:
+        "a13f8c4cf9d5a78ed3e1a794d8fcc1d7317095bef1538dc1760659603162e92f",
+      description:
+        "One reminder DM per question left open, and a relay question's expiry noted once (SR-7)",
+    },
   ],
 };

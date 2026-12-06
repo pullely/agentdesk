@@ -5,6 +5,7 @@ import { handleCommand, handleEvents, handleInteractivity } from "./ingress.js";
 import { AGENT_INGRESS, handleAgentApp, handleAgentAppCallback, isAgentAppRoute } from "./agent-app.js";
 import { manifest } from "./manifest.js";
 import { handleManagement, isManagementRoute } from "./management.js";
+import { runRelayCare } from "./relay-care.js";
 
 // slack-gateway-worker — public ingress for Slack (its own workers.dev host,
 // not behind api-edge) plus the authenticated installation and binding
@@ -52,5 +53,9 @@ export default {
       console.error("slack-gateway-worker: unhandled", err instanceof Error ? err.message : "error");
       return fail("internal_error", "Internal error", 500, requestId);
     }
+  },
+  /** SR-7: every five minutes — reminders for questions left open, and relay questions that expired. */
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runRelayCare(env).then(() => undefined).catch((e) => console.error("slack-gateway: relay care failed", (e as Error).message)));
   },
 } satisfies ExportedHandler<Env>;

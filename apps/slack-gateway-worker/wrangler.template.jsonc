@@ -14,6 +14,10 @@
   "vars": {
     "ENVIRONMENT": "local"
   },
+  // SR-7: reminders and relay question expiry.
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
   "env": {
     "dev": {
       "vars": {

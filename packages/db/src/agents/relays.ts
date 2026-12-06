@@ -97,7 +97,8 @@ export function createRelaysRepository(db: SqlExecutor) {
       const { rows } = await db.execute(`SELECT * FROM agent_relays WHERE team_id = $1 AND channel_id = $2 AND thread_ts = $3 AND status IN ('open', 'paused')`, [teamId, channelId, threadTs]);
       return rows[0] ? mapRelay(rows[0]) : null;
     },
-    async listRelays(orgId: string, opts: { clientId?: string; live?: boolean; limit?: number } = {}): Promise<Relay[]> {
+    /** live: open or paused. waitable: also stopped, until the session ends it (SR-7: its "stop" must reach it). */
+    async listRelays(orgId: string, opts: { clientId?: string; live?: boolean; waitable?: boolean; limit?: number } = {}): Promise<Relay[]> {
       const where = ["org_id = $1"];
       const params: unknown[] = [orgId];
       if (opts.clientId) {
@@ -105,6 +106,7 @@ export function createRelaysRepository(db: SqlExecutor) {
         where.push(`client_id = $${params.length}`);
       }
       if (opts.live) where.push(`status IN ('open', 'paused')`);
+      else if (opts.waitable) where.push(`status IN ('open', 'paused', 'stopped')`);
       params.push(Math.min(Math.max(opts.limit ?? 50, 1), 200));
       const { rows } = await db.execute(`SELECT * FROM agent_relays WHERE ${where.join(" AND ")} ORDER BY COALESCE(last_event_at, created_at) DESC LIMIT $${params.length}`, params);
       return rows.map(mapRelay);

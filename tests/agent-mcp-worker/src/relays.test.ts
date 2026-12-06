@@ -4,6 +4,8 @@ import worker, { McpApprovals } from "@agent-mcp-worker/index";
 import type { Env } from "@agent-mcp-worker/env";
 import { sha256Hex } from "@agent-mcp-worker/mcp";
 import { waitForRelays } from "@agent-mcp-worker/wait";
+import { runRelayCare } from "@slack-gateway-worker/relay-care";
+import { createSlackAdminRepository } from "@saas/db/agents";
 import gateway from "@slack-gateway-worker/index";
 import { promptButtonValue } from "@saas/agent-core/prompts";
 import { slackSignature } from "@saas/agent-core/slack";
@@ -44,6 +46,8 @@ async function setup(o: { post?: "allow" | "approve" } = {}) {
   const spy = jest.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const method = String(input).replace("https://slack.test/api/", "");
     slack.push({ method, body: JSON.parse(String(init?.body ?? "{}")) });
+    if (method === "conversations.open") return Response.json({ ok: true, channel: { id: `D_${JSON.parse(String(init?.body ?? "{}")).users}` } });
+    if (method === "chat.getPermalink") return Response.json({ ok: true, permalink: "https://acme.slack.com/archives/C1/p1" });
     return Response.json({ ok: true, ts: `100.${++n}` });
   });
   const connect = async (name: string) => {
@@ -85,7 +89,7 @@ async function setup(o: { post?: "allow" | "approve" } = {}) {
   };
   const clientOf = async (name: string) => (await mcp.listClients(ORG)).find((c) => c.name === name)!;
   const sqlx = sql();
-  return { db, sqlx, env, repo, mcp, relays, slack, turns, connect, call, rpc, say, click, clientOf, restore: () => spy.mockRestore() };
+  return { gwEnv, db, sqlx, env, repo, mcp, relays, slack, turns, connect, call, rpc, say, click, clientOf, restore: () => spy.mockRestore() };
 }
 
 const relayIdOf = (v: { relay: string }) => v.relay.slice(4).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
@@ -325,6 +329,82 @@ describe("SR-5: relays", () => {
         const asked = await t.call(key, "relay_start", { title: "Deploy", create: { name: "Deploy relay", channel: "C0777777" } });
         expect(asked.value).toMatchObject({ status: "waiting_for_approval", change: [expect.stringContaining("+ new relay agent “Deploy relay” in <#C0777777>"), expect.stringContaining("may post as it"), "then start the relay “Deploy”"] });
         expect(t.db.prepare("SELECT tool, project_id FROM agent_mcp_approvals").get()).toEqual({ tool: "relay_agent_create", project_id: null });
+      } finally {
+        t.restore();
+      }
+    });
+  });
+
+  describe("SR-7: control words, reminders, expiry", () => {
+    const reply = (t: Awaited<ReturnType<typeof setup>>, ts: string, text: string) => t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts, thread_ts: "100.1", text });
+
+    it("stop in the thread stops the relay, withdraws its questions, tells the person and the session", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"] });
+        await reply(t, "101.1", "<@UBOT> Stop.");
+        expect(t.db.prepare("SELECT status FROM agent_relays").get()).toEqual({ status: "stopped" });
+        expect(t.db.prepare("SELECT status FROM agent_prompts").get()).toEqual({ status: "cancelled" });
+        expect(t.slack.find((s) => s.method === "chat.postEphemeral")!.body).toMatchObject({ channel: "C1", user: "UPERSON", thread_ts: "100.1", text: expect.stringMatching(/^Stopped/) });
+        const w = await t.call(key, "wait", {});
+        expect(w.value).toMatchObject({ events: [{ kind: "control", command: "stop", note: expect.stringMatching(/relay_end/) }], relays: [{ relay: started.value.relay, status: "stopped" }] });
+        expect((await t.call(key, "relay_update", { relay: started.value.relay, text: "x" })).value).toMatch(/stopped this relay/);
+        expect((await t.call(key, "relay_end", { relay: started.value.relay, summary: "Stopped as asked." })).value).toMatchObject({ status: "ended" });
+        // Ordinary words stay replies.
+        expect((await import("@slack-gateway-worker/relay-care")).controlWord("please stop the deploy")).toBeNull();
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("pause refuses posts until resume", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await reply(t, "101.1", "pause");
+        expect((await t.call(key, "relay_update", { relay: started.value.relay, text: "x" })).value).toMatch(/paused this relay/);
+        await reply(t, "101.2", "resume");
+        expect((await t.call(key, "relay_update", { relay: started.value.relay, text: "x" })).value).toMatchObject({ posted: true });
+        const w = await t.call(key, "wait", {});
+        expect((w.value.events as any[]).map((e) => e.command)).toEqual(["pause", "resume"]);
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("a question left open thirty minutes gets one reminder DM: to its 'only' list, else the linked connector", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        await createSlackAdminRepository(t.sqlx).linkPerson({ orgId: ORG, teamId: "T1", slackUserId: "UCONNECTOR", personId: `usr_${PERSON.replace(/-/g, "")}` });
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"] });
+        await t.call(key, "relay_ask", { relay: started.value.relay, question: "Region?", buttons: ["EU", "US"], only: ["U0ONLY001"] });
+        expect(await runRelayCare(t.gwEnv, Date.now() + 10 * 60_000)).toEqual({ reminded: 0, expired: 0 });
+        expect(await runRelayCare(t.gwEnv, Date.now() + 31 * 60_000)).toEqual({ reminded: 2, expired: 0 });
+        const dms = t.slack.filter((s) => s.method === "chat.postMessage" && String(s.body.channel).startsWith("D_"));
+        expect(dms.map((d) => d.body.channel).sort()).toEqual(["D_U0ONLY001", "D_UCONNECTOR"]);
+        expect(dms[0]!.body.text).toMatch(/A question is waiting for your answer: “(Ship|Region)\?” https:\/\/acme\.slack\.com/);
+        expect(await runRelayCare(t.gwEnv, Date.now() + 40 * 60_000)).toEqual({ reminded: 0, expired: 0 });
+      } finally {
+        t.restore();
+      }
+    });
+
+    it("a relay question that expires unanswered becomes an expired event, once, and loses its buttons", async () => {
+      const t = await setup();
+      try {
+        const key = await t.connect("Claude");
+        const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+        await t.call(key, "relay_ask", { relay: started.value.relay, question: "Ship?", buttons: ["Yes", "No"], expires_in_minutes: 1 });
+        expect((await runRelayCare(t.gwEnv, Date.now() + 2 * 60_000)).expired).toBe(1);
+        expect((await runRelayCare(t.gwEnv, Date.now() + 3 * 60_000)).expired).toBe(0);
+        expect(JSON.stringify(t.slack.filter((s) => s.method === "chat.update").at(-1)!.body.blocks)).toContain("No answer before it expired");
+        const w = await t.call(key, "wait", {});
+        expect(w.value).toMatchObject({ events: [{ kind: "expired", question: "Ship?", note: expect.stringMatching(/safe default/) }] });
       } finally {
         t.restore();
       }
