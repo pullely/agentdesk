@@ -1,0 +1,15 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-46
+  title: "MCP tools read arrays and numbers sent as JSON text"
+spec:
+  goal: "A client with a stale or loose tool list sends message_post's buttons and only as JSON text (\"[\\\"Red\\\",\\\"Blue\\\"]\") and numbers as strings (\"60\"). message_post (buttons, only, expires_in_minutes) and prompt_status (wait_seconds) read those as the array or number they spell; anything else is refused as before."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "tests/agent-mcp-worker/**"
+    - "tasks/**"
+  doneWhen:
+    - "message_post with buttons, only and expires_in_minutes as JSON text creates the question with those options, answerers and expiry (test)"
+    - "buttons given as plain text that is not a list are still refused (test)"
+  gates: []

@@ -26,6 +26,24 @@ export interface ToolDef {
 }
 
 const agentArg = { agent: { type: "string", description: "Which agent to act as: its id (prj_…) or name. Optional when the connection has one agent." } };
+/**
+ * A client whose tool list is stale (or loose) may send an array or a number
+ * as its JSON text: "[\"Red\",\"Blue\"]", "60". Read those as what they say.
+ */
+export function lenient(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  const t = v.trim();
+  if (/^-?\d+(\.\d+)?$/.test(t)) return Number(t);
+  if (t.startsWith("[") || t.startsWith("{")) {
+    try {
+      return JSON.parse(t);
+    } catch {
+      return v;
+    }
+  }
+  return v;
+}
+
 const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: { ...agentArg, ...properties }, required, additionalProperties: false });
 
 export const TOOLS: ToolDef[] = [
@@ -191,12 +209,12 @@ export async function runTool(
       if (args.buttons !== undefined) {
         let options;
         try {
-          options = normalizeOptions(args.buttons);
+          options = normalizeOptions(lenient(args.buttons));
         } catch (e) {
           throw new ToolError(e instanceof PromptInputError ? `buttons: ${e.message}` : "buttons are invalid");
         }
-        const only = normalizeOnly(args.only);
-        prompt = await ctx.prompts.createPrompt({ orgId, projectId: agent.projectId, teamId: where.teamId, channelId: channel, threadTs, question: text, options, allowedUsers: only, askedBy: promptAsker(client), expiresAt: promptExpiry(args.expires_in_minutes) });
+        const only = normalizeOnly(lenient(args.only));
+        prompt = await ctx.prompts.createPrompt({ orgId, projectId: agent.projectId, teamId: where.teamId, channelId: channel, threadTs, question: text, options, allowedUsers: only, askedBy: promptAsker(client), expiresAt: promptExpiry(lenient(args.expires_in_minutes)) });
       }
       const out = await slackCall(env, voice.token, "chat.postMessage", {
         channel,
@@ -261,7 +279,8 @@ async function ownPrompt(db: SqlExecutor, orgId: string, client: McpClient, id: 
 export async function promptStatus(db: SqlExecutor, orgId: string, client: McpClient, args: Record<string, unknown>, sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<unknown> {
   let p = await ownPrompt(db, orgId, client, args.id);
   if (!p) throw new ToolError("No such question for this connection.");
-  const waitMs = Math.min(Math.max(typeof args.wait_seconds === "number" ? args.wait_seconds : 20, 0), 25) * 1000;
+  const wait = lenient(args.wait_seconds);
+  const waitMs = Math.min(Math.max(typeof wait === "number" ? wait : 20, 0), 25) * 1000;
   const until = Date.now() + waitMs;
   while (p.status === "open" && Date.parse(p.expiresAt) > Date.now() && Date.now() < until) {
     await sleep(1000);

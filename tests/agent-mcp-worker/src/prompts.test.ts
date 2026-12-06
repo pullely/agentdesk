@@ -92,6 +92,27 @@ describe("MCP questions with buttons (AD-44)", () => {
     }
   });
 
+  it("buttons, only and expires_in_minutes sent as JSON text (a stale client schema) still ask (AD-46)", async () => {
+    const t = await setup();
+    try {
+      const claude = await t.connect("Claude");
+      const before = Date.now();
+      const posted = await call(t.env, claude, "message_post", { channel: "C1", text: "Which colour?", buttons: '["Red","Blue"]', only: '["U0123ABCD"]', expires_in_minutes: "60" });
+      expect(posted.isError).toBe(false);
+      expect(posted.value.prompt).toMatch(/^mpr_/);
+      const row = t.db.prepare("SELECT options_json, allowed_users_json, expires_at FROM agent_prompts").get() as { options_json: string; allowed_users_json: string; expires_at: string };
+      expect(JSON.parse(row.options_json).map((o: { label: string }) => o.label)).toEqual(["Red", "Blue"]);
+      expect(JSON.parse(row.allowed_users_json)).toEqual(["U0123ABCD"]);
+      const minutes = (Date.parse(row.expires_at) - before) / 60_000;
+      expect(minutes).toBeGreaterThan(59);
+      expect(minutes).toBeLessThan(61);
+      // Text that is not a list is still refused.
+      expect((await call(t.env, claude, "message_post", { channel: "C1", text: "Bad", buttons: "Red, Blue" })).value).toMatch(/buttons: give 2–5 options/);
+    } finally {
+      t.restore();
+    }
+  });
+
   it("prompt_status waits for a click that lands within the wait", async () => {
     const t = await setup();
     try {
