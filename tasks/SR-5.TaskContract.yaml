@@ -1,0 +1,17 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-5
+  title: "Relays and replies"
+spec:
+  goal: "agent_relays and agent_relay_events; relay_start, relay_update, relay_ask, relay_end; human replies in a relay thread become events and are never handed to the runtime (design §6)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "start, update, ask and end work and another client cannot see the relay (tests)"
+    - "a typed reply and a click become events; a relay agent never answers by itself (tests)"
+  gates: []

@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: SR-6
+  title: "wait, the relay prompt and choosing the agent"
+spec:
+  goal: "wait with small open replies, the ten-minute hand-over and the too-soon rule; the relay MCP prompt and instructions; relay_start choosing or offering to create the agent (design §7, §9)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "wait returns events at once, small when open, hands over after ten minutes, answers at once when too soon (tests)"
+    - "prompts/list offers relay and prompts/get returns the procedure (test)"
+  gates: []
