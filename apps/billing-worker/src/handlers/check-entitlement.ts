@@ -52,7 +52,7 @@ interface ParsedRequest {
  * reliable end-to-end (and a backfill covers any pre-0128 orgs).
  */
 const DEFAULT_TIER_ENTITLEMENTS: Record<string, number> = {
-  "limit.projects": 3,
+  "limit.projects": 15,
   "limit.environments": 3,
   "limit.members": 5,
   // saas-integrations D4 default recommendation (activation-friendly,

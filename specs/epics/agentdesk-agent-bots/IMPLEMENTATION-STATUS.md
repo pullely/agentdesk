@@ -208,6 +208,12 @@ Departures: the click for an MCP prompt is read from `agent_prompts` (`inbox_lis
 
 ## Fixes made along the way
 
+- AD-47: the free plan held 3 projects, and a project is an agent, so a
+  fourth agent (seven relay agents requested over MCP) failed with "Your
+  plan's project limit has been reached". The free plan's `limit.projects`
+  is now 15 (catalog and fallback), and migration 370 raises orgs' stored
+  plan rows from 3 to 15; overrides and paid tiers are untouched.
+
 - BASE-3 (#2): the bootstrap was given subdomain `rahulvarghesepullely`, but
   the account's `openproduct` Cloudflare connection deployed the fleet to
   `*.openproduct.workers.dev`.

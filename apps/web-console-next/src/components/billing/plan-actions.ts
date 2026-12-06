@@ -104,7 +104,7 @@ export function planChangeAction(opts: {
 export function planFeatureLines(code: string): string[] {
   switch (code) {
     case "free":
-      return ["Up to 3 projects", "Up to 5 members", "Community support"];
+      return ["Up to 15 projects", "Up to 5 members", "Community support"];
     case "pro":
       return ["Up to 25 projects", "Up to 20 members", "Custom domains", "Priority support"];
     case "business":
