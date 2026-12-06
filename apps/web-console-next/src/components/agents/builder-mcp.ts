@@ -1,8 +1,9 @@
 // Building agents over MCP in the console (AD-39, design §7b).
 
 /** What the consent page sends: building is its own choice, never implied. */
-export function consentBody(picked: Iterable<string>, allAgents: boolean, builder: boolean): { approve: true; agents: string[]; allAgents: boolean; builder?: true } {
-  return { approve: true, agents: [...picked], allAgents, ...(builder ? { builder: true as const } : {}) };
+export function consentBody(picked: Iterable<string>, allAgents: boolean, builder: boolean, createFreely = false): { approve: true; agents: string[]; allAgents: boolean; builder?: true; createFreely?: true } {
+  // SR-4: creating without asking only comes with building.
+  return { approve: true, agents: [...picked], allAgents, ...(builder ? { builder: true as const } : {}), ...(builder && createFreely ? { createFreely: true as const } : {}) };
 }
 
 /** Allow is possible once there is something to grant: agents to act as, or building. */

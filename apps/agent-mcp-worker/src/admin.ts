@@ -17,10 +17,13 @@ const AGENT_CLIENT = new RegExp(`${A}/clients/([^/]+)$`);
 const APPROVAL = new RegExp(`${A}/approvals/([^/]+)$`);
 const ORG_CLIENTS = /^\/v1\/organizations\/([^/]+)\/mcp\/clients$/;
 const ORG_CLIENT = /^\/v1\/organizations\/([^/]+)\/mcp\/clients\/([^/]+)$/;
+// SR-4: requests that belong to no agent yet (creating one).
+const ORG_APPROVALS = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals$/;
+const ORG_APPROVAL = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals\/([^/]+)$/;
 const MODES: McpMode[] = ["off", "allow", "approve"];
 
 export function isAdminRoute(pathname: string): boolean {
-  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT].some((re) => re.test(pathname));
+  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT, ORG_APPROVALS, ORG_APPROVAL].some((re) => re.test(pathname));
 }
 
 export const publicClient = (c: McpClient) => ({
@@ -30,6 +33,7 @@ export const publicClient = (c: McpClient) => ({
   grantedBy: toPublicId("usr", c.grantedBy),
   allAgents: c.allAgents,
   builder: c.builder,
+  createFreely: c.createFreely,
   agents: c.agents.map(publicAgentId),
   keyPrefix: c.keyPrefix,
   lastUsedAt: c.lastUsedAt,
@@ -148,6 +152,33 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
           const d = await decideMcpApproval(env, db, { orgId: g.orgId, projectId: g.projectId, approvalId: id, approved: body.approved, personSubject: actor.subjectId, via: "console", requestId });
           if (!d.ok) return d.code === "not_found" ? notFound(requestId) : fail(d.code, d.message, d.code === "forbidden" ? 403 : 409, requestId);
           return ok({ id: m[3], status: d.status, ...(d.status === "approved" ? { result: d.result } : {}) }, requestId);
+        },
+      ],
+      [
+        "GET",
+        ORG_APPROVALS,
+        async (m) => {
+          const orgId = parsePublicId(m[1], "org");
+          if (!orgId || !(await authorize(env, actor, "project.list", { orgId }, requestId))) return notFound(requestId);
+          const [approvals, clients] = await Promise.all([mcp.listOrgApprovals(orgId), mcp.listClients(orgId)]);
+          const names = new Map(clients.map((c) => [c.id, c.name]));
+          return list(approvals.map((a) => ({ id: toPublicId("mca", a.id), client: toPublicId("mcc", a.clientId), clientName: names.get(a.clientId) ?? null, tool: a.tool, input: a.input, requestedAt: a.requestedAt })), requestId);
+        },
+      ],
+      [
+        "POST",
+        ORG_APPROVAL,
+        async (m) => {
+          const orgId = parsePublicId(m[1], "org");
+          const id = parsePublicId(m[2], "mca");
+          if (!orgId || !id || !(await authorize(env, actor, "project.list", { orgId }, requestId))) return notFound(requestId);
+          const approval = await mcp.getApproval(orgId, id);
+          if (!approval || approval.projectId !== null) return notFound(requestId);
+          const body = await readJson<{ approved?: boolean }>(request);
+          if (typeof body?.approved !== "boolean") return invalid(requestId, { approved: ["true or false"] });
+          const d = await decideMcpApproval(env, db, { orgId, approvalId: id, approved: body.approved, personSubject: actor.subjectId, via: "console", requestId });
+          if (!d.ok) return d.code === "not_found" ? notFound(requestId) : fail(d.code, d.message, d.code === "forbidden" ? 403 : 409, requestId);
+          return ok({ id: m[2], status: d.status, ...(d.status === "approved" ? { result: d.result } : {}) }, requestId);
         },
       ],
       [

@@ -300,5 +300,14 @@ export const manifest: MigrationManifest = {
       description:
         "Where an MCP approval's card was posted in the management channel, and how it was decided (SR-3)",
     },
+    {
+      id: "330_mcp_org_approvals",
+      context: "agents",
+      path: "330_mcp_org_approvals/up.sql",
+      checksum:
+        "50ca63e8c54562b63f882cff906990f46ecf909670216f234c82c55c5d3e3820",
+      description:
+        "Org-level MCP approvals (a creation has no agent yet: project_id nullable, table rebuilt) and connections that may create agents without asking (SR-4)",
+    },
   ],
 };

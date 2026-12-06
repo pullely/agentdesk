@@ -242,6 +242,26 @@ async function builderCall(
     return textResult(`${client.name} has made ${BUILDER_WRITES_PER_MINUTE} building calls in the last minute; wait a minute and try again.`, true);
   }
   try {
+    // SR-4: creating an agent asks first, unless this connection may create freely.
+    if (name === "builder_agent_create" && !client.createFreely) {
+      const person = { subjectId: toPublicId("usr", client.grantedBy), subjectType: "user" };
+      if (!(await authorize(env, person, "project.list", { orgId }, crypto.randomUUID()))) return textResult("You cannot create agents in this organization.", true);
+      const agentName = typeof args.name === "string" ? args.name.trim().slice(0, 80) : "";
+      if (!agentName) return textResult("name is required.", true);
+      const input: Record<string, unknown> = { name: agentName };
+      for (const k of ["description", "systemPrompt", "modelRef"]) if (typeof args[k] === "string") input[k] = args[k];
+      const change = [`+ new agent “${agentName}” (a draft: no tools, no channels; publishing stays in the console)`];
+      if (typeof input.systemPrompt === "string") change.push(`instructions: “${input.systemPrompt.slice(0, 200)}${input.systemPrompt.length > 200 ? "…" : ""}”`);
+      if (typeof input.modelRef === "string") change.push(`model: ${input.modelRef}`);
+      const approval = await mcp.createApproval({ orgId, projectId: null, clientId: client.id, tool: name, input: { ...input, change } });
+      await postApprovalCard(env, createSqlExecutor(env.PLATFORM_DB!), approval, client, "a new agent");
+      return textResult({
+        status: "waiting_for_approval",
+        id: toPublicId("mca", approval.id),
+        change,
+        message: `Creating an agent asks first. The person who connected ${client.name}, or an org admin, approves it in the Slack management channel or in agentdesk (MCP connections). Check with approval_status; once approved, its result has the new agent's id.`,
+      });
+    }
     if (def.askFirst) {
       const agent = await resolveBuilderAgent(repo, orgId, args.agent);
       if (!agent) return textResult(`No agent "${String(args.agent ?? "")}" in this organization (see builder_agents).`, true);

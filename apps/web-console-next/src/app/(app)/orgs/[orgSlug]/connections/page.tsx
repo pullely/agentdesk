@@ -14,6 +14,7 @@ import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { managementView } from "@/components/agents/slack-admin";
+import { approvalChange } from "@/components/agents/builder-mcp";
 
 // agentdesk — the org's Agents area: Slack connections, model keys (BYOK),
 // MCP connectors. Each bot (a project) is configured on its Bot page.
@@ -44,6 +45,14 @@ function Inner({ orgId }: { orgId: string }) {
   const { toast } = useToast();
   const slack = useApiQuery(["agents", "slack", orgId], () => wrap(() => client.agents.listSlackInstallations(orgId)));
   const slackAdmin = useApiQuery(["agents", "slack-admin", orgId], () => wrap(() => client.agents.slackAdmin(orgId)));
+  // SR-4: agents an MCP client asked to create, waiting for approval.
+  const orgRequests = useApiQuery(["agents", "mcp-org-approvals", orgId], () => wrap(() => client.agents.listOrgMcpApprovals(orgId)));
+  const decideRequest = async (id: string, approved: boolean) => {
+    const r = await wrap(() => client.agents.decideOrgMcpApproval(orgId, id, approved));
+    if (!r.ok) return toast({ kind: "error", title: "Not decided", description: r.error.message });
+    toast({ kind: "success", title: approved ? "Approved" : "Denied" });
+    orgRequests.reload();
+  };
   const keys = useApiQuery(["agents", "keys", orgId], () => wrap(() => client.agents.listModelKeys(orgId)));
   const connectors = useApiQuery(["agents", "connectors", orgId], () => wrap(() => client.agents.listConnectors(orgId)));
 
@@ -168,6 +177,33 @@ function Inner({ orgId }: { orgId: string }) {
           Connected once for the whole organization. Each agent then picks what it may use.
         </p>
       </div>
+
+      {orgRequests.data && orgRequests.data.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Waiting for approval</CardTitle>
+            <CardDescription>MCP clients asked to create agents. The person who connected the client, or an org admin, decides.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ul className="divide-y rounded-md border">
+              {orgRequests.data.map((a) => (
+                <li key={a.id} className="space-y-2 p-3 text-sm">
+                  <p>
+                    <span className="font-medium">{a.clientName ?? "An MCP client"}</span> asks: {a.tool === "builder_agent_create" ? `create “${String(a.input.name ?? "")}”` : a.tool}
+                  </p>
+                  {(approvalChange(a.tool, a.input) ?? []).map((l) => (
+                    <p key={l} className="font-mono text-xs text-muted-foreground">{l}</p>
+                  ))}
+                  <div className="flex gap-2">
+                    <Button size="sm" onClick={() => decideRequest(a.id, true)}>Approve</Button>
+                    <Button size="sm" variant="outline" onClick={() => decideRequest(a.id, false)}>Deny</Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <Card>
         <CardHeader>

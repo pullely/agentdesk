@@ -23,6 +23,8 @@ export interface McpClient {
   allAgents: boolean;
   /** May also create agents and edit drafts for its person (AD-38). */
   builder: boolean;
+  /** SR-4: may create agents without asking (only with builder). */
+  createFreely: boolean;
   keyPrefix: string | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -45,7 +47,8 @@ export interface InboxRow {
 export interface McpApproval {
   id: string;
   orgId: string;
-  projectId: string;
+  /** Null for an org-level request: creating an agent (SR-4). */
+  projectId: string | null;
   clientId: string;
   tool: string;
   input: Record<string, unknown>;
@@ -68,6 +71,7 @@ const mapClient = (r: SqlRow, agents: string[]): McpClient => ({
   grantedBy: String(r.granted_by),
   allAgents: Number(r.all_agents) === 1,
   builder: Number(r.builder ?? 0) === 1,
+  createFreely: Number(r.create_freely ?? 0) === 1,
   keyPrefix: str(r.key_prefix),
   lastUsedAt: str(r.last_used_at),
   revokedAt: str(r.revoked_at),
@@ -78,7 +82,7 @@ const mapClient = (r: SqlRow, agents: string[]): McpClient => ({
 const mapApproval = (r: SqlRow): McpApproval => ({
   id: String(r.id),
   orgId: String(r.org_id),
-  projectId: String(r.project_id),
+  projectId: str(r.project_id),
   clientId: String(r.client_id),
   tool: String(r.tool),
   input: JSON.parse(String(r.input_json)) as Record<string, unknown>,
@@ -98,12 +102,12 @@ export function createAgentMcpRepository(db: SqlExecutor) {
     return rows.map((r) => String(r.project_id));
   };
   return {
-    async createClient(c: { orgId: string; name: string; kind: "key" | "oauth"; grantedBy: string; allAgents: boolean; builder?: boolean; secretHash: string | null; keyPrefix: string | null; agents: string[] }): Promise<McpClient> {
+    async createClient(c: { orgId: string; name: string; kind: "key" | "oauth"; grantedBy: string; allAgents: boolean; builder?: boolean; createFreely?: boolean; secretHash: string | null; keyPrefix: string | null; agents: string[] }): Promise<McpClient> {
       const id = crypto.randomUUID();
       await executeBatch(db, [
         {
-          text: `INSERT INTO agent_mcp_clients (id, org_id, name, kind, granted_by, all_agents, secret_hash, key_prefix, builder) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          params: [id, c.orgId, c.name, c.kind, c.grantedBy, c.allAgents ? 1 : 0, c.secretHash, c.keyPrefix, c.builder ? 1 : 0],
+          text: `INSERT INTO agent_mcp_clients (id, org_id, name, kind, granted_by, all_agents, secret_hash, key_prefix, builder, create_freely) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          params: [id, c.orgId, c.name, c.kind, c.grantedBy, c.allAgents ? 1 : 0, c.secretHash, c.keyPrefix, c.builder ? 1 : 0, c.builder && c.createFreely ? 1 : 0],
         },
         ...c.agents.map((p) => ({ text: `INSERT INTO agent_mcp_client_agents (client_id, org_id, project_id) VALUES ($1,$2,$3)`, params: [id, c.orgId, p] })),
       ]);
@@ -218,7 +222,7 @@ export function createAgentMcpRepository(db: SqlExecutor) {
       await db.execute(`DELETE FROM agent_inbox WHERE org_id = $1 AND created_at < $2`, [orgId, before]);
     },
 
-    async createApproval(a: { orgId: string; projectId: string; clientId: string; tool: string; input: Record<string, unknown> }): Promise<McpApproval> {
+    async createApproval(a: { orgId: string; projectId: string | null; clientId: string; tool: string; input: Record<string, unknown> }): Promise<McpApproval> {
       const id = crypto.randomUUID();
       await db.execute(`INSERT INTO agent_mcp_approvals (id, org_id, project_id, client_id, tool, input_json) VALUES ($1,$2,$3,$4,$5,$6)`, [id, a.orgId, a.projectId, a.clientId, a.tool, JSON.stringify(a.input)]);
       return (await this.getApproval(a.orgId, id))!;
@@ -226,6 +230,11 @@ export function createAgentMcpRepository(db: SqlExecutor) {
     async getApproval(orgId: string, id: string): Promise<McpApproval | null> {
       const { rows } = await db.execute(`SELECT * FROM agent_mcp_approvals WHERE org_id = $1 AND id = $2`, [orgId, id]);
       return rows[0] ? mapApproval(rows[0]) : null;
+    },
+    /** SR-4: the org's requests that belong to no agent yet (creating one). */
+    async listOrgApprovals(orgId: string, status = "pending"): Promise<McpApproval[]> {
+      const { rows } = await db.execute(`SELECT * FROM agent_mcp_approvals WHERE org_id = $1 AND project_id IS NULL AND status = $2 ORDER BY requested_at DESC LIMIT 100`, [orgId, status]);
+      return rows.map(mapApproval);
     },
     async listApprovals(orgId: string, projectId: string, status = "pending"): Promise<McpApproval[]> {
       const { rows } = await db.execute(`SELECT * FROM agent_mcp_approvals WHERE org_id = $1 AND project_id = $2 AND status = $3 ORDER BY requested_at DESC LIMIT 100`, [orgId, projectId, status]);

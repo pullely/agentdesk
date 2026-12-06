@@ -28,13 +28,14 @@ export default function McpAuthorizePage() {
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
   const [all, setAll] = React.useState(false);
   const [builder, setBuilder] = React.useState(false);
+  const [createFreely, setCreateFreely] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const decide = async (approve: boolean) => {
     setBusy(true);
     setError(null);
-    const r = await wrap(() => client.agents.decideMcpConsent(orgId, requestId, approve ? consentBody(picked, all, builder) : { approve: false }));
+    const r = await wrap(() => client.agents.decideMcpConsent(orgId, requestId, approve ? consentBody(picked, all, builder, createFreely) : { approve: false }));
     setBusy(false);
     if (!r.ok) return setError(r.error.message);
     window.location.assign(r.data.redirectTo);
@@ -100,8 +101,18 @@ export default function McpAuthorizePage() {
                     <span className="font-bold">Also let it create and edit agents for you</span>
                     <br />
                     <span className="text-xs text-muted-foreground">
-                      It can create agents and change their drafts and try them in the playground. Changing an agent&rsquo;s tools or channels waits for your approval. It can never publish, delete or see secrets: publishing stays with you, here in the console.
+                      It can ask to create agents, change their drafts and try them in the playground. Creating an agent and changing its tools or channels wait for approval by you or an org admin, here or in Slack. It can never publish, delete or see secrets: publishing stays with you, here in the console.
                     </span>
+                  </span>
+                </label>
+              ) : null}
+              {data.builderAvailable && builder ? (
+                <label className="flex items-start gap-2 rounded-md border p-3">
+                  <input type="checkbox" checked={createFreely} onChange={(e) => setCreateFreely(e.target.checked)} />
+                  <span>
+                    <span className="font-bold">Let it create agents without asking</span>
+                    <br />
+                    <span className="text-xs text-muted-foreground">Org admins only; ignored otherwise. New agents are still drafts with no tools and no channels.</span>
                   </span>
                 </label>
               ) : null}

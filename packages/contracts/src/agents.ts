@@ -171,6 +171,8 @@ export interface AgentMcpClient {
   allAgents: boolean;
   /** May also create agents and edit drafts for its person (AD-38). */
   builder?: boolean;
+  /** SR-4: may create agents without asking (granted by an org admin). */
+  createFreely?: boolean;
   agents: string[];
   keyPrefix: string | null;
   lastUsedAt: string | null;
@@ -184,6 +186,8 @@ export interface AgentMcpApproval {
   input: Record<string, unknown>;
   requestedAt: string;
 }
+/** SR-4: a request that belongs to the org (creating an agent), decided by the connector or an admin. */
+export type OrgMcpApproval = AgentMcpApproval;
 export interface AgentMcp {
   endpoint: string;
   capabilities: Record<McpCapabilityName, McpCapabilityMode>;

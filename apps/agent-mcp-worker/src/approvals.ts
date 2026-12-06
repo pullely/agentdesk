@@ -49,7 +49,7 @@ export async function decideMcpApproval(
   }
   const by = uuidOf(d.personSubject);
   const audit = (type: string) =>
-    recordAudit(db, { actor: { subjectId: d.personSubject, subjectType: "user" }, requestId: d.requestId, orgId: d.orgId, projectId: approval.projectId, type, source: "agent-mcp-worker", subjectKind: "project", subjectId: d.approvalId, payload: { tool: approval.tool, via: d.via } });
+    recordAudit(db, { actor: { subjectId: d.personSubject, subjectType: "user" }, requestId: d.requestId, orgId: d.orgId, ...(approval.projectId ? { projectId: approval.projectId } : {}), type, source: "agent-mcp-worker", subjectKind: approval.projectId ? "project" : "organization", subjectId: d.approvalId, payload: { tool: approval.tool, via: d.via } });
   if (!d.approved) {
     if (!(await mcp.decideApproval(d.orgId, d.approvalId, { status: "denied", by, via: d.via }))) return { ok: false, code: "conflict", message: "Already decided." };
     await audit("agent.mcp.call_denied");
@@ -58,26 +58,35 @@ export async function decideMcpApproval(
   }
   // Claim it first, so a double click cannot run it twice.
   if (!(await mcp.decideApproval(d.orgId, d.approvalId, { status: "approved", by, result: { pending: true }, via: d.via }))) return { ok: false, code: "conflict", message: "Already decided." };
-  const project = await repo.projectInOrg(d.orgId, approval.projectId);
   let result: unknown;
   try {
-    if (!project) throw new ToolError("That agent no longer exists.");
-    if (isBuilderTool(approval.tool)) {
-      // A tool or channel change (AD-38): applied as the connecting person,
-      // and only while the connection still holds the builder permission.
+    if (approval.projectId === null) {
+      // An org-level request: creating an agent (SR-4), as the connecting person.
       if (!client.builder) throw new ToolError("That connection can no longer build agents.");
+      if (!isBuilderTool(approval.tool)) throw new ToolError("Unknown request.");
       const input = { ...approval.input };
       delete input.change;
-      result = await runBuilderTool(env, { repo, orgId: d.orgId, client }, approval.tool, { ...input, agent: publicAgentId(approval.projectId) }, { approved: true });
+      result = await runBuilderTool(env, { repo, orgId: d.orgId, client }, approval.tool, input, { approved: true });
     } else {
-      result = await runTool(
-        env,
-        { repo, mcp, prompts: createPromptsRepository(db), orgId: d.orgId, client, agents: [] },
-        { projectId: approval.projectId, publicId: publicAgentId(approval.projectId), name: project.name, slug: project.slug },
-        approval.tool,
-        approval.input,
-        { approved: true },
-      );
+      const project = await repo.projectInOrg(d.orgId, approval.projectId);
+      if (!project) throw new ToolError("That agent no longer exists.");
+      if (isBuilderTool(approval.tool)) {
+        // A tool or channel change (AD-38): applied as the connecting person,
+        // and only while the connection still holds the builder permission.
+        if (!client.builder) throw new ToolError("That connection can no longer build agents.");
+        const input = { ...approval.input };
+        delete input.change;
+        result = await runBuilderTool(env, { repo, orgId: d.orgId, client }, approval.tool, { ...input, agent: publicAgentId(approval.projectId) }, { approved: true });
+      } else {
+        result = await runTool(
+          env,
+          { repo, mcp, prompts: createPromptsRepository(db), orgId: d.orgId, client, agents: [] },
+          { projectId: approval.projectId, publicId: publicAgentId(approval.projectId), name: project.name, slug: project.slug },
+          approval.tool,
+          approval.input,
+          { approved: true },
+        );
+      }
     }
   } catch (e) {
     result = { error: e instanceof ToolError ? e.message : "The call failed." };
@@ -123,7 +132,7 @@ export function requestLines(a: Pick<McpApproval, "tool" | "input">): string[] {
 
 export function reviewUrl(env: Env, a: Pick<McpApproval, "id" | "orgId" | "projectId">): string | null {
   if (!env.CONSOLE_URL) return null;
-  const q = new URLSearchParams({ org: toPublicId("org", a.orgId), agent: publicAgentId(a.projectId), approval: toPublicId("mca", a.id) });
+  const q = new URLSearchParams({ org: toPublicId("org", a.orgId), ...(a.projectId ? { agent: publicAgentId(a.projectId) } : {}), approval: toPublicId("mca", a.id) });
   return `${env.CONSOLE_URL.replace(/\/$/, "")}/review/approval?${q.toString()}`;
 }
 

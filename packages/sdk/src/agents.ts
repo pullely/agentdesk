@@ -15,6 +15,7 @@ import type {
   PlaygroundResponse,
   SlackBinding,
   SlackInstallation,
+  OrgMcpApproval,
   SlackAdmin,
   SlackLinkTicket,
   SlackManagementChannel,
@@ -208,8 +209,15 @@ export class AgentsClient {
       opts,
     );
   }
-  decideMcpConsent(orgId: string, requestId: string, body: { approve: boolean; agents?: string[]; allAgents?: boolean; builder?: boolean }, opts: RequestOptions = {}) {
+  decideMcpConsent(orgId: string, requestId: string, body: { approve: boolean; agents?: string[]; allAgents?: boolean; builder?: boolean; createFreely?: boolean }, opts: RequestOptions = {}) {
     return this.transport.request<{ redirectTo: string }>({ method: "POST", path: `${o(orgId)}/mcp/authorize/${encodeURIComponent(requestId)}`, body }, opts);
+  }
+  /** SR-4: requests waiting for approval that belong to no agent yet (creating one). */
+  listOrgMcpApprovals(orgId: string, opts: RequestOptions = {}) {
+    return this.transport.request<OrgMcpApproval[]>({ method: "GET", path: `${o(orgId)}/mcp/approvals` }, opts);
+  }
+  decideOrgMcpApproval(orgId: string, approvalId: string, approved: boolean, opts: RequestOptions = {}) {
+    return this.transport.request<{ id: string; status: "approved" | "denied"; result?: unknown }>({ method: "POST", path: `${o(orgId)}/mcp/approvals/${encodeURIComponent(approvalId)}`, body: { approved } }, opts);
   }
   listMcpClients(orgId: string, opts: RequestOptions = {}) {
     return this.transport.request<AgentMcpClient[]>({ method: "GET", path: `${o(orgId)}/mcp/clients` }, opts);
