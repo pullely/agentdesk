@@ -8,7 +8,7 @@ As-built ≠ intent. This file records what actually shipped.
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
 | DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (#73) |
 | DS3 — sharing and the console page | ✅ Merged (demo for a person: below) | DS-7 (#74), DS-8 (#75) |
-| DS4 — schemas, events, adoption | 🚧 In progress | DS-9 (#76), DS-10 (this PR), DS-11 |
+| DS4 — schemas, events, adoption | ✅ Merged (demo for a person: below) | DS-9 (#76), DS-10 (#77), DS-11 (this PR) |
 
 ## What shipped
 
@@ -288,7 +288,7 @@ As-built ≠ intent. This file records what actually shipped.
   health answers 200 and `PATCH …/datastore/{store}` answers 401 without a
   session. Setting a schema in the console is for a person (below).
 
-### DS-10 — store changes as relay events (this PR)
+### DS-10 — store changes as relay events (#77)
 
 - **Catalog**: migration `430_agent_store_watches` adds
   `agent_store_watches` (relay, owner agent, store, prefix, 7-day expiry)
@@ -327,6 +327,36 @@ As-built ≠ intent. This file records what actually shipped.
   another connection's five writes come back from `wait` as one event
   without the value, `relay_end` ends the watch; unwatch only one's own;
   a store not shared is refused).
+- **Stage**: the merge run (Orun run `6046YW9CGR7PFSVSDCW60HHWD2`, 32
+  jobs) applied `430_agent_store_watches` on stage, then prod, and
+  deployed agent-runtime and agent-mcp; the edge's health answers 200 and
+  the store listing 401 without a session. A relay watching `drafts` and a
+  change made in the Data tab needs a Claude session, Slack and a console
+  sign-in: it is for a person (below).
+
+### DS-11 — docs, the program-ops guide, the status (this PR)
+
+- **User guide** (`docs/agentdesk/user-guide.md`): section 9, Datastore —
+  the model, the agent's tools, the Data tab, the MCP capabilities and
+  watches, sharing, the untrusted rule and no secrets, and the limits by
+  plan; section 6's capability table gains the two datastore rows.
+- **Architecture** (`apps/agent-runtime-worker/docs/architecture.md`):
+  AgentStore — the door, the caller's half, the DO's tables and ops, the
+  order of a write, and what happens after the commit.
+- **`program-ops-guide.md`**: moving sourceplane/program-ops' `[ops]` CRM
+  notes to `drafts` (`draft:<thread>:<n>`), `processed_mail` (90-day TTL)
+  and `settings` (`last_digest_date`), with `store.write` on Allow,
+  compare-and-set at each step and a one-off, re-runnable import. The
+  change itself is made in sourceplane/program-ops.
+- **README**: status Shipped; the guide joins the read order.
+
+## The epic, as shipped
+
+Every milestone is merged and checked on stage: DS-1 to DS-11, PRs #68 to
+#78. Migrations 390, 400, 410, 420 and 430 are applied on stage and prod;
+the AgentStore DO is bound in agent-runtime-worker for every environment.
+What a person still needs to try (a console sign-in, Slack or a Claude
+session) is listed below; nothing in it was faked.
 
 ## Departures from the design
 
@@ -431,6 +461,23 @@ As-built ≠ intent. This file records what actually shipped.
   write access chooses it.
 
 ## For a person to try on stage
+
+The epic's three demos, in short (details in the entries below):
+
+1. **An agent remembers a value across threads.** Grant an agent
+   `storeGet` and `storePut` and publish. In one Slack thread, tell it
+   "remember that the release is on Friday" (it calls `storePut` on
+   `settings/release_day`). In a new thread, ask "when is the release?":
+   it calls `storeGet` and answers Friday. The Data tab shows the item.
+2. **A Claude session writes an item through the connector.** Connect
+   Claude Code to the agent's MCP URL and ask it to save
+   `release_day = Friday` in `settings`. Approve the card in Slack (or set
+   Change the datastore to Allow first). `store_get` returns it with
+   `updatedBy: mcp:mcc_…`.
+3. **Agent B reads agent A's shared store.** On A's Data tab, share
+   `drafts` with B, Read. Grant B `storeGet`. In B's playground, ask for
+   the item in A's `drafts`: it calls `storeGet` with `agent` and answers.
+   A write is refused `forbidden`; after Revoke, `not_found`.
 
 - **DS-10, watching a store**: connect Claude Code to an agent's MCP URL
   (with `store.read` on), ask it to "use the agentdesk relay" to start a
