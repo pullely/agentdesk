@@ -21,7 +21,11 @@ import {
   editorText,
   exportFileName,
   parseEditor,
+  parseSchemaEditor,
   saveVersion,
+  schemaCheckLine,
+  schemaErrorsOf,
+  schemaText,
   shareCandidates,
   toNdjson,
   usageFraction,
@@ -293,6 +297,7 @@ function OwnStore({
           ) : null}
         </CardContent>
       </Card>
+      <SchemaCard orgId={orgId} projectId={projectId} store={store} canEdit={can.editItems} onSaved={onChanged} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Shares orgId={orgId} projectId={projectId} store={store.name} canShare={can.share} />
         <RecentChanges orgId={orgId} projectId={projectId} store={store.name} />
@@ -325,6 +330,7 @@ function ItemEditor({
   const [itemKey, setItemKey] = React.useState(opened?.key ?? "");
   const [text, setText] = React.useState(opened ? editorText(opened.value) : "{\n  \n}");
   const [conflict, setConflict] = React.useState<{ version: number; value: unknown } | null>(null);
+  const [schemaErrors, setSchemaErrors] = React.useState<string[] | null>(null);
   const [busy, setBusy] = React.useState(false);
   const parsed = parseEditor(text);
 
@@ -338,9 +344,12 @@ function ItemEditor({
     if (!r.ok) {
       const c = conflictOf(r.error);
       if (c) return setConflict(c);
+      const bad = schemaErrorsOf(r.error);
+      if (bad) return setSchemaErrors(bad);
       return toast({ kind: "error", title: "Not saved", description: r.error.message });
     }
     setConflict(null);
+    setSchemaErrors(null);
     toast({ kind: "success", title: `Saved ${itemKey} (v${r.data.item.version})` });
     onSaved(r.data.item as ItemRow);
   };
@@ -387,6 +396,16 @@ function ItemEditor({
         spellCheck={false}
       />
       {!parsed.ok && canEdit ? <p className="text-xs text-destructive">{parsed.error}</p> : null}
+      {schemaErrors ? (
+        <div className="rounded-md border border-destructive p-2 text-xs" role="alert">
+          <p className="font-medium">Not saved: the value does not fit this store&apos;s schema.</p>
+          <ul className="mt-1 list-disc pl-4 font-mono">
+            {schemaErrors.map((e) => (
+              <li key={e}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {conflict ? (
         <div className="space-y-2 rounded-md border border-destructive p-2 text-xs">
           <p className="font-medium">
@@ -411,6 +430,70 @@ function ItemEditor({
         </div>
       ) : null}
     </div>
+  );
+}
+
+function SchemaCard({
+  orgId,
+  projectId,
+  store,
+  canEdit,
+  onSaved,
+}: {
+  orgId: string;
+  projectId: string;
+  store: Extract<DatastoreListedStore, { access: "own" }>;
+  canEdit: boolean;
+  onSaved: () => void;
+}) {
+  const { client } = useSession();
+  const { toast } = useToast();
+  const [text, setText] = React.useState(() => schemaText(store.schema));
+  const [check, setCheck] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const parsed = parseSchemaEditor(text);
+  const has = store.schema !== null && store.schema !== undefined;
+
+  const save = async () => {
+    if (!parsed.ok) return;
+    setBusy(true);
+    const r = await wrap(() => client.datastore.updateStore(orgId, projectId, store.name, { schema: parsed.value }));
+    setBusy(false);
+    if (!r.ok) return toast({ kind: "error", title: "Schema not saved", description: r.error.message });
+    setCheck(parsed.value === null ? "Schema removed: any JSON value is accepted." : schemaCheckLine(r.data.schemaCheck));
+    toast({ kind: "success", title: parsed.value === null ? "Schema removed" : "Schema saved" });
+    onSaved();
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Schema</CardTitle>
+        <CardDescription>
+          {has ? "Every put and update to this store must fit this JSON Schema (draft 2020-12), checked after the merge." : "Any JSON value is accepted. Add a JSON Schema (draft 2020-12, up to 16 KB) to check every write."}
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
+        {canEdit || has ? (
+          <textarea
+            aria-label="Store schema (JSON Schema)"
+            className="min-h-[120px] w-full rounded-md border border-input bg-background p-2 font-mono text-xs"
+            placeholder='{ "type": "object", "required": ["day"], "properties": { "day": { "type": "string" } } }'
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            readOnly={!canEdit}
+            spellCheck={false}
+          />
+        ) : null}
+        {!parsed.ok && canEdit ? <p className="text-xs text-destructive">{parsed.error}</p> : null}
+        {check ? <p className="text-xs text-muted-foreground">{check}</p> : null}
+        {canEdit ? (
+          <Button size="sm" onClick={save} disabled={busy || !parsed.ok}>
+            {busy ? "Checking…" : parsed.ok && parsed.value === null ? (has ? "Remove schema" : "Save") : "Save schema"}
+          </Button>
+        ) : null}
+      </CardContent>
+    </Card>
   );
 }
 

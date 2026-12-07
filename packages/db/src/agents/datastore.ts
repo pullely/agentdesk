@@ -18,6 +18,10 @@ export interface AgentStoreRow {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
+  /** The store's JSON Schema text (DS-9), or null for none. */
+  schemaJson: string | null;
+  /** Goes up on every schema change; 0 before the first. */
+  schemaVersion: number;
 }
 
 export type StoreAccessOp = "read" | "write" | "manage";
@@ -70,6 +74,8 @@ const mapStore = (r: SqlRow): AgentStoreRow => ({
   createdAt: String(r.created_at),
   updatedAt: String(r.updated_at),
   deletedAt: s(r.deleted_at),
+  schemaJson: s(r.schema_json),
+  schemaVersion: Number(r.schema_version ?? 0),
 });
 
 const mapShare = (r: SqlRow): StoreShareRow => ({
@@ -195,6 +201,16 @@ export function createDatastoreRepository(db: SqlExecutor) {
       const { rows } = await db.execute(
         `UPDATE agent_stores SET description = $4, updated_at = $5 WHERE org_id = $1 AND project_id = $2 AND name = $3 AND deleted_at IS NULL RETURNING *`,
         [orgId, projectId, name, patch.description, now()],
+      );
+      return rows[0] ? mapStore(rows[0]) : null;
+    },
+
+    /** Set or clear the store's schema (DS-9): its version goes up, so the DO reloads it. */
+    async setSchema(orgId: string, projectId: string, name: string, schemaJson: string | null): Promise<AgentStoreRow | null> {
+      const { rows } = await db.execute(
+        `UPDATE agent_stores SET schema_json = $4, schema_version = schema_version + 1, updated_at = $5
+         WHERE org_id = $1 AND project_id = $2 AND name = $3 AND deleted_at IS NULL RETURNING *`,
+        [orgId, projectId, name, schemaJson, now()],
       );
       return rows[0] ? mapStore(rows[0]) : null;
     },

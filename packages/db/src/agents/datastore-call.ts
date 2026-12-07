@@ -10,7 +10,7 @@ import { checkStoreAccess, createDatastoreRepository, datastoreLimitsFromEntitle
 // The doors only differ in how they reach the DO (a binding, or agent
 // runtime's /internal/store).
 
-export type StoreCallOp = "get" | "put" | "update" | "delete" | "list" | "stores" | "changes" | "create_store" | "delete_store";
+export type StoreCallOp = "get" | "put" | "update" | "delete" | "list" | "stores" | "changes" | "check_schema" | "create_store" | "delete_store";
 export type StoreRefusalCode = "not_found" | "forbidden" | "quota_exceeded" | "invalid";
 
 /** A refusal for the caller to answer; the doors turn it into their own error. */
@@ -31,6 +31,8 @@ export interface PreparedStoreCall {
   limits: DatastorePlanLimits | null;
   /** This call made the catalog row: undo it if the DO refuses. */
   createdRow: boolean;
+  /** The catalog's schema_version for the store (DS-9): a write passes it to the DO. */
+  schemaVersion: number;
 }
 
 const READS = new Set<StoreCallOp>(["get", "list", "changes", "stores"]);
@@ -78,7 +80,7 @@ export async function prepareStoreCall(
   if (q.store === null) {
     // Listing stores is the agent's own (shared ones come from D1, sharedStores).
     if (q.op !== "stores" || !own) throw new StoreRefusal("invalid", "Name a store.", { field: "store" });
-    return { access: "own", limits: null, createdRow: false };
+    return { access: "own", limits: null, createdRow: false, schemaVersion: 0 };
   }
   const store = q.store;
   const access = await checkStoreAccess(db, { orgId: q.orgId, actorProjectId: q.actorProjectId, ownerProjectId: q.ownerProjectId, store, op: kind });
@@ -97,7 +99,8 @@ export async function prepareStoreCall(
   if (row?.deletedAt) throw new StoreRefusal("not_found", `Store "${store}" is being deleted.`, { store });
   // A grantee reaches a store that exists; only the owner makes one by writing.
   if (!own && !row) throw new StoreRefusal("not_found", `No store "${store}" is shared with you by that agent.`, { store });
-  if (kind !== "write") return { access, limits: null, createdRow: false };
+  const schemaVersion = row?.schemaVersion ?? 0;
+  if (kind !== "write") return { access, limits: null, createdRow: false, schemaVersion };
 
   const limits = await cached(limitCache, q.orgId, () => datastoreLimitsFromEntitlements(db, q.orgId));
   if (limits.writesMonthly !== null) {
@@ -112,7 +115,7 @@ export async function prepareStoreCall(
   }
   // The owner's first write to a new name creates the store: the catalog row first (§11).
   const createdRow = !row && q.op !== "delete" ? (await repo.createStore({ orgId: q.orgId, projectId: q.ownerProjectId, name: store, createdBy: null })).created : false;
-  return { access, limits, createdRow };
+  return { access, limits, createdRow, schemaVersion };
 }
 
 /** The DO refused a write to a store this call created: undo the row (§11). */
@@ -122,6 +125,10 @@ export async function undoStoreCall(db: SqlExecutor, q: { orgId: string; ownerPr
     .removeStore(q.orgId, q.ownerProjectId, q.store)
     .catch(() => undefined);
 }
+
+/** What a write adds to its DO call: the limits and the catalog's schema version. */
+export const doWriteFields = (prepared: PreparedStoreCall) =>
+  prepared.limits ? { limits: doLimits(prepared.limits), schemaVersion: prepared.schemaVersion } : {};
 
 /** The DO's limits from the plan's (the monthly quota stays with the caller). */
 export const doLimits = (l: DatastorePlanLimits) => ({ itemBytes: l.itemBytes, agentBytes: l.agentBytes, agentItems: l.agentItems, stores: l.stores });

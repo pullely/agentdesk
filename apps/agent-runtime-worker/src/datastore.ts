@@ -1,6 +1,6 @@
 import { DatastoreError, type DatastoreErrorCode, type StoreRequest } from "@saas/agent-core/datastore";
 import type { StoreCall } from "@saas/agent-core";
-import { agentFromPublicId, clearStoreCallCaches, doLimits, prepareStoreCall, sharedStores, StoreRefusal, undoStoreCall } from "@saas/db/agents";
+import { agentFromPublicId, clearStoreCallCaches, doWriteFields, prepareStoreCall, sharedStores, StoreRefusal, undoStoreCall } from "@saas/db/agents";
 import type { SqlExecutor } from "@saas/db/d1";
 import type { Env } from "./env.js";
 
@@ -39,7 +39,7 @@ export function agentStoreCall(env: Env, db: SqlExecutor, orgId: string, project
       throw e instanceof StoreRefusal ? asDatastoreError(e) : e;
     }
 
-    const call = { ...req, ...(prepared.limits ? { limits: doLimits(prepared.limits) } : {}), tenant: { orgId, projectId: owner } };
+    const call = { ...req, ...doWriteFields(prepared), tenant: { orgId, projectId: owner } };
     const stub = env.AGENT_STORE.get(env.AGENT_STORE.idFromName(agentStoreName(orgId, owner)));
     const res = await stub.fetch("https://agent-store/call", { method: "POST", body: JSON.stringify(call) });
     const body = (await res.json().catch(() => null)) as { data?: unknown; error?: { code: string; message: string; details?: Record<string, unknown> } } | null;

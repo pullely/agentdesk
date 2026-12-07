@@ -28,7 +28,9 @@ export type DatastoreErrorCode =
   | "type_mismatch"
   | "quota_exceeded"
   | "rate_limited"
-  | "looks_like_secret";
+  | "looks_like_secret"
+  /** The value does not fit the store's JSON Schema (DS-9). */
+  | "schema_invalid";
 
 export class DatastoreError extends Error {
   readonly code: DatastoreErrorCode;

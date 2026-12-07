@@ -31,6 +31,11 @@ import {
   type ChangesResult,
   type StoreChange,
   type WriteResult,
+  type CheckSchemaResult,
+  type SchemaCheck,
+  checkSchemaShape,
+  compileSchema,
+  enforceSchema,
 } from "@saas/agent-core/datastore";
 import { createDatastoreRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
@@ -45,7 +50,8 @@ import type { Env } from "./env.js";
 //   items   (store, key) → value, bytes, version, updated_at/by, expires_at
 //   changes seq → store, key, op, version, by, at   (7 days or 10,000 rows)
 //   stores  name → items, bytes, created_at/by, deleting
-//   meta    k → v
+//   meta    k → v   (schema_v:<store> and schema:<store>: the store's JSON
+//                    Schema as of the catalog's schema_version, DS-9)
 //
 // Every operation is synchronous SQL inside one transaction, so a
 // compare-and-set, an increment or an append is one read and one write
@@ -110,6 +116,8 @@ export class AgentStore extends DurableObject<Env> {
   private sql: SqlStorage;
   private tokens = WRITE_BURST;
   private tokensAt = Date.now();
+  /** Compiled schemas, by store, for the version in meta. */
+  private schemas = new Map<string, { version: number; check: SchemaCheck | null }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -178,11 +186,15 @@ export class AgentStore extends DurableObject<Env> {
         result = this.changes(req);
         this.count("reads", false);
         break;
+      case "check_schema":
+        result = this.checkSchema(checkStoreName(req.store), req.schema, now);
+        break;
       case "put":
       case "update":
       case "delete":
       case "create_store": {
         this.takeWriteToken(now);
+        if (req.op === "put" || req.op === "update") await this.loadSchema(checkStoreName(req.store), req.schemaVersion);
         result = this.ctx.storage.transactionSync(() => {
           const out = this.write(req, limits, now);
           this.count(req.op === "create_store" ? null : "writes", true);
@@ -503,6 +515,9 @@ export class AgentStore extends DurableObject<Env> {
       });
     }
     checkNoSecret(json);
+    // DS-9: after the merge, on what would be stored.
+    const schema = this.schemaCheck(store);
+    if (schema) enforceSchema(schema, JSON.parse(json) as unknown, { store, key });
 
     const { row: storeRow } = this.ensureStore(store, by, limits, now);
     const usage = this.usage();
@@ -565,11 +580,68 @@ export class AgentStore extends DurableObject<Env> {
   }
 
   /** Mark the store deleting and clear its items; the alarm finishes a large one. */
+  // ── Schemas (design §9) ─────────────────────────────────────────
+
+  /**
+   * Bring the DO's copy of the store's schema to the catalog's version: a
+   * call carries schema_version, and when it differs the schema is read from
+   * D1 before the write. Without a version the copy in meta stands.
+   */
+  private async loadSchema(store: string, version: number | null | undefined): Promise<void> {
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 0) return;
+    if (Number(this.meta(`schema_v:${store}`) ?? 0) === version) return;
+    let json: string | null = null;
+    let at = version;
+    if (version > 0) {
+      const db = this.env.PLATFORM_DB;
+      const orgId = this.meta("org_id");
+      const projectId = this.meta("project_id");
+      if (!db || !orgId || !projectId) return;
+      const row = await createDatastoreRepository(createSqlExecutor(db)).getStore(orgId, projectId, store);
+      json = row?.schemaJson ?? null;
+      at = row?.schemaVersion ?? 0;
+    }
+    this.setMeta(`schema_v:${store}`, String(at));
+    if (json) this.setMeta(`schema:${store}`, json);
+    else this.sql.exec(`DELETE FROM meta WHERE k = ?`, `schema:${store}`);
+    this.schemas.delete(store);
+  }
+
+  private schemaCheck(store: string): SchemaCheck | null {
+    const version = Number(this.meta(`schema_v:${store}`) ?? 0);
+    const hit = this.schemas.get(store);
+    if (hit && hit.version === version) return hit.check;
+    const json = version > 0 ? this.meta(`schema:${store}`) : null;
+    const check = json ? compileSchema(json) : null;
+    this.schemas.set(store, { version, check });
+    return check;
+  }
+
+  /** How many of the store's live items a schema would refuse, before a person sets it. */
+  private checkSchema(store: string, schema: unknown, now: number): CheckSchemaResult {
+    const shape = checkSchemaShape(schema);
+    if (!shape.ok) throw new DatastoreError("invalid", shape.error, { field: "schema" });
+    const check = compileSchema(shape.json);
+    let checked = 0;
+    let failing = 0;
+    const examples: CheckSchemaResult["examples"] = [];
+    for (const row of this.sql.exec(`SELECT key, value FROM items WHERE store = ? AND (expires_at IS NULL OR expires_at > ?)`, store, now).toArray()) {
+      checked++;
+      const errors = check(JSON.parse(String(row.value)) as unknown);
+      if (!errors.length) continue;
+      failing++;
+      if (examples.length < 10) examples.push({ key: String(row.key), path: errors[0]!.path, message: errors[0]!.message });
+    }
+    return { checked, failing, examples };
+  }
+
   private deleteStore(store: string, by: string, now: number): DeleteStoreResult {
     const row = this.storeRow(store);
     if (!row) return { deleted: 0, done: true };
     if (!row.deleting) {
       this.sql.exec(`UPDATE stores SET deleting = 1 WHERE name = ?`, store);
+      this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `schema_v:${store}`, `schema:${store}`);
+      this.schemas.delete(store);
       this.logChange(store, "*", "delete", 0, by, now);
     }
     return this.clearStore(store, DELETE_STORE_INLINE_ROWS);

@@ -1,4 +1,4 @@
-import type { DatastoreItem, DatastoreStore, DatastoreWhere, DatastoreWriteResult } from "@saas/contracts/agents";
+import type { DatastoreItem, DatastoreSchemaCheck, DatastoreStore, DatastoreWhere, DatastoreWriteResult } from "@saas/contracts/agents";
 
 import type { RequestOptions, Transport } from "./transport.js";
 
@@ -108,9 +108,16 @@ export class DatastoreClient {
   getStore(orgId: string, projectId: string, store: string, opts: RequestOptions = {}) {
     return this.transport.request<DatastoreStore>({ method: "GET", path: storePath(orgId, projectId, store) }, opts);
   }
-  updateStore(orgId: string, projectId: string, store: string, body: { description: string | null }, opts: RequestOptions = {}) {
-    return this.transport.request<DatastoreStore>({ method: "PATCH", path: storePath(orgId, projectId, store), body }, opts);
+  /**
+   * Change a store's description and/or its JSON Schema (DS-9; null clears
+   * either). Setting a schema answers `schemaCheck`: how many live items it
+   * would refuse. They stay; only new writes are checked, and a write that
+   * does not fit throws 422 `schema_invalid` with the first errors.
+   */
+  updateStore(orgId: string, projectId: string, store: string, body: { description?: string | null; schema?: unknown }, opts: RequestOptions = {}) {
+    return this.transport.request<DatastoreStore & { schemaCheck?: DatastoreSchemaCheck | null }>({ method: "PATCH", path: storePath(orgId, projectId, store), body }, opts);
   }
+
   deleteStore(orgId: string, projectId: string, store: string, opts: RequestOptions = {}) {
     return this.transport.request<{ name: string; deleted: boolean; done: boolean }>({ method: "DELETE", path: storePath(orgId, projectId, store) }, opts);
   }

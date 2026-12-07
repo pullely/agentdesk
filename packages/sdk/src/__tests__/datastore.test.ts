@@ -168,3 +168,24 @@ describe("the console's Data tab overview (DS-8)", () => {
     expect(got).toEqual({ stores: [], canWrite: false, limits: null });
   });
 });
+
+describe("a store's JSON Schema (DS-9)", () => {
+  it("sets a schema with PATCH and reads back how many items it would refuse; a bad write is schema_invalid", async () => {
+    const schemaCheck = { checked: 2, failing: 1, examples: [{ key: "old", path: "/day", message: "no" }] };
+    const { fetch, calls } = scripted([
+      env({ name: "settings", schema: { type: "object" }, schemaVersion: 1, schemaCheck }),
+      json({ error: { code: "schema_invalid", message: "does not fit", details: { errors: [{ path: "/day", message: "no" }] }, requestId: "req_x" } }, 422),
+    ]);
+    const client = new Agentdesk({ baseUrl: "https://api.test", fetch });
+    const got = await client.datastore.updateStore("org_1", "prj_1", "settings", { schema: { type: "object" } });
+    expect(calls[0]!.init.method).toBe("PATCH");
+    expect(calls[0]!.url).toBe("https://api.test/v1/organizations/org_1/projects/prj_1/datastore/settings");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ schema: { type: "object" } });
+    expect(got.schemaCheck).toEqual(schemaCheck);
+    const err = await client.datastore.put("org_1", "prj_1", "settings", "k", { day: "Sun" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AgentdeskError);
+    expect((err as AgentdeskError).status).toBe(422);
+    expect((err as AgentdeskError).code).toBe("schema_invalid");
+    expect((err as AgentdeskError).details).toEqual({ errors: [{ path: "/day", message: "no" }] });
+  });
+});

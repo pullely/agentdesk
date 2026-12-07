@@ -401,3 +401,54 @@ describe("sharing a store and its change log (DS-7)", () => {
     expect((await call(env, "GET", `${base}/nope/changes`)).status).toBe(404);
   });
 });
+
+describe("a store's JSON Schema from the console (DS-9)", () => {
+  afterEach(() => jest.restoreAllMocks());
+  const SCHEMA = { type: "object", required: ["day"], properties: { day: { enum: ["Mon", "Fri"] } } };
+
+  it("setting a schema reports failing items and is audited; a bad value is refused with schema_invalid; clearing it lets any value in", async () => {
+    const { env, db } = setup();
+    await call(env, "PUT", `${base}/settings/items/ok`, { value: { day: "Fri" } });
+    await call(env, "PUT", `${base}/settings/items/old`, { value: { day: "Sun" } });
+
+    const set = await call(env, "PATCH", `${base}/settings`, { schema: SCHEMA });
+    expect(set.status).toBe(200);
+    expect(set.json.data).toMatchObject({ name: "settings", schema: SCHEMA, schemaVersion: 1, schemaCheck: { checked: 2, failing: 1, examples: [{ key: "old", path: "/day" }] } });
+    expect(audits(db).at(-1)).toEqual({ type: "datastore.store.updated", payload: expect.objectContaining({ store: "settings", fields: ["schema"], schemaVersion: 1, failing: 1 }) });
+    expect((await call(env, "GET", `${base}/settings`)).json.data).toMatchObject({ schema: SCHEMA, schemaVersion: 1 });
+    // The old item stays as it was.
+    expect((await call(env, "GET", `${base}/settings/items/old`)).json.data.value).toEqual({ day: "Sun" });
+
+    const bad = await call(env, "PUT", `${base}/settings/items/ok`, { value: { day: "Sat" } }, { "if-match": "1" });
+    expect(bad.status).toBe(422);
+    expect(bad.json.error).toMatchObject({ code: "schema_invalid", details: { store: "settings", key: "ok", errors: [{ path: "/day", message: expect.any(String) }] } });
+    const merged = await call(env, "PATCH", `${base}/settings/items/ok`, { merge: { day: 5 } });
+    expect(merged.status).toBe(422);
+    expect((await call(env, "PUT", `${base}/settings/items/ok`, { value: { day: "Mon" } })).status).toBe(200);
+
+    const cleared = await call(env, "PATCH", `${base}/settings`, { schema: null });
+    expect(cleared.json.data).toMatchObject({ schema: null, schemaVersion: 2, schemaCheck: null });
+    expect((await call(env, "PUT", `${base}/settings/items/ok`, { value: "anything" })).status).toBe(200);
+    // A description alone leaves the schema be.
+    await call(env, "PATCH", `${base}/settings`, { schema: SCHEMA });
+    const described = await call(env, "PATCH", `${base}/settings`, { description: "Release settings" });
+    expect(described.json.data).toMatchObject({ description: "Release settings", schema: SCHEMA, schemaVersion: 3 });
+    expect(described.json.data.schemaCheck).toBeUndefined();
+  });
+
+  it("refuses a schema over 16 KB or one that does not compile, and a viewer cannot set one", async () => {
+    const { env } = setup();
+    await call(env, "PUT", `${base}/settings/items/ok`, { value: { day: "Fri" } });
+    const huge = await call(env, "PATCH", `${base}/settings`, { schema: { type: "object", description: "x".repeat(17 * 1024) } });
+    expect(huge.status).toBe(400);
+    expect(huge.json.error.message).toMatch(/16384 bytes/);
+    expect((await call(env, "PATCH", `${base}/settings`, { schema: { $ref: "#/nope" } })).status).toBe(400);
+    expect((await call(env, "GET", `${base}/settings`)).json.data).toMatchObject({ schema: null, schemaVersion: 0 });
+    expect((await call(env, "PATCH", `${base}/missing`, { schema: SCHEMA })).status).toBe(404);
+
+    env.POLICY_WORKER = {
+      fetch: jest.fn(async (_u: string, init?: RequestInit) => Response.json({ data: { allow: JSON.parse(String(init?.body)).action === "run.read" } })),
+    } as unknown as Fetcher;
+    expect((await call(env, "PATCH", `${base}/settings`, { schema: SCHEMA })).status).toBe(404);
+  });
+});

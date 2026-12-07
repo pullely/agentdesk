@@ -7,8 +7,8 @@ As-built ≠ intent. This file records what actually shipped.
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
 | DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (#73) |
-| DS3 — sharing and the console page | ✅ Merged with DS-8 (demo for a person: below) | DS-7 (#74), DS-8 (this PR) |
-| DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
+| DS3 — sharing and the console page | ✅ Merged (demo for a person: below) | DS-7 (#74), DS-8 (#75) |
+| DS4 — schemas, events, adoption | 🚧 In progress | DS-9 (this PR), DS-10, DS-11 |
 
 ## What shipped
 
@@ -211,7 +211,7 @@ As-built ≠ intent. This file records what actually shipped.
   200 and `…/datastore/{store}/shares[/{agent}]` and `…/changes` answer
   401 without a key. The sharing demo is for a person (below).
 
-### DS-8 — the console Data tab (this PR)
+### DS-8 — the console Data tab (#75)
 
 - **Data tab** in the agent builder (`?tab=data`), between Versions and
   MCP access, laid out for desktop and phone
@@ -240,6 +240,49 @@ As-built ≠ intent. This file records what actually shipped.
   If-Match / If-None-Match on save, a 409 shown as a conflict, editor
   validation, viewer and shared-store controls, NDJSON export), bots-worker
   (1 new: the listing's `canWrite` and `limits`), SDK 137 (2 new).
+- **Stage**: the merge run (13 checks) deployed bots-worker, the SDK and
+  the console to stage and prod. The stage console's agent page chunk
+  carries the Data tab (`Export NDJSON`); the store listing answers 401
+  without a session. The edit-then-ask demo needs a console sign-in and is
+  for a person (below).
+
+### DS-9 — a JSON Schema per store (this PR)
+
+- **Catalog**: migration `420_agent_store_schemas` adds `schema_json`
+  (≤ 16 KB) and `schema_version` (0, up on every change) to
+  `agent_stores`; `setSchema` sets or clears it.
+- **The check** (`@saas/agent-core/datastore`, `schema.ts`): draft
+  2020-12 with `@cfworker/json-schema` (no eval). A schema is an object or
+  a boolean, at most 16 KB, of no other draft, with known `type` names,
+  and must compile (an unresolved `$ref` is refused). A refused value is
+  `schema_invalid` (new code, 422) with the first three errors as
+  `{path, message}`: the leaves ("/day: does not match any of …"), not
+  "property day does not match".
+- **The DO** checks every put and update after the merge, on what it
+  would store. Every write carries the catalog's `schema_version`
+  (`prepareStoreCall` → `doWriteFields`, and bots-worker's routes); when
+  it differs from the DO's copy in `meta`, the DO reads the schema from D1
+  before the write. A new op, `check_schema`, counts the live items a
+  schema would refuse (with up to 10 examples) without changing them.
+  Deleting a store forgets its schema.
+- **REST**: `PATCH …/datastore/{store}` takes `schema` (null clears it)
+  beside `description`. Setting one runs `check_schema` first, saves it
+  whatever it finds (only new writes are checked), answers `schemaCheck`
+  and is audited (`datastore.store.updated` with `schemaVersion` and
+  `failing`). A store shows `schema` and `schemaVersion`. A grantee never
+  sets one (`manage`).
+- **SDK**: `updateStore(…, { schema })` answers `schemaCheck`.
+- **Console**: the Data tab's Schema card edits the schema (empty removes
+  it), says how many items do not fit, and a save the schema refuses shows
+  its errors beside the edit. A viewer sees the schema read-only.
+- **Tests**: agent-core 55 (4 new: shape, size, drafts, types, `$ref`,
+  leaf errors, three at most), agent-runtime 83 (3 new, through the store
+  built-ins, the catalog and the DO: a valid write, an invalid put and an
+  update invalid after the merge, a changed and a cleared schema applying
+  on the next write, `check_schema` and the 16 KB / compile refusals), db
+  651 (migration 420 keeps every store; `setSchema` versions), bots-worker
+  16 (2 new: set, check, audit, `schema_invalid` on PUT and PATCH, clear,
+  16 KB, a viewer), SDK 138 (1 new), web-console-next 378 (3 new).
 
 ## Departures from the design
 
@@ -316,8 +359,29 @@ As-built ≠ intent. This file records what actually shipped.
   `packages/sdk`): the console has no other way to know the caller's
   permission on an agent or the plan's datastore limits.
 
+- **DS-9: `DatastoreStore` gained `schema` and `schemaVersion`, and
+  `DatastoreSchemaCheck` is new, in `packages/contracts`** (outside DS-9's
+  affects): AGENTS.md puts every API shape there.
+- **DS-9: the lockfile took more than the new package.** `pnpm add
+  @cfworker/json-schema` also wrote a few optional platform packages the
+  committed lock lacked (`@emnapi/*`, `@napi-rs/*`, `node-liblzma`); pnpm
+  wrote it, as AGENTS.md asks.
+- **DS-9: `apps/agent-mcp-worker` passes the schema version** (one line,
+  `doWriteFields`), outside DS-9's affects: without it a write over MCP
+  would go unchecked after a schema change until another door wrote.
+- **DS-9: a schema check is a DO op (`check_schema`)**, not done by
+  bots-worker on the items it lists: the DO reads its items without
+  paging them over the wire.
+
 ## For a person to try on stage
 
+- **DS-9, schemas**: in the stage console's Data tab, open `settings`,
+  set the schema `{"type":"object","required":["day"],"properties":{"day":{"enum":["Mon","Tue","Wed","Thu","Fri"]}}}`:
+  it says how many items do not fit. Save `{"day":"Sunday"}` on an item:
+  the editor shows `/day: Instance does not match any of …` and nothing is
+  saved. In the playground ask the agent to remember that the release is
+  on Sunday: `storePut` answers `schema_invalid` with the same error and
+  the agent says so.
 - **DS3 demo, the Data tab (DS-8)**: sign in to the stage console, open
   an agent that has `storeGet` granted, then its Data tab. Add a store
   `settings`, New item `release_day` with `"Friday"`, Save (v1). In the

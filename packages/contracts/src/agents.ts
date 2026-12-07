@@ -309,8 +309,20 @@ export interface DatastoreStore {
   itemCount: number;
   bytes: number;
   usageSyncedAt: string | null;
+  /** The store's JSON Schema (draft 2020-12), checked on every write (DS-9); null for none. Absent before DS-9. */
+  schema?: unknown;
+  /** Goes up on every schema change; 0 before the first. */
+  schemaVersion?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** What setting a schema found among the store's live items (DS-9): they stay; only new writes are checked. */
+export interface DatastoreSchemaCheck {
+  checked: number;
+  failing: number;
+  /** Up to 10 items that do not fit, with their first error. */
+  examples: Array<{ key: string; path: string; message: string }>;
 }
 
 /** One item: a key, a JSON value, its version and who wrote it last. */
