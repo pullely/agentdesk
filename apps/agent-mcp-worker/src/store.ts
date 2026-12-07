@@ -1,6 +1,6 @@
 import { storeTools, type StoreCall } from "@saas/agent-core/tools/store";
 import { DatastoreError, type DatastoreErrorCode, type StoreRequest } from "@saas/agent-core/datastore";
-import { agentFromPublicId, doLimits, prepareStoreCall, sharedStores, StoreRefusal, undoStoreCall, type McpClient } from "@saas/db/agents";
+import { agentFromPublicId, doWriteFields, prepareStoreCall, sharedStores, StoreRefusal, undoStoreCall, type McpClient } from "@saas/db/agents";
 import type { SqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -149,7 +149,7 @@ export function mcpStoreCall(env: Env, db: SqlExecutor, orgId: string, projectId
     const res = await env.AGENT_RUNTIME.fetch("https://agent-runtime.internal/internal/store", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ orgId, projectId: owner, ...req, ...(prepared.limits ? { limits: doLimits(prepared.limits) } : {}) }),
+      body: JSON.stringify({ orgId, projectId: owner, ...req, ...doWriteFields(prepared) }),
     });
     const body = (await res.json().catch(() => null)) as { data?: unknown; error?: { code: string; message: string; details?: Record<string, unknown> } } | null;
     if (res.ok && body && "data" in body) {

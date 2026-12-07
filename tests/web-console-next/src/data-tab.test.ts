@@ -11,7 +11,11 @@ import {
   exportFileName,
   formatBytes,
   parseEditor,
+  parseSchemaEditor,
   saveVersion,
+  schemaCheckLine,
+  schemaErrorsOf,
+  schemaText,
   shareCandidates,
   toNdjson,
   usageFraction,
@@ -159,5 +163,44 @@ describe("the Data tab (DS-8)", () => {
     expect(shareCandidates(agents, "prj_1", [{ agent: "prj_b" }]).map((a) => a.id)).toEqual(["prj_a"]);
     expect(changeLine({ seq: 3, op: "put", key: "release_day", version: 2, by: "user:usr_1", at: "t" } as never)).toBe("release_day set (v2) by a person");
     expect(changeLine({ seq: 4, op: "delete", key: "old", version: 0, by: "mcp:claude", at: "t" } as never)).toBe("old deleted by an MCP client");
+  });
+});
+
+describe("the store's schema in the Data tab (DS-9)", () => {
+  it("edits a schema as text: empty clears it, and only an object or boolean up to 16 KB is one", () => {
+    expect(schemaText(null)).toBe("");
+    expect(schemaText({ type: "object" })).toBe('{\n  "type": "object"\n}');
+    expect(parseSchemaEditor("  ")).toEqual({ ok: true, value: null });
+    expect(parseSchemaEditor('{"type":"object"}')).toEqual({ ok: true, value: { type: "object" } });
+    expect(parseSchemaEditor("true")).toEqual({ ok: true, value: true });
+    expect(parseSchemaEditor("[1]")).toMatchObject({ ok: false });
+    expect(parseSchemaEditor('"object"')).toMatchObject({ ok: false });
+    expect(parseSchemaEditor("{ nope")).toMatchObject({ ok: false });
+    expect(parseSchemaEditor(JSON.stringify({ description: "x".repeat(17 * 1024) }))).toEqual({ ok: false, error: "A schema is at most 16 KB." });
+  });
+
+  it("saves the schema with PATCH and says how many items would not fit", async () => {
+    const { client, calls } = scripted([ok({ name: "notes", schema: { type: "object" }, schemaVersion: 1, schemaCheck: { checked: 12, failing: 3, examples: [] } })]);
+    const r = await wrap(() => client.datastore.updateStore("org_1", "prj_1", "notes", { schema: { type: "object" } }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(calls[0]!.init.method).toBe("PATCH");
+    expect(schemaCheckLine(r.data.schemaCheck)).toBe("3 of 12 items do not fit. They stay as they are; only new writes are checked.");
+    expect(schemaCheckLine({ checked: 12, failing: 0 })).toBe("All 12 items fit.");
+    expect(schemaCheckLine({ checked: 1, failing: 0 })).toBe("The 1 item fits.");
+    expect(schemaCheckLine(null)).toBeNull();
+  });
+
+  it("shows a 422 schema_invalid save as the errors, beside the person's edit", async () => {
+    const { client } = scripted([
+      { status: 422, body: { error: { code: "schema_invalid", message: "does not fit", details: { errors: [{ path: "/day", message: "Instance does not match any of [\"Fri\"]." }, { path: "", message: "Missing" }] }, requestId: "req_x" } } },
+    ]);
+    const r = await wrap(() => client.datastore.put("org_1", "prj_1", "notes", "release", { day: "Sun" }, { ifVersion: 1 }));
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(conflictOf(r.error)).toBeNull();
+    expect(schemaErrorsOf(r.error)).toEqual(['/day: Instance does not match any of ["Fri"].', "(the value): Missing"]);
+    expect(schemaErrorsOf({ code: "schema_invalid", details: {} })).toEqual(["The value does not fit the store's schema."]);
+    expect(schemaErrorsOf({ code: "version_conflict", details: {} })).toBeNull();
   });
 });

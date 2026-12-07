@@ -381,5 +381,14 @@ export const manifest: MigrationManifest = {
       description:
         "Sharing an agent's store with another agent of the org (DS-7)",
     },
+    {
+      id: "420_agent_store_schemas",
+      context: "agents",
+      path: "420_agent_store_schemas/up.sql",
+      checksum:
+        "1f76b542e7f76171d8c2e9c9b45ac113e0b4813c18b9520ed8ff3cb3742a566d",
+      description:
+        "A JSON Schema per agent store, with its version (DS-9)",
+    },
   ],
 };

@@ -4,3 +4,4 @@ export * from "./datastore/json";
 export * from "./datastore/where";
 export * from "./datastore/secret";
 export * from "./datastore/protocol";
+export * from "./datastore/schema";

@@ -144,3 +144,37 @@ export function shareCandidates<T extends { id: string; name: string }>(agents: 
   const taken = new Set(shared.map((s) => s.agent));
   return agents.filter((a) => a.id !== self && !taken.has(a.id)).sort((a, b) => a.name.localeCompare(b.name));
 }
+
+// ── DS-9: the store's JSON Schema (design §9) ──
+
+export const SCHEMA_MAX_BYTES = 16 * 1024;
+
+/** The schema editor's text: pretty JSON, or empty for no schema. */
+export const schemaText = (schema: unknown) => (schema === null || schema === undefined ? "" : JSON.stringify(schema, null, 2));
+
+/** The schema editor's text as a schema: empty clears it (null). */
+export function parseSchemaEditor(text: string): { ok: true; value: unknown } | { ok: false; error: string } {
+  if (!text.trim()) return { ok: true, value: null };
+  const p = parseEditor(text);
+  if (!p.ok) return p;
+  if (typeof p.value !== "boolean" && (typeof p.value !== "object" || p.value === null || Array.isArray(p.value))) {
+    return { ok: false, error: "A schema is a JSON object (or true / false)." };
+  }
+  if (new TextEncoder().encode(JSON.stringify(p.value)).length > SCHEMA_MAX_BYTES) return { ok: false, error: "A schema is at most 16 KB." };
+  return { ok: true, value: p.value };
+}
+
+/** What setting a schema found: "All 12 items fit." or how many do not. */
+export function schemaCheckLine(check: { checked: number; failing: number } | null | undefined): string | null {
+  if (!check) return null;
+  if (!check.failing) return check.checked === 1 ? "The 1 item fits." : `All ${check.checked.toLocaleString("en-US")} items fit.`;
+  return `${check.failing.toLocaleString("en-US")} of ${check.checked.toLocaleString("en-US")} items do not fit. They stay as they are; only new writes are checked.`;
+}
+
+/** A 422 schema_invalid as lines a person can act on: "/day: Instance does not match …". */
+export function schemaErrorsOf(error: { code: string; details?: Record<string, unknown> | undefined } | null | undefined): string[] | null {
+  if (!error || error.code !== "schema_invalid") return null;
+  const errors = Array.isArray(error.details?.errors) ? (error.details.errors as Array<{ path?: unknown; message?: unknown }>) : [];
+  const lines = errors.map((e) => `${typeof e.path === "string" && e.path ? e.path : "(the value)"}: ${String(e.message ?? "does not fit")}`);
+  return lines.length ? lines : ["The value does not fit the store's schema."];
+}

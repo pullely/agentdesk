@@ -102,6 +102,9 @@ export function publicStore(s: AgentStoreRow) {
     itemCount: s.itemCount,
     bytes: s.bytes,
     usageSyncedAt: s.usageSyncedAt,
+    // DS-9: the store's JSON Schema, or null.
+    schema: s.schemaJson ? (JSON.parse(s.schemaJson) as unknown) : null,
+    schemaVersion: s.schemaVersion,
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
@@ -274,14 +277,33 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
         const name = storeName(m[3]);
         const g = name ? await open(m, "bot.config.write", "manage", name) : null;
         if (!g || !name) return notFound(requestId, "Store not found");
-        const body = await readBody<{ description?: unknown }>(request);
-        if (!body || !("description" in body)) return invalid(requestId, { description: ["required (null clears it)"] });
-        const description = body.description === null ? null : String(body.description);
-        if (description !== null && description.length > 500) return invalid(requestId, { description: ["at most 500 characters"] });
-        const row = await repo.updateStore(g.orgId, g.projectId, name, { description });
+        const body = await readBody<{ description?: unknown; schema?: unknown }>(request);
+        if (!body || !("description" in body || "schema" in body)) return invalid(requestId, { description: ["description or schema (null clears either)"] });
+        let description: string | null | undefined;
+        if ("description" in body) {
+          description = body.description === null ? null : String(body.description);
+          if (description !== null && description.length > 500) return invalid(requestId, { description: ["at most 500 characters"] });
+        }
+        if (!(await liveStore(g.orgId, g.projectId, name))) return notFound(requestId, "Store not found");
+        // DS-9 (design §9): the DO checks the schema's shape and size and how
+        // many live items it would refuse; the person can still save it, and
+        // only new writes are checked.
+        let schemaCheck: unknown = null;
+        if ("schema" in body && body.schema !== null) {
+          const r = await store(g.orgId, g.projectId, { op: "check_schema", store: name, schema: body.schema });
+          if (r instanceof Response) return r;
+          schemaCheck = r.data;
+        }
+        let row = description !== undefined ? await repo.updateStore(g.orgId, g.projectId, name, { description }) : await liveStore(g.orgId, g.projectId, name);
+        if (row && "schema" in body) row = await repo.setSchema(g.orgId, g.projectId, name, body.schema === null ? null : JSON.stringify(body.schema));
         if (!row) return notFound(requestId, "Store not found");
-        await audit(g.orgId, "datastore.store.updated", g.projectId, { store: name, fields: ["description"] });
-        return ok(publicStore(row), requestId);
+        const fields = [...(description !== undefined ? ["description"] : []), ...("schema" in body ? ["schema"] : [])];
+        await audit(g.orgId, "datastore.store.updated", g.projectId, {
+          store: name,
+          fields,
+          ...("schema" in body ? { schemaVersion: row.schemaVersion, ...(schemaCheck ? { failing: (schemaCheck as { failing: number }).failing } : {}) } : {}),
+        });
+        return ok({ ...publicStore(row), ...("schema" in body ? { schemaCheck } : {}) }, requestId);
       },
     ],
     [
@@ -375,6 +397,7 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
           ttlSeconds: body.ttlSeconds ?? null,
           by,
           limits: doLimits(limits),
+          schemaVersion: existing?.schemaVersion ?? 0,
         });
         if (r instanceof Response) {
           if (created) await repo.removeStore(t.g.orgId, t.g.projectId, t.name);
@@ -391,7 +414,8 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
       ITEM,
       async (m) => {
         const t = await itemTarget(m, "bot.config.write", "write");
-        if (!t || !(await liveStore(t.g.orgId, t.g.projectId, t.name))) return notFound(requestId, "Store not found");
+        const live = t ? await liveStore(t.g.orgId, t.g.projectId, t.name) : null;
+        if (!t || !live) return notFound(requestId, "Store not found");
         const ifVersion = expectedVersion(request);
         if (ifVersion === "bad") return invalid(requestId, { "if-match": ["If-Match is an item version; If-None-Match takes only *"] });
         const body = await readBody<{ merge?: unknown; increment?: unknown; append?: unknown; ttlSeconds?: unknown }>(request);
@@ -409,6 +433,7 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
           ttlSeconds: body.ttlSeconds ?? null,
           by,
           limits: doLimits(limits),
+          schemaVersion: live.schemaVersion,
         });
         if (r instanceof Response) return r;
         const out = r.data as { item: { version: number } };

@@ -616,3 +616,40 @@ describe("sharing a store with another agent (DS-7)", () => {
     expect(await repo.listShares(ORG, A, "drafts")).toEqual([]);
   });
 });
+
+describe("420_agent_store_schemas (DS-9)", () => {
+  const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
+  const A = "a0000000-0000-4000-8000-00000000000a";
+
+  it("keeps every store, adds the schema at version 0, and setSchema bumps the version on each change", async () => {
+    const apply = (db: DatabaseSync, dir: string) => {
+      for (const statement of splitStatements(readFileSync(join(MIGRATIONS_ROOT, dir, "up.sql"), "utf8"))) db.exec(statement);
+    };
+    const raw = new DatabaseSync(":memory:");
+    raw.exec("PRAGMA foreign_keys = ON");
+    const dirs = migrationDirs();
+    const at = dirs.indexOf("420_agent_store_schemas");
+    expect(at).toBeGreaterThan(0);
+    for (const dir of dirs.slice(0, at)) apply(raw, dir);
+    raw.prepare("INSERT INTO agent_stores (org_id, project_id, name, description, item_count, bytes) VALUES (?, ?, ?, ?, ?, ?)").run(ORG, A, "settings", "Release settings", 3, 120);
+    apply(raw, "420_agent_store_schemas");
+    expect(raw.prepare("SELECT name, description, item_count, bytes, schema_json, schema_version FROM agent_stores").all()).toEqual([
+      { name: "settings", description: "Release settings", item_count: 3, bytes: 120, schema_json: null, schema_version: 0 },
+    ]);
+    expect(() => raw.prepare("UPDATE agent_stores SET schema_json = ?").run("x".repeat(16385))).toThrow(/CHECK/);
+    raw.close();
+
+    const db = migratedDatabase();
+    const repo = createDatastoreRepository(createSqlExecutor(d1Over(db)));
+    await repo.createStore({ orgId: ORG, projectId: A, name: "settings", createdBy: null });
+    expect(await repo.getStore(ORG, A, "settings")).toMatchObject({ schemaJson: null, schemaVersion: 0 });
+    expect(await repo.setSchema(ORG, A, "settings", '{"type":"object"}')).toMatchObject({ schemaJson: '{"type":"object"}', schemaVersion: 1 });
+    expect(await repo.setSchema(ORG, A, "settings", null)).toMatchObject({ schemaJson: null, schemaVersion: 2 });
+    // Another org's call, a missing store or one being deleted changes nothing.
+    expect(await repo.setSchema("bbbbbbbb-0000-4000-8000-000000000002", A, "settings", "{}")).toBeNull();
+    expect(await repo.setSchema(ORG, A, "nope", "{}")).toBeNull();
+    await repo.markDeleted(ORG, A, "settings");
+    expect(await repo.setSchema(ORG, A, "settings", "{}")).toBeNull();
+    db.close();
+  });
+});
