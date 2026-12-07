@@ -77,6 +77,8 @@ export {
   DatastoreClient,
   type DatastoreChange,
   type DatastoreListedStore,
+  type DatastoreOverview,
+  type DatastorePlanLimits,
   type DatastoreShare,
   type ListOptions as DatastoreListOptions,
   type WriteOptions as DatastoreWriteOptions,

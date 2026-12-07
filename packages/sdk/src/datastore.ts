@@ -18,6 +18,22 @@ export type DatastoreListedStore =
   | (DatastoreStore & { access: "own" })
   | { name: string; description: string | null; itemCount: number; bytes: number; access: "read" | "write"; owner: { id: string; name: string } };
 
+/** The plan's datastore limits; null is "no limit". */
+export interface DatastorePlanLimits {
+  stores: number | null;
+  agentBytes: number | null;
+  agentItems: number | null;
+  itemBytes: number | null;
+  writesMonthly: number | null;
+}
+
+export interface DatastoreOverview {
+  stores: DatastoreListedStore[];
+  canWrite: boolean;
+  /** Null when the server did not say. */
+  limits: DatastorePlanLimits | null;
+}
+
 /** A share of a store with another agent of the org (DS-7). */
 export interface DatastoreShare {
   store: string;
@@ -73,6 +89,15 @@ export class DatastoreClient {
   constructor(private readonly transport: Transport) {}
 
   // ── stores ──
+  /**
+   * The stores, whether the caller may change them (bot.config.write) and
+   * the plan's limits (null = no limit), for a page that shows usage (DS-8).
+   */
+  async storesOverview(orgId: string, projectId: string, opts: RequestOptions = {}): Promise<DatastoreOverview> {
+    const { data, meta } = await this.transport.requestWithEnvelope<DatastoreListedStore[]>({ method: "GET", path: base(orgId, projectId) }, opts);
+    const m = meta as { canWrite?: boolean; limits?: DatastorePlanLimits };
+    return { stores: data, canWrite: m.canWrite === true, limits: m.limits ?? null };
+  }
   /** The agent's own stores (`access: "own"`), then the stores other agents shared with it. */
   stores(orgId: string, projectId: string, opts: RequestOptions = {}) {
     return this.transport.request<DatastoreListedStore[]>({ method: "GET", path: base(orgId, projectId) }, opts);

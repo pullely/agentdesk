@@ -7,7 +7,7 @@ As-built ≠ intent. This file records what actually shipped.
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
 | DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (#73) |
-| DS3 — sharing and the console page | 🚧 In progress | DS-7 (this PR), DS-8 |
+| DS3 — sharing and the console page | ✅ Merged with DS-8 (demo for a person: below) | DS-7 (#74), DS-8 (this PR) |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
 
 ## What shipped
@@ -161,7 +161,7 @@ As-built ≠ intent. This file records what actually shipped.
   stage agent page's bundle carries the new toggles. The DS2 demo is for a
   person (below).
 
-### DS-7 — sharing a store with another agent (this PR)
+### DS-7 — sharing a store with another agent (#74)
 
 - **Shares**: migration `410_agent_store_shares` (owner, store, grantee,
   `read` | `write`; one row per grantee, never "all agents"; no row is no
@@ -204,6 +204,42 @@ As-built ≠ intent. This file records what actually shipped.
   bots-worker 46 (3 new: share routes audited, across orgs refused, the
   grantee's listing, revoke and store delete; permissions; changes),
   agent-core 51, SDK 135 (1 new), api-edge route table.
+
+- **Stage**: the merge run (Orun 7V07SBJ7XP1ZP244VGHXDX73HC, 41 jobs)
+  applied `410_agent_store_shares` on stage (`db-migrate.stage.migrate`:
+  `applied: ["410_agent_store_shares"]`) and prod; the edge's health is
+  200 and `…/datastore/{store}/shares[/{agent}]` and `…/changes` answer
+  401 without a key. The sharing demo is for a person (below).
+
+### DS-8 — the console Data tab (this PR)
+
+- **Data tab** in the agent builder (`?tab=data`), between Versions and
+  MCP access, laid out for desktop and phone
+  (`components/agents/builder/data.tsx`, model in `data-model.ts`):
+  - the agent's stores with item counts, and its usage against the plan
+    (stores, bytes, items; a bar on the tightest limit);
+  - an item table per store with a key-prefix search and Load more (the
+    list cursor), each row with a value preview, version, writer and time;
+  - a JSON editor: a save sends the version it opened as If-Match
+    (If-None-Match: * for a new item); a 409 keeps the person's edit and
+    shows what the item is now, with Reload theirs; delete sends If-Match
+    too;
+  - Export NDJSON (`<agent>-<store>.ndjson`), Delete store, New store;
+  - Shared with: the agents a store is shared with, share (read or read
+    and write) with another agent of the org, revoke;
+  - Recent changes: the last 20 entries of the change log, without values;
+  - stores other agents shared with this one, linking to the owner's
+    page (`?tab=data`), where a person works with them.
+- **Viewers** (no `bot.config.write`) see stores, items, values and
+  changes, and get no create, edit, delete or share controls; the share
+  list is not fetched for them.
+- **API**: the store listing's meta carries `canWrite` and the plan's
+  `limits` (bots-worker); `client.datastore.storesOverview` reads them.
+- **Tests**: web-console-next 375 (8 new in `data-tab.test.ts`, through
+  the real SDK and `wrap`: stores and usage from the API, items and paging,
+  If-Match / If-None-Match on save, a 409 shown as a conflict, editor
+  validation, viewer and shared-store controls, NDJSON export), bots-worker
+  (1 new: the listing's `canWrite` and `limits`), SDK 137 (2 new).
 
 ## Departures from the design
 
@@ -275,8 +311,21 @@ As-built ≠ intent. This file records what actually shipped.
 - **DS-7: `changes?since` is a change number (seq)**, not a time: the
   answer's `next` is passed back. Without `since`, the newest `limit`.
 
+- **DS-8: bots-worker's store listing gained `meta.canWrite` and
+  `meta.limits`**, outside DS-8's affects (`apps/web-console-next`,
+  `packages/sdk`): the console has no other way to know the caller's
+  permission on an agent or the plan's datastore limits.
+
 ## For a person to try on stage
 
+- **DS3 demo, the Data tab (DS-8)**: sign in to the stage console, open
+  an agent that has `storeGet` granted, then its Data tab. Add a store
+  `settings`, New item `release_day` with `"Friday"`, Save (v1). In the
+  playground ask "When is the release?": the run calls `storeGet` and
+  answers Friday. Edit it to `"Monday"` in a second tab and save; save the
+  first tab's stale edit: it shows "Changed since you opened it: it is now
+  at version 2". Export NDJSON downloads one line. As a viewer, the same
+  tab shows the item with no Save, Delete or Share.
 - **DS3 demo, sharing (DS-7)**: with a stage API key that has
   `bot.config.write` on agent A (`$A`) and agent B (`$B`):
   `PUT $EDGE/v1/organizations/$ORG/projects/$A/datastore/drafts/items/int-229 {"value":{"text":"hello"}}`;
