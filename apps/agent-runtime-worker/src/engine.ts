@@ -1,7 +1,7 @@
 import type { ModelMessage, ToolSet } from "ai";
 import {
   BUILTIN_SERVER_ID,
-  BUILTIN_TOOL_NAMES,
+  BUILTIN_WILDCARD_NAMES,
   buildSystemPrompt,
   builtinTools,
   exaSearch,
@@ -9,6 +9,7 @@ import {
   mcpToolName,
   resolveModel,
   runAgent,
+  storeTools,
   type AskChoice,
   type Grants,
   type PendingApproval,
@@ -27,6 +28,7 @@ import { createMeteringRepository } from "@saas/db/metering";
 import { effectiveAvatarUrl } from "@saas/contracts/avatar";
 import { recordAudit, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { agentStoreCall } from "./datastore.js";
 import { mcpToolsFor } from "./mcp.js";
 
 // THE TURN ENGINE — shared by the ThreadAgent (Slack) and the playground.
@@ -130,6 +132,12 @@ export async function toolsFor(
   orgId: string,
   projectId: string,
   person: { slackUserId?: string | undefined; onAuthNeeded?: (server: string, authorizeUrl: string) => void; askChoice?: AskChoice | undefined } = {},
+  /**
+   * The run the store built-ins write as (DS-4). Without it — the MCP
+   * tools.use door — they are not offered: MCP clients reach the datastore
+   * through the store_* tools under store.read / store.write (design §4).
+   */
+  store?: { db: SqlExecutor; runId: string },
 ): Promise<{ tools: ToolSet; grants: Grants }> {
   const { grants, builtinGranted, mcpGrants } = compileGrants(bot.grants);
   let searchWeb;
@@ -140,6 +148,9 @@ export async function toolsFor(
   }
   const tools: ToolSet = {
     ...(await builtinTools({ granted: builtinGranted, ...(searchWeb ? { searchWeb } : {}), ...(person.askChoice ? { askChoice: person.askChoice } : {}) })),
+    ...(store && env.AGENT_STORE
+      ? storeTools({ granted: new Set(builtinGranted), call: agentStoreCall(env, store.db, orgId, projectId), by: `run:${store.runId}` })
+      : {}),
     ...(await mcpToolsFor(env, repo, orgId, projectId, mcpGrants, grants, person)),
   };
   return { tools, grants };
@@ -194,7 +205,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       onAuthNeeded: (server, authorizeUrl) => {
         if (!authLinks.some((l) => l.server === server)) authLinks.push({ server, authorizeUrl });
       },
-    });
+    }, { db, runId });
 
     const system = buildSystemPrompt({
       botPrompt: bot.version.systemPrompt,
@@ -317,7 +328,8 @@ export function compileGrants(rows: GrantRow[]): { grants: Grants; builtinGrante
   for (const g of rows) {
     const entry = { mode: g.mode, ...(g.argConstraints ? { argConstraints: g.argConstraints } : {}) };
     if (g.serverId === BUILTIN_SERVER_ID) {
-      const names = g.toolName === "*" ? [...BUILTIN_TOOL_NAMES] : [g.toolName];
+      // "*" is every built-in but the store tools, which are granted one by one (DS-4).
+      const names = g.toolName === "*" ? [...BUILTIN_WILDCARD_NAMES] : [g.toolName];
       for (const n of names) {
         grants[n] = entry;
         if (g.mode !== "deny" && !builtinGranted.includes(n)) builtinGranted.push(n);

@@ -71,6 +71,12 @@ describe("tool modes", () => {
     ] as never);
     expect(cat.map((g) => g.name)).toEqual(["Built-in", "GitHub"]);
   });
+  it("offers the five store tools with a hint (DS-4)", () => {
+    const builtin = toolCatalog([])[0]!.tools;
+    const store = builtin.filter((t) => t.name.startsWith("store"));
+    expect(store.map((t) => t.name)).toEqual(["storeGet", "storePut", "storeUpdate", "storeDelete", "storeList"]);
+    expect(store.every((t) => t.description.length > 0)).toBe(true);
+  });
 });
 
 describe("draftChanges", () => {

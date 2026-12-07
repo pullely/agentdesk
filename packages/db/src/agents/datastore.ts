@@ -56,6 +56,59 @@ export async function checkStoreAccess(
   return q.actorProjectId === q.ownerProjectId ? "own" : "denied";
 }
 
+/** An agent's datastore limits (design §6); null is "no limit". */
+export interface DatastorePlanLimits {
+  itemBytes: number | null;
+  agentBytes: number | null;
+  agentItems: number | null;
+  stores: number | null;
+  writesMonthly: number | null;
+}
+
+/** The free plan's: what applies to an org with no entitlement row for a key. */
+export const FREE_DATASTORE_PLAN_LIMITS: DatastorePlanLimits = {
+  itemBytes: 65_536,
+  agentBytes: 10_485_760,
+  agentItems: 10_000,
+  stores: 10,
+  writesMonthly: 100_000,
+};
+
+const LIMIT_KEYS: Record<keyof DatastorePlanLimits, string> = {
+  itemBytes: "limit.datastore_item_bytes",
+  agentBytes: "limit.datastore_agent_bytes",
+  agentItems: "limit.datastore_agent_items",
+  stores: "limit.datastore_stores",
+  writesMonthly: "limit.datastore_writes_monthly",
+};
+
+/**
+ * The org's datastore limits from its materialized entitlement rows (DS-4:
+ * the runtime has PLATFORM_DB, not billing-worker). An override row wins
+ * over a plan row; a disabled row is a limit of 0; a missing key is the
+ * free plan's value, as billing-worker's own fallback answers.
+ */
+export async function datastoreLimitsFromEntitlements(db: SqlExecutor, orgId: string): Promise<DatastorePlanLimits> {
+  const keys = Object.values(LIMIT_KEYS);
+  const { rows } = await db.execute(
+    `SELECT entitlement_key, enabled, limit_value, source FROM billing_entitlements
+     WHERE org_id = $1 AND entitlement_key IN (${keys.map((_, i) => `$${i + 2}`).join(", ")})
+     ORDER BY CASE source WHEN 'override' THEN 0 ELSE 1 END`,
+    [orgId, ...keys],
+  );
+  const out: DatastorePlanLimits = { ...FREE_DATASTORE_PLAN_LIMITS };
+  const seen = new Set<string>();
+  for (const r of rows) {
+    const key = String(r.entitlement_key);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const field = (Object.keys(LIMIT_KEYS) as Array<keyof DatastorePlanLimits>).find((f) => LIMIT_KEYS[f] === key);
+    if (!field) continue;
+    out[field] = Number(r.enabled) === 0 ? 0 : r.limit_value === null || r.limit_value === undefined ? null : Number(r.limit_value);
+  }
+  return out;
+}
+
 export function createDatastoreRepository(db: SqlExecutor) {
   return {
     /** The agent's stores that are not being deleted, by name. */

@@ -69,7 +69,30 @@ export function modelLabel(ref: string): string {
 
 /* ---------- tools ---------- */
 
-export const BUILTINS = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile", "askChoice"];
+export const BUILTINS = [
+  "getWeather",
+  "throwDice",
+  "searchWeb",
+  "bash",
+  "readFile",
+  "writeFile",
+  "askChoice",
+  // agentdesk-agent-datastore DS-4: the agent's own datastore, granted one by one.
+  "storeGet",
+  "storePut",
+  "storeUpdate",
+  "storeDelete",
+  "storeList",
+];
+
+/** The one-line hint Add tools shows under a built-in (the store tools need one most). */
+export const BUILTIN_HINTS: Record<string, string> = {
+  storeGet: "Read a value it saved earlier, in any thread.",
+  storePut: "Save a value to remember across threads.",
+  storeUpdate: "Change part of a saved value: set fields, count, add to a list.",
+  storeDelete: "Forget a saved value.",
+  storeList: "List its stores, or the values in one.",
+};
 export const BUILTIN_SERVER = "builtin";
 
 /** The three segments a tool row shows. A stored "deny" reads as Off: neither reaches the model. */
@@ -108,7 +131,7 @@ export interface ToolGroup {
 /** What Add tools lists: the built-ins, then each connector's tools by integration. */
 export function toolCatalog(servers: readonly Pick<McpServer, "id" | "name" | "status" | "tools">[]): ToolGroup[] {
   return [
-    { id: BUILTIN_SERVER, name: "Built-in", tools: BUILTINS.map((name) => ({ name, description: "" })) },
+    { id: BUILTIN_SERVER, name: "Built-in", tools: BUILTINS.map((name) => ({ name, description: BUILTIN_HINTS[name] ?? "" })) },
     ...servers.filter((s) => s.status !== "disabled" && s.tools.length > 0).map((s) => ({ id: s.id, name: s.name, tools: s.tools })),
   ];
 }

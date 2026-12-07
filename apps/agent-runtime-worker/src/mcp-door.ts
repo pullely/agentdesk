@@ -1,5 +1,5 @@
 import { asSchema, type ModelMessage } from "ai";
-import { loadToolApproval, redactIo } from "@saas/agent-core";
+import { isStoreTool, loadToolApproval, redactIo } from "@saas/agent-core";
 import { createVault, kekRingFromEnv } from "@saas/db/agents";
 import { fail, invalid, ok, readJson } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -31,7 +31,9 @@ export async function handleMcpDoor(request: Request, env: Env, pathname: string
   if (pathname === "/internal/mcp/tools") {
     const { tools } = await toolsFor(env, repo, vault, bot, body.orgId, body.projectId);
     const out = await Promise.all(
-      Object.entries(tools).map(async ([name, t]) => ({
+      // The store built-ins never go out through tools.use: MCP clients use the
+      // store_* tools under store.read / store.write (DS-4, design §4).
+      Object.entries(tools).filter(([name]) => !isStoreTool(name)).map(async ([name, t]) => ({
         name,
         description: String((t as { description?: string }).description ?? name).slice(0, 1024),
         inputSchema: (await asSchema((t as { inputSchema: Parameters<typeof asSchema>[0] }).inputSchema).jsonSchema) as Record<string, unknown>,
@@ -53,7 +55,7 @@ export async function handleMcpDoor(request: Request, env: Env, pathname: string
     const args = body.arguments ?? {};
     const { tools, grants } = await toolsFor(env, repo, vault, bot, body.orgId, body.projectId);
     const t = tools[name] as { execute?: (input: unknown, opts: unknown) => Promise<unknown> } | undefined;
-    if (!t?.execute) return fail("not_granted", `${name} is not one of this agent's tools`, 404, requestId);
+    if (!t?.execute || isStoreTool(name)) return fail("not_granted", `${name} is not one of this agent's tools`, 404, requestId);
     const toolCallId = `mcp_${crypto.randomUUID()}`;
     const opa = (await loadToolApproval()) as (opts: unknown) => Promise<unknown>;
     const status = (await opa({ toolCall: { toolCallId, toolName: name, input: args }, runtimeContext: { orgId: body.orgId, projectId: body.projectId, grants }, messages: [] })) as { type?: string; reason?: string } | string | undefined;

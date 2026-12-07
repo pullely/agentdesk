@@ -5,6 +5,7 @@ import type { Env } from "./env.js";
 import { loadBot, repoFor, runTurn } from "./engine.js";
 import { threadName, type SlackTurn } from "./thread-agent.js";
 import { handleMcpDoor } from "./mcp-door.js";
+import { agentStoreName } from "./datastore.js";
 
 export { ThreadAgent } from "./thread-agent.js";
 export { AgentStore } from "./agent-store.js";
@@ -19,10 +20,7 @@ function isTenantId(v: unknown): v is string {
   return typeof v === "string" && TENANT_ID_RE.test(v);
 }
 
-/** An agent's AgentStore name: its org, then its project (the DO tenancy rule). */
-export function agentStoreName(orgId: string, projectId: string): string {
-  return `${orgId}:${projectId}`;
-}
+export { agentStoreName };
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
