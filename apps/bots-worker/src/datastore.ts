@@ -1,5 +1,6 @@
 import { STORE_NAME_RE, type DatastoreLimits } from "@saas/agent-core/datastore";
 import { checkStoreAccess, createDatastoreRepository, type AgentStoreRow, type StoreAccessOp } from "@saas/db/agents";
+import { uuidFromPublicId } from "@saas/db";
 import type { SqlExecutor } from "@saas/db/d1";
 import { fail, invalid, list, notFound, ok, unavailable, type Actor } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -131,6 +132,8 @@ async function relay(res: Response, requestId: string): Promise<{ data: unknown 
 
 export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Request, requestId: string, gate: Gate, audit: Audit): Route[] {
   const repo = createDatastoreRepository(db);
+  // created_by is the person's internal id (null for an id that is not one).
+  const createdBy = uuidFromPublicId(actor.subjectId);
   const by = `user:${actor.subjectId.replace(/[^A-Za-z0-9_.:-]/g, "").slice(0, 120) || "unknown"}`;
 
   /** One call to the agent's AgentStore. */
@@ -213,7 +216,7 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
         if (existing?.deletedAt) return fail("conflict", `Store "${name}" is being deleted; try again in a moment.`, 409, requestId);
         if (existing) return fail("conflict", `Store "${name}" already exists.`, 409, requestId);
         const limits = await datastoreLimits(env, m[1]!);
-        const { store: row, created } = await repo.createStore({ orgId: g.orgId, projectId: g.projectId, name, description, createdBy: actor.subjectId });
+        const { store: row, created } = await repo.createStore({ orgId: g.orgId, projectId: g.projectId, name, description, createdBy });
         if (!created) return fail("conflict", `Store "${name}" already exists.`, 409, requestId);
         const r = await store(g.orgId, g.projectId, { op: "create_store", store: name, by, limits: doLimits(limits) });
         if (r instanceof Response) {
@@ -331,7 +334,7 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
         const existing = await repo.getStore(t.g.orgId, t.g.projectId, t.name);
         if (existing?.deletedAt) return fail("conflict", `Store "${t.name}" is being deleted; try again in a moment.`, 409, requestId);
         // The owner's first write to a new name creates the store (design §1).
-        const created = existing ? false : (await repo.createStore({ orgId: t.g.orgId, projectId: t.g.projectId, name: t.name, createdBy: actor.subjectId })).created;
+        const created = existing ? false : (await repo.createStore({ orgId: t.g.orgId, projectId: t.g.projectId, name: t.name, createdBy })).created;
         const r = await store(t.g.orgId, t.g.projectId, {
           op: "put",
           store: t.name,
