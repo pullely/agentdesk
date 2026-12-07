@@ -8,7 +8,7 @@ As-built ≠ intent. This file records what actually shipped.
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
 | DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (#73) |
 | DS3 — sharing and the console page | ✅ Merged (demo for a person: below) | DS-7 (#74), DS-8 (#75) |
-| DS4 — schemas, events, adoption | 🚧 In progress | DS-9 (this PR), DS-10, DS-11 |
+| DS4 — schemas, events, adoption | 🚧 In progress | DS-9 (#76), DS-10 (this PR), DS-11 |
 
 ## What shipped
 
@@ -246,7 +246,7 @@ As-built ≠ intent. This file records what actually shipped.
   without a session. The edit-then-ask demo needs a console sign-in and is
   for a person (below).
 
-### DS-9 — a JSON Schema per store (this PR)
+### DS-9 — a JSON Schema per store (#76)
 
 - **Catalog**: migration `420_agent_store_schemas` adds `schema_json`
   (≤ 16 KB) and `schema_version` (0, up on every change) to
@@ -283,6 +283,50 @@ As-built ≠ intent. This file records what actually shipped.
   651 (migration 420 keeps every store; `setSchema` versions), bots-worker
   16 (2 new: set, check, audit, `schema_invalid` on PUT and PATCH, clear,
   16 KB, a viewer), SDK 138 (1 new), web-console-next 378 (3 new).
+- **Stage**: the merge run (Orun run `232HY3P5XBCAY180ZB4C8GP6SQ`, 46
+  jobs) applied `420_agent_store_schemas` on stage, then prod; the edge's
+  health answers 200 and `PATCH …/datastore/{store}` answers 401 without a
+  session. Setting a schema in the console is for a person (below).
+
+### DS-10 — store changes as relay events (this PR)
+
+- **Catalog**: migration `430_agent_store_watches` adds
+  `agent_store_watches` (relay, owner agent, store, prefix, 7-day expiry)
+  and rebuilds `agent_relay_events` to allow kind `store` and to add
+  `collapse_key`. Every row keeps its `seq` (cursors and `delivered_seq`
+  still hold) and the next seq continues after the last.
+- **MCP** (`watches.ts`): `store_watch({agent?, store, prefix?, relay?,
+  owner?})` and `store_unwatch({watch})` under `store.read`, counted in
+  the 120-a-minute store limit and recorded as runs. A watch needs read
+  access to the store (the agent's own, or one shared with it) and one of
+  the connection's open or paused relays for that agent (named, or the
+  only one). At most 5 per relay; the same relay, store and prefix again
+  restarts its 7 days. `relay_end` removes the relay's watches and says
+  how many (`unwatched`).
+- **The DO** writes the events itself, after a put, update or delete
+  commits: one `store` event per open or paused relay with a matching
+  watch, whose prefix the key has, unless that relay's connection made the
+  write (`by = mcp:mcc_…`). The text is `{owner, store, key, op, version,
+  by}`, never the value. An undelivered event for the same key is
+  replaced, so quick changes collapse into the latest; the event ends the
+  relay's current wait like a reply. Whether anything watches a store is
+  read from D1 at most once a minute (a new `watches_changed` op, sent by
+  store_watch, store_unwatch and relay_end, drops that at once); a failure
+  here is logged and never fails the committed write.
+- **wait** shows `{relay, kind: "store", owner, store, key, op, version,
+  by, note}`, the key inside `<untrusted>`, and says to read the item with
+  `store_get`.
+- **Tests**: db 658 (7 new: the 430 rebuild keeps every event and its seq
+  and the seq continues; emit, never the writer's own relay, prefix,
+  collapse until handed out, an ended relay, refresh, five per relay, a
+  client's own watches only), agent-runtime 87 (4 new, through the store
+  built-ins and the DO: put, update and delete each one event without the
+  value; five quick updates one event at version 5; the watcher's own
+  write and a key outside the prefix are quiet; a refused write and an
+  ended relay emit nothing), agent-mcp 59 (2 new, over `/mcp`: watch,
+  another connection's five writes come back from `wait` as one event
+  without the value, `relay_end` ends the watch; unwatch only one's own;
+  a store not shared is refused).
 
 ## Departures from the design
 
@@ -373,8 +417,29 @@ As-built ≠ intent. This file records what actually shipped.
   bots-worker on the items it lists: the DO reads its items without
   paging them over the wire.
 
+- **DS-10: the DO finds the watches itself.** Design §10 has the catalog
+  row flag a watched store and each caller pass the watch list with the
+  write. Instead the DO asks D1 whether the store is watched (cached a
+  minute, dropped by `watches_changed`) and writes the events after the
+  commit. Every write reaches the DO, so writes from the console's Data
+  tab (bots-worker, outside DS-10's affects), the runtime and MCP are all
+  covered, and no caller changed.
+- **DS-10: one event per relay, not per watch**, and the text also names
+  the store's `owner`, so a relay watching a shared store and its own one
+  of the same name can tell them apart.
+- **DS-10: the key in `wait` is wrapped in `<untrusted>`**: anyone with
+  write access chooses it.
+
 ## For a person to try on stage
 
+- **DS-10, watching a store**: connect Claude Code to an agent's MCP URL
+  (with `store.read` on), ask it to "use the agentdesk relay" to start a
+  relay, then to `store_watch` the `drafts` store and `wait`. In the stage
+  console's Data tab, open the same agent's `drafts` and save an item:
+  `wait` returns `{kind: "store", store: "drafts", key, op: "put",
+  version, by: "user:…"}` without the value, and Claude reads the item
+  with `store_get`. Save it five times quickly: one event, at the last
+  version. End the relay: further saves reach nothing.
 - **DS-9, schemas**: in the stage console's Data tab, open `settings`,
   set the schema `{"type":"object","required":["day"],"properties":{"day":{"enum":["Mon","Tue","Wed","Thu","Fri"]}}}`:
   it says how many items do not fit. Save `{"day":"Sunday"}` on an item:
