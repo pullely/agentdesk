@@ -73,7 +73,14 @@ export class Agentdesk {
 
 // Resource clients (also reachable via `client.<resource>`).
 export { AgentsClient } from "./agents.js";
-export { DatastoreClient, type ListOptions as DatastoreListOptions, type WriteOptions as DatastoreWriteOptions } from "./datastore.js";
+export {
+  DatastoreClient,
+  type DatastoreChange,
+  type DatastoreListedStore,
+  type DatastoreShare,
+  type ListOptions as DatastoreListOptions,
+  type WriteOptions as DatastoreWriteOptions,
+} from "./datastore.js";
 export { OrganizationsClient } from "./organizations.js";
 export { ProjectsClient } from "./projects.js";
 export { EnvironmentsClient } from "./environments.js";

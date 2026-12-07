@@ -28,6 +28,8 @@ import {
   type StoreRequest,
   type StoreSummary,
   type StoresResult,
+  type ChangesResult,
+  type StoreChange,
   type WriteResult,
 } from "@saas/agent-core/datastore";
 import { createDatastoreRepository } from "@saas/db/agents";
@@ -170,6 +172,10 @@ export class AgentStore extends DurableObject<Env> {
         break;
       case "stores":
         result = this.stores();
+        this.count("reads", false);
+        break;
+      case "changes":
+        result = this.changes(req);
         this.count("reads", false);
         break;
       case "put":
@@ -375,6 +381,30 @@ export class AgentStore extends DurableObject<Env> {
       items = rows.map(toItem);
     }
     return { items, cursor: cursorKey === null ? null : encodeCursor(cursorKey) };
+  }
+
+  /** The store's change log (DS-7, design §8): what changed, by whom, never the value. */
+  private changes(req: Extract<StoreRequest, { op: "changes" }>): ChangesResult {
+    const store = checkStoreName(req.store);
+    const limit = req.limit == null ? LIST_DEFAULT_LIMIT : req.limit;
+    if (!Number.isInteger(limit) || limit < 1 || limit > LIST_MAX_LIMIT) throw new DatastoreError("invalid", `limit is 1–${LIST_MAX_LIMIT}.`, { field: "limit" });
+    const since = req.since ?? null;
+    if (since !== null && (!Number.isInteger(since) || since < 0)) throw new DatastoreError("invalid", "since is a change number from an earlier answer.", { field: "since" });
+    const rows = (
+      since === null
+        ? this.sql.exec(`SELECT * FROM (SELECT * FROM changes WHERE store = ? ORDER BY seq DESC LIMIT ?) ORDER BY seq`, store, limit)
+        : this.sql.exec(`SELECT * FROM changes WHERE store = ? AND seq > ? ORDER BY seq LIMIT ?`, store, since, limit)
+    ).toArray() as Array<{ seq: number; store: string; key: string; op: string; version: number; by: string; at: number }>;
+    const changes: StoreChange[] = rows.map((r) => ({
+      seq: Number(r.seq),
+      store: r.store,
+      key: r.key,
+      op: r.op,
+      version: Number(r.version),
+      by: r.by,
+      at: new Date(Number(r.at)).toISOString(),
+    }));
+    return { changes, next: changes.length ? changes[changes.length - 1]!.seq : (since ?? 0) };
   }
 
   private stores(): StoresResult {

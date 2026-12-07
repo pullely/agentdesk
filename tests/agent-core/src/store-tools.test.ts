@@ -43,12 +43,15 @@ describe("storeTools", () => {
       granted: new Set(["storeGet", "storePut", "storeDelete"]),
       by: "run:r1",
       call: async (req) => {
-        if (req.op === "get") throw new DatastoreError("not_found", "no");
+        if (req.op === "get" && req.key === "k") throw new DatastoreError("not_found", "no", { store: "notes", key: "k" });
+        // DS-7: a store or share that is not there names no key: a refusal, not a missing item.
+        if (req.op === "get") throw new DatastoreError("not_found", "No store shared", { store: "notes" });
         if (req.op === "put") throw new DatastoreError("version_conflict", "at 2", { store: "notes", key: "k", current: { version: 2, value: "theirs" } });
         throw new Error("boom");
       },
     });
     expect(await exec(tools.storeGet, { store: "notes", key: "k" })).toEqual({ ok: true, found: false, store: "notes", key: "k" });
+    expect(await exec(tools.storeGet, { store: "notes", key: "other", agent: "prj_x" })).toMatchObject({ ok: false, error: "not_found" });
     const conflict = await exec(tools.storePut, { store: "notes", key: "k", value: "mine", ifVersion: 1 });
     expect(conflict).toMatchObject({ ok: false, error: "version_conflict", current: { version: 2 } });
     expect(conflict.current.value).toContain("<untrusted>");

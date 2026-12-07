@@ -21,8 +21,39 @@ export interface AgentStoreRow {
 }
 
 export type StoreAccessOp = "read" | "write" | "manage";
-/** own: the agent's own store. Shares (DS-7) add shared-read and shared-write. */
-export type StoreAccess = "own" | "denied";
+/** own: the agent's own store; shared-read / shared-write: shared with it (DS-7). */
+export type StoreAccess = "own" | "shared-read" | "shared-write" | "denied";
+export type ShareAccess = "read" | "write";
+
+/** Whether an access answer lets `op` through: a grantee never manages (deletes, shares on). */
+export function storeAccessAllows(access: StoreAccess, op: StoreAccessOp): boolean {
+  if (access === "own") return true;
+  if (access === "shared-write") return op === "read" || op === "write";
+  if (access === "shared-read") return op === "read";
+  return false;
+}
+
+export interface StoreShareRow {
+  orgId: string;
+  ownerProjectId: string;
+  store: string;
+  granteeProjectId: string;
+  access: ShareAccess;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** A store shared with an agent, as its listings show it. */
+export interface SharedStoreRow {
+  ownerProjectId: string;
+  ownerName: string;
+  store: string;
+  access: ShareAccess;
+  description: string | null;
+  itemCount: number;
+  bytes: number;
+}
 
 const s = (v: unknown) => (v === null || v === undefined ? null : String(v));
 const now = () => new Date().toISOString();
@@ -41,19 +72,44 @@ const mapStore = (r: SqlRow): AgentStoreRow => ({
   deletedAt: s(r.deleted_at),
 });
 
+const mapShare = (r: SqlRow): StoreShareRow => ({
+  orgId: String(r.org_id),
+  ownerProjectId: String(r.owner_project_id),
+  store: String(r.store),
+  granteeProjectId: String(r.grantee_project_id),
+  access: String(r.access) === "write" ? "write" : "read",
+  createdBy: s(r.created_by),
+  createdAt: String(r.created_at),
+  updatedAt: String(r.updated_at),
+});
+
 /**
- * Who may do `op` on the store `store` of the agent `ownerProjectId`, acting
- * as the agent `actorProjectId` (for a person, the agent whose page they are
- * on). The owner must be an active project of the org. Until shares land
- * (DS-7) only an agent's own stores are reachable.
+ * Who may reach the store `store` of the agent `ownerProjectId`, acting as
+ * the agent `actorProjectId` (for a person, the agent whose page they are
+ * on), and how (design §7). The owner must be an active project of the org;
+ * its own stores are "own". Another agent gets the access of a share the
+ * owner made to it, if both are active in the same org; a grantee never
+ * manages the store (`op` "manage" is denied). Read on every call: a revoke
+ * applies to the next one. Use storeAccessAllows for read vs write.
  */
 export async function checkStoreAccess(
   db: SqlExecutor,
   q: { orgId: string; actorProjectId: string; ownerProjectId: string; store: string; op: StoreAccessOp },
 ): Promise<StoreAccess> {
-  const { rows } = await db.execute(`SELECT 1 AS ok FROM projects_projects WHERE org_id = $1 AND id = $2 AND status = 'active'`, [q.orgId, q.ownerProjectId]);
-  if (rows.length === 0) return "denied";
-  return q.actorProjectId === q.ownerProjectId ? "own" : "denied";
+  if (q.actorProjectId === q.ownerProjectId) {
+    const { rows } = await db.execute(`SELECT 1 AS ok FROM projects_projects WHERE org_id = $1 AND id = $2 AND status = 'active'`, [q.orgId, q.ownerProjectId]);
+    return rows.length ? "own" : "denied";
+  }
+  if (q.op === "manage") return "denied";
+  const { rows } = await db.execute(
+    `SELECT sh.access AS access FROM agent_store_shares sh
+       JOIN projects_projects o ON o.id = sh.owner_project_id AND o.org_id = sh.org_id AND o.status = 'active'
+       JOIN projects_projects g ON g.id = sh.grantee_project_id AND g.org_id = sh.org_id AND g.status = 'active'
+     WHERE sh.org_id = $1 AND sh.owner_project_id = $2 AND sh.store = $3 AND sh.grantee_project_id = $4`,
+    [q.orgId, q.ownerProjectId, q.store, q.actorProjectId],
+  );
+  if (!rows[0]) return "denied";
+  return String(rows[0].access) === "write" ? "shared-write" : "shared-read";
 }
 
 /** An agent's datastore limits (design §6); null is "no limit". */
@@ -172,6 +228,84 @@ export function createDatastoreRepository(db: SqlExecutor) {
           [orgId, projectId, st.name, st.items, st.bytes, at],
         );
       }
+    },
+
+    // ── shares (DS-7, design §7) ──
+
+    /** The store's shares, newest first. */
+    async listShares(orgId: string, ownerProjectId: string, store: string): Promise<StoreShareRow[]> {
+      const { rows } = await db.execute(
+        `SELECT * FROM agent_store_shares WHERE org_id = $1 AND owner_project_id = $2 AND store = $3 ORDER BY created_at DESC, grantee_project_id`,
+        [orgId, ownerProjectId, store],
+      );
+      return rows.map(mapShare);
+    },
+
+    /**
+     * Share the store with another active agent of the same org, or change
+     * the access of a share; null when the grantee is not one (another org,
+     * archived, or the owner itself). `changed` says whether anything moved.
+     */
+    async putShare(input: { orgId: string; ownerProjectId: string; store: string; granteeProjectId: string; access: ShareAccess; createdBy: string | null }): Promise<{ share: StoreShareRow; changed: boolean } | null> {
+      if (input.ownerProjectId === input.granteeProjectId) return null;
+      const { rows: grantee } = await db.execute(`SELECT 1 AS ok FROM projects_projects WHERE org_id = $1 AND id = $2 AND status = 'active'`, [input.orgId, input.granteeProjectId]);
+      if (!grantee.length) return null;
+      const before = (
+        await db.execute(`SELECT access FROM agent_store_shares WHERE org_id = $1 AND owner_project_id = $2 AND store = $3 AND grantee_project_id = $4`, [
+          input.orgId,
+          input.ownerProjectId,
+          input.store,
+          input.granteeProjectId,
+        ])
+      ).rows[0];
+      const at = now();
+      const { rows } = await db.execute(
+        `INSERT INTO agent_store_shares (org_id, owner_project_id, store, grantee_project_id, access, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+         ON CONFLICT (owner_project_id, store, grantee_project_id) DO UPDATE SET access = excluded.access, updated_at = excluded.updated_at
+         WHERE agent_store_shares.org_id = excluded.org_id
+         RETURNING *`,
+        [input.orgId, input.ownerProjectId, input.store, input.granteeProjectId, input.access, input.createdBy, at],
+      );
+      if (!rows[0]) return null;
+      return { share: mapShare(rows[0]), changed: !before || String(before.access) !== input.access };
+    },
+
+    /** Revoke one share; whether there was one. */
+    async removeShare(orgId: string, ownerProjectId: string, store: string, granteeProjectId: string): Promise<boolean> {
+      const { rowCount } = await db.execute(
+        `DELETE FROM agent_store_shares WHERE org_id = $1 AND owner_project_id = $2 AND store = $3 AND grantee_project_id = $4 RETURNING store`,
+        [orgId, ownerProjectId, store, granteeProjectId],
+      );
+      return rowCount > 0;
+    },
+
+    /** Every share of a store (when it is deleted). */
+    async removeStoreShares(orgId: string, ownerProjectId: string, store: string): Promise<void> {
+      await db.execute(`DELETE FROM agent_store_shares WHERE org_id = $1 AND owner_project_id = $2 AND store = $3`, [orgId, ownerProjectId, store]);
+    },
+
+    /** Stores other active agents of the org shared with this one, with their owner's name. */
+    async sharedWith(orgId: string, granteeProjectId: string): Promise<SharedStoreRow[]> {
+      const { rows } = await db.execute(
+        `SELECT sh.owner_project_id AS owner_project_id, o.name AS owner_name, sh.store AS store, sh.access AS access,
+                st.description AS description, COALESCE(st.item_count, 0) AS item_count, COALESCE(st.bytes, 0) AS bytes
+           FROM agent_store_shares sh
+           JOIN projects_projects o ON o.id = sh.owner_project_id AND o.org_id = sh.org_id AND o.status = 'active'
+           JOIN projects_projects g ON g.id = sh.grantee_project_id AND g.org_id = sh.org_id AND g.status = 'active'
+           JOIN agent_stores st ON st.project_id = sh.owner_project_id AND st.name = sh.store AND st.org_id = sh.org_id AND st.deleted_at IS NULL
+         WHERE sh.org_id = $1 AND sh.grantee_project_id = $2
+         ORDER BY o.name, sh.store`,
+        [orgId, granteeProjectId],
+      );
+      return rows.map((r) => ({
+        ownerProjectId: String(r.owner_project_id),
+        ownerName: String(r.owner_name),
+        store: String(r.store),
+        access: String(r.access) === "write" ? "write" : "read",
+        description: s(r.description),
+        itemCount: Number(r.item_count ?? 0),
+        bytes: Number(r.bytes ?? 0),
+      }));
     },
 
     /** The org's datastore writes metered since `since` (ISO), for the monthly quota. */

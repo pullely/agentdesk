@@ -124,3 +124,23 @@ describe("the MCP datastore capabilities (DS-6)", () => {
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ capabilities: { "store.write": "allow" } });
   });
 });
+
+describe("sharing and the change log (DS-7)", () => {
+  const base = "https://api.test/v1/organizations/org_1/projects/prj_1/datastore";
+
+  it("shares, lists, revokes and reads changes", async () => {
+    const share = { store: "drafts", agent: "prj_2", access: "read", createdAt: "t", updatedAt: "t" };
+    const { fetch, calls } = scripted([env(share), env([share]), env({ store: "drafts", agent: "prj_2", revoked: true }), env({ changes: [], next: 7 })]);
+    const client = new Agentdesk({ baseUrl: "https://api.test", fetch });
+    expect((await client.datastore.share("org_1", "prj_1", "drafts", "prj_2", "read")).access).toBe("read");
+    expect(calls[0]!.url).toBe(`${base}/drafts/shares/prj_2`);
+    expect(calls[0]!.init.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ access: "read" });
+    expect(await client.datastore.shares("org_1", "prj_1", "drafts")).toHaveLength(1);
+    expect(calls[1]!.url).toBe(`${base}/drafts/shares`);
+    await client.datastore.unshare("org_1", "prj_1", "drafts", "prj_2");
+    expect(calls[2]!.init.method).toBe("DELETE");
+    expect((await client.datastore.changes("org_1", "prj_1", "drafts", { since: 5, limit: 10 })).next).toBe(7);
+    expect(calls[3]!.url).toBe(`${base}/drafts/changes?since=5&limit=10`);
+  });
+});

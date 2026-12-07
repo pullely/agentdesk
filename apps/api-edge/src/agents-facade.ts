@@ -20,8 +20,8 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/bot(\/(versions|draft|publish|rollback|playground|avatar))?$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/(grants|runs)$/, "BOTS_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/runs(\/[^/]+)?$/, "BOTS_WORKER"],
-  // DS-3: an agent's datastore — stores, items, export.
-  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/datastore(\/[^/]+(\/(items(\/[^/]+)?|export))?)?$/, "BOTS_WORKER"],
+  // DS-3: an agent's datastore — stores, items, export; DS-7: changes and shares.
+  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/datastore(\/[^/]+(\/(items(\/[^/]+)?|export|changes|shares(\/[^/]+)?))?)?$/, "BOTS_WORKER"],
   // slack-gateway-worker (AD-5): installations, the install URL, bindings.
   [/^\/v1\/organizations\/[^/]+\/slack\/(installations(\/[^/]+)?|install-url)$/, "SLACK_GATEWAY_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/slack\/bindings$/, "SLACK_GATEWAY_WORKER"],

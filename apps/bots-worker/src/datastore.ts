@@ -1,5 +1,5 @@
 import { STORE_NAME_RE, type DatastoreLimits } from "@saas/agent-core/datastore";
-import { checkStoreAccess, createDatastoreRepository, type AgentStoreRow, type StoreAccessOp } from "@saas/db/agents";
+import { agentFromPublicId, agentPublicId, checkStoreAccess, createDatastoreRepository, type AgentStoreRow, type StoreAccessOp, type StoreShareRow } from "@saas/db/agents";
 import { uuidFromPublicId } from "@saas/db";
 import type { SqlExecutor } from "@saas/db/d1";
 import { fail, invalid, list, notFound, ok, unavailable, type Actor } from "@saas/worker-kit";
@@ -18,6 +18,9 @@ const STORE = new RegExp(`${P}/([^/]+)$`);
 const ITEMS = new RegExp(`${P}/([^/]+)/items$`);
 const ITEM = new RegExp(`${P}/([^/]+)/items/([^/]+)$`);
 const EXPORT = new RegExp(`${P}/([^/]+)/export$`);
+const CHANGES = new RegExp(`${P}/([^/]+)/changes$`);
+const SHARES = new RegExp(`${P}/([^/]+)/shares$`);
+const SHARE = new RegExp(`${P}/([^/]+)/shares/([^/]+)$`);
 
 type Gate = (m: RegExpMatchArray, action: string) => Promise<{ orgId: string; projectId: string; project: { name: string } } | null>;
 type Audit = (orgId: string, type: string, projectId: string, payload: Record<string, unknown>) => Promise<unknown>;
@@ -102,6 +105,10 @@ export function publicStore(s: AgentStoreRow) {
     createdAt: s.createdAt,
     updatedAt: s.updatedAt,
   };
+}
+
+export function publicShare(s: StoreShareRow) {
+  return { store: s.store, agent: agentPublicId(s.granteeProjectId), access: s.access, createdAt: s.createdAt, updatedAt: s.updatedAt };
 }
 
 /** If-Match: <version> → that version; If-None-Match: * → 0 ("only if absent"); none → null. */
@@ -198,7 +205,17 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
       async (m) => {
         const g = await open(m, "run.read", "read", null);
         if (!g) return notFound(requestId);
-        return list((await repo.listStores(g.orgId, g.projectId)).map(publicStore), requestId);
+        // DS-7: the agent's own stores, then the ones other agents shared with it.
+        const own = (await repo.listStores(g.orgId, g.projectId)).map((st) => ({ ...publicStore(st), access: "own" as const }));
+        const shared = (await repo.sharedWith(g.orgId, g.projectId)).map((st) => ({
+          name: st.store,
+          description: st.description,
+          itemCount: st.itemCount,
+          bytes: st.bytes,
+          access: st.access,
+          owner: { id: agentPublicId(st.ownerProjectId), name: st.ownerName },
+        }));
+        return list([...own, ...shared], requestId);
       },
     ],
     [
@@ -267,6 +284,8 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
         // design §11: hide it, clear the DO, then drop the row. Each step is
         // idempotent; the DO's alarm finishes a large store.
         await repo.markDeleted(g.orgId, g.projectId, name);
+        // DS-7: a deleted store is shared with no one.
+        await repo.removeStoreShares(g.orgId, g.projectId, name);
         const r = await store(g.orgId, g.projectId, { op: "delete_store", store: name, by });
         if (r instanceof Response) return r;
         const done = (r.data as { done?: boolean }).done === true;
@@ -435,6 +454,70 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
             "x-request-id": requestId,
           },
         });
+      },
+    ],
+    [
+      "GET",
+      CHANGES,
+      async (m) => {
+        const name = storeName(m[3]);
+        const g = name ? await open(m, "run.read", "read", name) : null;
+        if (!g || !name || !(await liveStore(g.orgId, g.projectId, name))) return notFound(requestId, "Store not found");
+        const url = new URL(request.url);
+        const num = (k: string): number | null | "bad" => {
+          const v = url.searchParams.get(k);
+          if (v === null || v === "") return null;
+          return /^[0-9]{1,15}$/.test(v) ? Number(v) : "bad";
+        };
+        const since = num("since");
+        const limit = num("limit");
+        if (since === "bad") return invalid(requestId, { since: ["a change number (seq) from an earlier answer"] });
+        if (limit === "bad") return invalid(requestId, { limit: ["1–100"] });
+        const r = await store(g.orgId, g.projectId, { op: "changes", store: name, since, limit });
+        if (r instanceof Response) return r;
+        return ok(r.data, requestId);
+      },
+    ],
+    [
+      "GET",
+      SHARES,
+      async (m) => {
+        const name = storeName(m[3]);
+        const g = name ? await open(m, "bot.config.write", "manage", name) : null;
+        if (!g || !name || !(await liveStore(g.orgId, g.projectId, name))) return notFound(requestId, "Store not found");
+        return list((await repo.listShares(g.orgId, g.projectId, name)).map(publicShare), requestId);
+      },
+    ],
+    [
+      "PUT",
+      SHARE,
+      async (m) => {
+        const name = storeName(m[3]);
+        const grantee = m[4] ? agentFromPublicId(decodeKey(m[4]) ?? "") : null;
+        const g = name ? await open(m, "bot.config.write", "manage", name) : null;
+        if (!g || !name || !(await liveStore(g.orgId, g.projectId, name))) return notFound(requestId, "Store not found");
+        const body = await readBody<{ access?: unknown }>(request);
+        const access = body?.access === "read" || body?.access === "write" ? body.access : null;
+        if (!access) return invalid(requestId, { access: ["read or write"] });
+        if (!grantee || grantee === g.projectId) return invalid(requestId, { agent: ["another agent of this organization"] });
+        // Only an active agent of the same org (design §7): never across orgs, never "all agents".
+        const out = await repo.putShare({ orgId: g.orgId, ownerProjectId: g.projectId, store: name, granteeProjectId: grantee, access, createdBy });
+        if (!out) return notFound(requestId, "Agent not found");
+        if (out.changed) await audit(g.orgId, "datastore.share.granted", g.projectId, { store: name, grantee: agentPublicId(grantee), access });
+        return ok(publicShare(out.share), requestId, out.share.createdAt === out.share.updatedAt && out.changed ? 201 : 200);
+      },
+    ],
+    [
+      "DELETE",
+      SHARE,
+      async (m) => {
+        const name = storeName(m[3]);
+        const grantee = m[4] ? agentFromPublicId(decodeKey(m[4]) ?? "") : null;
+        const g = name ? await open(m, "bot.config.write", "manage", name) : null;
+        if (!g || !name || !grantee) return notFound(requestId, "Share not found");
+        if (!(await repo.removeShare(g.orgId, g.projectId, name, grantee))) return notFound(requestId, "Share not found");
+        await audit(g.orgId, "datastore.share.revoked", g.projectId, { store: name, grantee: agentPublicId(grantee) });
+        return ok({ store: name, agent: agentPublicId(grantee), revoked: true }, requestId);
       },
     ],
   ];

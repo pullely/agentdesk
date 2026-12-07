@@ -22,6 +22,8 @@ export const TTL_MAX_SECONDS = 366 * 24 * 3600;
 export type DatastoreErrorCode =
   | "invalid"
   | "not_found"
+  /** A shared store the caller may not change (read-only share, or the owner's alone). */
+  | "forbidden"
   | "version_conflict"
   | "type_mismatch"
   | "quota_exceeded"

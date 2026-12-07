@@ -13,6 +13,32 @@ const storePath = (orgId: string, projectId: string, store: string) => `${base(o
 const itemPath = (orgId: string, projectId: string, store: string, key: string) =>
   `${storePath(orgId, projectId, store)}/items/${encodeURIComponent(key)}`;
 
+/** One of an agent's stores as its listing shows it: its own, or one another agent shared with it (DS-7). */
+export type DatastoreListedStore =
+  | (DatastoreStore & { access: "own" })
+  | { name: string; description: string | null; itemCount: number; bytes: number; access: "read" | "write"; owner: { id: string; name: string } };
+
+/** A share of a store with another agent of the org (DS-7). */
+export interface DatastoreShare {
+  store: string;
+  /** The agent it is shared with (prj_…). */
+  agent: string;
+  access: "read" | "write";
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One entry of a store's change log: what changed and who changed it, never the value. */
+export interface DatastoreChange {
+  seq: number;
+  store: string;
+  key: string;
+  op: string;
+  version: number;
+  by: string;
+  at: string;
+}
+
 export interface WriteOptions extends RequestOptions {
   /** The version the item must be at; 0 = only if it does not exist yet. */
   ifVersion?: number;
@@ -47,8 +73,9 @@ export class DatastoreClient {
   constructor(private readonly transport: Transport) {}
 
   // ── stores ──
+  /** The agent's own stores (`access: "own"`), then the stores other agents shared with it. */
   stores(orgId: string, projectId: string, opts: RequestOptions = {}) {
-    return this.transport.request<DatastoreStore[]>({ method: "GET", path: base(orgId, projectId) }, opts);
+    return this.transport.request<DatastoreListedStore[]>({ method: "GET", path: base(orgId, projectId) }, opts);
   }
   createStore(orgId: string, projectId: string, body: { name: string; description?: string }, opts: RequestOptions = {}) {
     return this.transport.request<DatastoreStore>({ method: "POST", path: base(orgId, projectId), body }, opts);
@@ -110,6 +137,26 @@ export class DatastoreClient {
       for (const item of page.items) yield item;
       cursor = page.cursor ?? undefined;
     } while (cursor);
+  }
+
+  // ── changes and shares (DS-7) ──
+
+  /** The store's change log: after `since` (a seq from an earlier answer) in order, or the newest when none. */
+  changes(orgId: string, projectId: string, store: string, opts: RequestOptions & { since?: number; limit?: number } = {}) {
+    const query: Record<string, string> = {};
+    if (opts.since !== undefined) query.since = String(opts.since);
+    if (opts.limit !== undefined) query.limit = String(opts.limit);
+    return this.transport.request<{ changes: DatastoreChange[]; next: number }>({ method: "GET", path: `${storePath(orgId, projectId, store)}/changes`, query }, requestOptions(opts));
+  }
+  shares(orgId: string, projectId: string, store: string, opts: RequestOptions = {}) {
+    return this.transport.request<DatastoreShare[]>({ method: "GET", path: `${storePath(orgId, projectId, store)}/shares` }, opts);
+  }
+  /** Share the store with another agent of the org (its prj_… id), or change the access. */
+  share(orgId: string, projectId: string, store: string, agent: string, access: "read" | "write", opts: RequestOptions = {}) {
+    return this.transport.request<DatastoreShare>({ method: "PUT", path: `${storePath(orgId, projectId, store)}/shares/${encodeURIComponent(agent)}`, body: { access } }, opts);
+  }
+  unshare(orgId: string, projectId: string, store: string, agent: string, opts: RequestOptions = {}) {
+    return this.transport.request<{ store: string; agent: string; revoked: true }>({ method: "DELETE", path: `${storePath(orgId, projectId, store)}/shares/${encodeURIComponent(agent)}` }, opts);
   }
 
   /** The whole store as NDJSON (one item per line), parsed. */

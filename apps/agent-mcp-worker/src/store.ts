@@ -1,6 +1,6 @@
 import { storeTools, type StoreCall } from "@saas/agent-core/tools/store";
 import { DatastoreError, type DatastoreErrorCode, type StoreRequest } from "@saas/agent-core/datastore";
-import { checkStoreAccess, createDatastoreRepository, datastoreLimitsFromEntitlements, type McpClient } from "@saas/db/agents";
+import { agentFromPublicId, doLimits, prepareStoreCall, sharedStores, StoreRefusal, undoStoreCall, type McpClient } from "@saas/db/agents";
 import type { SqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -17,8 +17,16 @@ import { ToolError, type ToolDef } from "./tools.js";
 /** Store calls a client may make per minute, approvals included (design §5). */
 export const STORE_CALLS_PER_MINUTE = 120;
 
-const agentArg = { agent: { type: "string", description: "Which agent's datastore: its id (prj_…) or name. Optional when the connection has one agent." } };
-const obj = (properties: Record<string, unknown>, required: string[] = []) => ({ type: "object", properties: { ...agentArg, ...properties }, required, additionalProperties: false });
+const agentArg = { agent: { type: "string", description: "Which agent to act as: its id (prj_…) or name. Optional when the connection has one agent." } };
+const obj = (properties: Record<string, unknown>, required: string[] = [], shareable = true) => ({
+  type: "object",
+  properties: { ...agentArg, ...properties, ...(shareable ? OWNER : {}) },
+  required,
+  additionalProperties: false,
+});
+const OWNER = {
+  owner: { type: "string", description: "Another agent's id (prj_…) whose store was shared with this agent, as store_list_stores shows it. Omit for the agent's own stores." },
+};
 const STORE = { type: "string", description: "The store's name (lowercase letters, digits, _ or -), e.g. drafts." };
 const KEY = { type: "string", maxLength: 256, description: "The item's key; keys sort as text, so a prefix groups them." };
 const IF_VERSION = { type: "integer", minimum: 0, description: "Only write if the item is at this version (0 = only if absent). A conflict returns the current version and value." };
@@ -29,8 +37,8 @@ export const STORE_TOOLS: ToolDef[] = [
     name: "store_list_stores",
     capability: "store.read",
     write: false,
-    description: "The agent's datastore: its stores, with item counts and size.",
-    inputSchema: obj({}),
+    description: "The agent's datastore: its stores, with item counts and size, and the stores other agents shared with it (owner id and read or write access).",
+    inputSchema: obj({}, [], false),
   },
   {
     name: "store_get",
@@ -111,8 +119,9 @@ const BUILTIN: Record<string, string> = {
 function builtinArgs(name: string, a: Record<string, unknown>): Record<string, unknown> {
   const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : typeof v === "number" ? v : Number(v));
   if (name === "store_list_stores") return {};
-  const out: Record<string, unknown> = { store: a.store, key: a.key };
-  if (name === "store_list") return { store: a.store, prefix: a.prefix, where: a.where, limit: num(a.limit), cursor: a.cursor };
+  const owner = typeof a.owner === "string" && a.owner.trim() ? a.owner.trim() : undefined;
+  const out: Record<string, unknown> = { store: a.store, key: a.key, agent: owner };
+  if (name === "store_list") return { store: a.store, prefix: a.prefix, where: a.where, limit: num(a.limit), cursor: a.cursor, agent: owner };
   if (name === "store_put") out.value = a.value;
   if (name === "store_update") Object.assign(out, { merge: a.merge, increment: a.increment, append: a.append });
   if (a.if_version !== undefined) out.ifVersion = num(a.if_version);
@@ -122,48 +131,32 @@ function builtinArgs(name: string, a: Record<string, unknown>): Record<string, u
 
 export const mcpWriter = (client: Pick<McpClient, "id">) => `mcp:${toPublicId("mcc", client.id)}`;
 
-const WRITES = new Set(["put", "update", "delete"]);
-
-/** The caller's half for one agent's AgentStore, reached over AGENT_RUNTIME. */
+/** The caller's half (@saas/db prepareStoreCall), then the owner's AgentStore over AGENT_RUNTIME. */
 export function mcpStoreCall(env: Env, db: SqlExecutor, orgId: string, projectId: string): StoreCall {
-  const repo = createDatastoreRepository(db);
-  return async (req: StoreRequest) => {
+  return async (req: StoreRequest, agent?: string) => {
     if (!env.AGENT_RUNTIME) throw new ToolError("The datastore is not reachable in this environment.");
+    const owner = agent ? agentFromPublicId(agent) : projectId;
+    if (!owner) throw new DatastoreError("not_found", `No agent "${agent}". Use the owner id store_list_stores shows for a shared store.`, { field: "owner" });
     const store = "store" in req ? req.store : null;
-    let createdRow = false;
-    let limits = null;
-    if (store !== null) {
-      const access = await checkStoreAccess(db, { orgId, actorProjectId: projectId, ownerProjectId: projectId, store, op: WRITES.has(req.op) ? "write" : "read" });
-      if (access === "denied") throw new DatastoreError("not_found", `No store "${store}".`, { store });
-      const row = await repo.getStore(orgId, projectId, store);
-      if (row?.deletedAt) throw new DatastoreError("not_found", `Store "${store}" is being deleted.`, { store });
-      if (WRITES.has(req.op)) {
-        limits = await datastoreLimitsFromEntitlements(db, orgId);
-        if (limits.writesMonthly !== null) {
-          const used = await repo.writesSince(orgId, `${new Date().toISOString().slice(0, 7)}-01T00:00:00.000Z`);
-          if (used >= limits.writesMonthly) {
-            throw new DatastoreError("quota_exceeded", `This organization has used its ${limits.writesMonthly} datastore writes this month.`, {
-              limit: "limit.datastore_writes_monthly",
-              value: limits.writesMonthly,
-            });
-          }
-        }
-        if (!row && req.op !== "delete") createdRow = (await repo.createStore({ orgId, projectId, name: store, createdBy: null })).created;
-      }
+    const q = { orgId, actorProjectId: projectId, ownerProjectId: owner, op: req.op, store };
+    let prepared;
+    try {
+      prepared = await prepareStoreCall(db, q);
+    } catch (e) {
+      if (e instanceof StoreRefusal) throw new DatastoreError(e.code as DatastoreErrorCode, e.message, e.details);
+      throw e;
     }
     const res = await env.AGENT_RUNTIME.fetch("https://agent-runtime.internal/internal/store", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        orgId,
-        projectId,
-        ...req,
-        ...(limits ? { limits: { itemBytes: limits.itemBytes, agentBytes: limits.agentBytes, agentItems: limits.agentItems, stores: limits.stores } } : {}),
-      }),
+      body: JSON.stringify({ orgId, projectId: owner, ...req, ...(prepared.limits ? { limits: doLimits(prepared.limits) } : {}) }),
     });
     const body = (await res.json().catch(() => null)) as { data?: unknown; error?: { code: string; message: string; details?: Record<string, unknown> } } | null;
-    if (res.ok && body && "data" in body) return body.data;
-    if (createdRow && store !== null) await repo.removeStore(orgId, projectId, store).catch(() => undefined);
+    if (res.ok && body && "data" in body) {
+      if (req.op === "stores" && body.data && typeof body.data === "object") return { ...(body.data as object), shared: await sharedStores(db, orgId, projectId) };
+      return body.data;
+    }
+    await undoStoreCall(db, q, prepared);
     const e = body?.error;
     if (e && e.code !== "internal_error") throw new DatastoreError(e.code as DatastoreErrorCode, e.message, e.details);
     throw new ToolError(e?.message ?? `The datastore could not answer (${res.status}).`);
@@ -184,7 +177,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 /** What an approval card shows for a store write: the store, key, operation and value or patch (≤ 1,500 characters). */
 export function storeChangeLines(tool: string, input: Record<string, unknown>): string[] | null {
   if (!isMcpStoreTool(tool) || !STORE_TOOLS.find((t) => t.name === tool)?.write) return null;
-  const at = `\`${String(input.store ?? "")}\` / \`${clip(String(input.key ?? ""), 200)}\``;
+  const owner = typeof input.owner === "string" && input.owner.trim() ? ` (agent ${clip(input.owner.trim(), 40)}'s store)` : "";
+  const at = `\`${String(input.store ?? "")}\` / \`${clip(String(input.key ?? ""), 200)}\`${owner}`;
   const ver = input.if_version !== undefined ? ` (if at version ${String(input.if_version)})` : "";
   if (tool === "store_delete") return [`Delete ${at}${ver}`];
   const body =

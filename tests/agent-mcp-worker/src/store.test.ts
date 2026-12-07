@@ -5,7 +5,7 @@ import type { Env } from "@agent-mcp-worker/env";
 import { cardBlocks } from "@agent-mcp-worker/approvals";
 import { AgentStore } from "@agent-runtime-worker/agent-store";
 import type { Env as RuntimeEnv } from "@agent-runtime-worker/env";
-import { createAgentMcpRepository } from "@saas/db/agents";
+import { createAgentMcpRepository, createDatastoreRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { d1Over, migratedDatabase } from "./sqlite-d1";
 import { fakeState } from "./fake-do";
@@ -42,7 +42,8 @@ async function setup() {
   const membership = { fetch: jest.fn(async () => Response.json({ data: { memberships: [] } })) } as unknown as Fetcher;
   const policy = { fetch: jest.fn(async () => Response.json({ data: { allow: true } })) } as unknown as Fetcher;
   const env: Env = { ENVIRONMENT: "stage", PUBLIC_HOST: "mcp.test", PLATFORM_DB: platformDb, MEMBERSHIP_WORKER: membership, POLICY_WORKER: policy, AGENT_RUNTIME: runtime };
-  return { db, env, objects, storeCalls, mcp: createAgentMcpRepository(createSqlExecutor(platformDb as never)) };
+  const sql = createSqlExecutor(platformDb as never);
+  return { db, env, objects, storeCalls, mcp: createAgentMcpRepository(sql), datastore: createDatastoreRepository(sql) };
 }
 
 const admin = (method: string, path: string, body?: unknown) =>
@@ -157,5 +158,55 @@ describe("the datastore over MCP (DS-5)", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toContain("cannot act as");
     expect(t.storeCalls.filter((c) => c.orgId === ORG)).toHaveLength(0);
+  });
+
+  it("reaches another agent's shared store with `owner` only when both the share and the capability allow (DS-7)", async () => {
+    const t = await setup();
+    const OWNER = "0a0a0a0a-0000-4000-8000-00000000000a";
+    t.db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)").run(OWNER, ORG, "Agent A", "a", "a");
+    await t.datastore.createStore({ orgId: ORG, projectId: OWNER, name: "drafts", createdBy: null });
+    await t.env.AGENT_RUNTIME!.fetch("https://agent-runtime.internal/internal/store", {
+      method: "POST",
+      body: JSON.stringify({ orgId: ORG, projectId: OWNER, op: "put", store: "drafts", key: "int-229", value: { text: "hello" }, by: "user:usr_x" }),
+    });
+    const owner = `prj_${hex(OWNER)}`;
+    const created = await newKey(t.env);
+    const key = created.key as string;
+
+    // No share: nothing, even with store.read allowed.
+    const none = await call(t.env, key, "store_get", { owner, store: "drafts", key: "int-229" });
+    expect(none.isError).toBe(true);
+    expect(none.text).toContain("not_found");
+
+    await t.datastore.putShare({ orgId: ORG, ownerProjectId: OWNER, store: "drafts", granteeProjectId: PRJ, access: "read", createdBy: null });
+    const got = await call(t.env, key, "store_get", { owner, store: "drafts", key: "int-229" });
+    expect(got.value).toMatchObject({ ok: true, found: true, version: 1 });
+    expect((await call(t.env, key, "store_list_stores")).value.shared).toEqual([{ agent: owner, agentName: "Agent A", name: "drafts", access: "read", items: 0 }]);
+
+    // store.write allows, the share does not.
+    await setCaps(t.env, { "store.write": "allow" });
+    const ro = await call(t.env, key, "store_put", { owner, store: "drafts", key: "int-229", value: "x" });
+    expect(ro.isError).toBe(true);
+    expect(ro.text).toContain("forbidden");
+
+    // The share allows, store.write does not.
+    await t.datastore.putShare({ orgId: ORG, ownerProjectId: OWNER, store: "drafts", granteeProjectId: PRJ, access: "write", createdBy: null });
+    await setCaps(t.env, { "store.write": "off" });
+    expect((await call(t.env, key, "store_put", { owner, store: "drafts", key: "int-229", value: "x" })).isError).toBe(true);
+
+    // Both allow: the write lands in A's store as this client.
+    await setCaps(t.env, { "store.write": "allow" });
+    const ok = await call(t.env, key, "store_put", { owner, store: "drafts", key: "int-229", value: { text: "acked" }, if_version: 1 });
+    expect(ok.value).toMatchObject({ ok: true, version: 2 });
+    const row = (t.objects.get(`${ORG}:${OWNER}`) as any).sql.exec("SELECT value, updated_by FROM items WHERE key = 'int-229'").toArray()[0];
+    expect(JSON.parse(row.value)).toEqual({ text: "acked" });
+    expect(row.updated_by).toBe(`mcp:${created.client.id}`);
+
+    // An approval card names the owner's store.
+    await setCaps(t.env, { "store.write": "approve" });
+    const asked = await call(t.env, key, "store_delete", { owner, store: "drafts", key: "int-229" });
+    expect(asked.value).toMatchObject({ status: "waiting_for_approval" });
+    const approval = (await t.mcp.listApprovals(ORG, PRJ))[0]!;
+    expect((cardBlocks({ ENVIRONMENT: "stage" } as Env, approval, "Claude Code", "Ops bot") as any[])[1].text.text).toContain(`Delete \`drafts\` / \`int-229\` (agent ${owner}'s store)`);
   });
 });
