@@ -41,6 +41,25 @@ const CONTROL_NOTE: Record<string, string> = {
   status: "Someone asked for status: post one with relay_update.",
 };
 
+/** A store change (DS-10): which item changed and who changed it — never the value. */
+function storeEvent(text: string | null): Record<string, unknown> {
+  let c: Record<string, unknown> = {};
+  try {
+    c = JSON.parse(text ?? "{}") as Record<string, unknown>;
+  } catch {
+    // Written by emitStoreEvents only; an unreadable one still says something changed.
+  }
+  return {
+    owner: typeof c.owner === "string" ? toPublicId("prj", c.owner) : null,
+    store: c.store ?? null,
+    key: typeof c.key === "string" ? untrusted(c.key) : null,
+    op: c.op ?? null,
+    version: c.version ?? null,
+    by: c.by ?? null,
+    note: c.op === "delete" ? "The item was deleted." : "Read the item with store_get (with owner, for a shared store) if you need its value.",
+  };
+}
+
 export function publicEvent(e: RelayEvent): Record<string, unknown> {
   return {
     relay: publicRelayId(e.relayId),
@@ -50,7 +69,9 @@ export function publicEvent(e: RelayEvent): Record<string, unknown> {
       ? { answer: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null }
       : e.kind === "control"
         ? { command: e.text, note: CONTROL_NOTE[e.text ?? ""] ?? "" }
-        : e.kind === "expired"
+        : e.kind === "store"
+          ? storeEvent(e.text)
+          : e.kind === "expired"
           ? { question: e.text, prompt: e.promptId ? toPublicId("mpr", e.promptId) : null, note: "No answer before it expired: use the safe default the user would expect, or stop and say so." }
           : { text: e.text ? untrusted(e.text) : null }),
     at: e.createdAt,

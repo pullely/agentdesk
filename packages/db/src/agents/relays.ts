@@ -5,7 +5,7 @@ import type { SqlExecutor, SqlRow } from "../d1/executor.js";
 // questions are events, read in order (by `seq`) with `wait` (design §6–7).
 
 export type RelayStatus = "open" | "paused" | "stopped" | "ended";
-export type RelayEventKind = "reply" | "answer" | "control" | "reminder" | "expired";
+export type RelayEventKind = "reply" | "answer" | "control" | "reminder" | "expired" | "store";
 
 export interface Relay {
   id: string;

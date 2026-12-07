@@ -10,7 +10,7 @@ import { checkStoreAccess, createDatastoreRepository, datastoreLimitsFromEntitle
 // The doors only differ in how they reach the DO (a binding, or agent
 // runtime's /internal/store).
 
-export type StoreCallOp = "get" | "put" | "update" | "delete" | "list" | "stores" | "changes" | "check_schema" | "create_store" | "delete_store";
+export type StoreCallOp = "get" | "put" | "update" | "delete" | "list" | "stores" | "changes" | "check_schema" | "watches_changed" | "create_store" | "delete_store";
 export type StoreRefusalCode = "not_found" | "forbidden" | "quota_exceeded" | "invalid";
 
 /** A refusal for the caller to answer; the doors turn it into their own error. */

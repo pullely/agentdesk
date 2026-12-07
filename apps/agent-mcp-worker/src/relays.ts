@@ -3,6 +3,7 @@ import { createPromptsRepository, createRelaysRepository, type AgentMcpRepositor
 import type { SqlExecutor } from "@saas/db/d1";
 import { parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { endRelayWatches } from "./watches.js";
 import { slackCall, voiceFor } from "./slack.js";
 import { lenient, ToolError, type Agent, type ToolDef } from "./tools.js";
 
@@ -211,8 +212,10 @@ export async function runRelayTool(
         }
       }
       const ended = (await relays.setStatus(relay.id, "ended"))!;
+      // Its store watches end with it (DS-10).
+      const unwatched = await endRelayWatches(env, ctx.db, ctx.orgId, relay.id);
       await header(ended);
-      return { relay: publicRelayId(relay.id), status: "ended", withdrawn: open.rows.length };
+      return { relay: publicRelayId(relay.id), status: "ended", withdrawn: open.rows.length, ...(unwatched ? { unwatched } : {}) };
     }
     default:
       throw new ToolError(`Unknown tool: ${tool}`);

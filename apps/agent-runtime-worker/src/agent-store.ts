@@ -37,7 +37,7 @@ import {
   compileSchema,
   enforceSchema,
 } from "@saas/agent-core/datastore";
-import { createDatastoreRepository } from "@saas/db/agents";
+import { createDatastoreRepository, createStoreWatchesRepository, type StoreChangeEvent } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
 import type { Env } from "./env.js";
@@ -62,6 +62,8 @@ const BATCH = 500;
 /** delete_store clears at most this many rows in the call; the alarm does the rest. */
 const DELETE_STORE_INLINE_ROWS = 5000;
 const CHANGES_KEEP_MS = 7 * 24 * 3600 * 1000;
+/** How long the DO trusts what it read about a store's watches (DS-10). */
+const WATCH_CHECK_MS = 60_000;
 const CHANGES_KEEP_ROWS = 10_000;
 /** The change log is pruned inline every this many changes. */
 const PRUNE_EVERY = 256;
@@ -118,6 +120,8 @@ export class AgentStore extends DurableObject<Env> {
   private tokensAt = Date.now();
   /** Compiled schemas, by store, for the version in meta. */
   private schemas = new Map<string, { version: number; check: SchemaCheck | null }>();
+  /** Whether a relay watches a store (DS-10), as last read from D1; at most a minute old. */
+  private watched = new Map<string, { watched: boolean; at: number }>();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -186,6 +190,10 @@ export class AgentStore extends DurableObject<Env> {
         result = this.changes(req);
         this.count("reads", false);
         break;
+      case "watches_changed":
+        this.watched.delete(checkStoreName(req.store));
+        result = { ok: true };
+        break;
       case "check_schema":
         result = this.checkSchema(checkStoreName(req.store), req.schema, now);
         break;
@@ -203,6 +211,11 @@ export class AgentStore extends DurableObject<Env> {
         if (req.op !== "delete" && req.op !== "create_store") {
           const expiresAt = (result as WriteResult).item.expiresAt;
           if (expiresAt) await this.alarmBy(Date.parse(expiresAt));
+        }
+        // DS-10: after the commit, tell the relays watching this store.
+        if (req.op !== "create_store") {
+          const version = req.op === "delete" ? Number((result as DeleteResult).version ?? 0) : (result as WriteResult).item.version;
+          await this.emitChange(req.store, { key: req.key, op: req.op, version, by: req.by });
         }
         break;
       }
@@ -577,6 +590,33 @@ export class AgentStore extends DurableObject<Env> {
   private pruneChanges(now: number): void {
     this.sql.exec(`DELETE FROM changes WHERE at < ?`, now - CHANGES_KEEP_MS);
     this.sql.exec(`DELETE FROM changes WHERE seq <= (SELECT MAX(seq) FROM changes) - ?`, CHANGES_KEEP_ROWS);
+  }
+
+  // ── Change events (design §10) ──────────────────────────────────
+
+  /**
+   * One committed change, to the relays watching the store. Asks D1 whether
+   * anything watches it at most once a minute (watches_changed asks again
+   * at once); a failure here never fails the write, which has committed.
+   */
+  private async emitChange(store: string, change: StoreChangeEvent): Promise<void> {
+    const db = this.env.PLATFORM_DB;
+    const orgId = this.meta("org_id");
+    const projectId = this.meta("project_id");
+    if (!db || !orgId || !projectId) return;
+    try {
+      const repo = createStoreWatchesRepository(createSqlExecutor(db));
+      const now = Date.now();
+      const hit = this.watched.get(store);
+      let watched = hit && now - hit.at < WATCH_CHECK_MS ? hit.watched : null;
+      if (watched === null) {
+        watched = await repo.isWatched(projectId, store);
+        this.watched.set(store, { watched, at: now });
+      }
+      if (watched) await repo.emitStoreEvents({ orgId, ownerProjectId: projectId, store }, change);
+    } catch (e) {
+      console.error("agent-store: store events not written", e instanceof Error ? e.message : "error");
+    }
   }
 
   /** Mark the store deleting and clear its items; the alarm finishes a large one. */

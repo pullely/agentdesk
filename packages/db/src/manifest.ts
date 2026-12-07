@@ -390,5 +390,14 @@ export const manifest: MigrationManifest = {
       description:
         "A JSON Schema per agent store, with its version (DS-9)",
     },
+    {
+      id: "430_agent_store_watches",
+      context: "agents",
+      path: "430_agent_store_watches/up.sql",
+      checksum:
+        "d4f19dd8d6d1fb48b0afe283f9a98f9a6d5763864812eb24343a330b49681a05",
+      description:
+        "Relays watching agent stores; relay events of kind store (DS-10)",
+    },
   ],
 };

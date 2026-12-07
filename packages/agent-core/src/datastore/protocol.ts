@@ -75,6 +75,8 @@ export type StoreRequest =
       since?: number | null;
       limit?: number | null;
     })
+  /** A relay started or stopped watching the store (DS-10): look again before the next event. */
+  | (Base & { op: "watches_changed"; store: string })
   /** Check the store's live items against a schema before a person sets it (DS-9). */
   | (Base & { op: "check_schema"; store: string; schema: unknown })
   | (Base & { op: "create_store"; store: string; by: string })
