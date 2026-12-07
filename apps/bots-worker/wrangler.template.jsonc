@@ -34,7 +34,8 @@
         { "binding": "MEMBERSHIP_WORKER", "service": "agentdesk-membership-worker-stage" },
         { "binding": "POLICY_WORKER", "service": "agentdesk-policy-worker-stage" },
         { "binding": "PROJECTS_WORKER", "service": "agentdesk-projects-worker-stage" },
-        { "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-stage" }
+        { "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-stage" },
+        { "binding": "BILLING_WORKER", "service": "agentdesk-billing-worker-stage" }
       ]
     },
     "prod": {
@@ -54,7 +55,8 @@
         { "binding": "MEMBERSHIP_WORKER", "service": "agentdesk-membership-worker-prod" },
         { "binding": "POLICY_WORKER", "service": "agentdesk-policy-worker-prod" },
         { "binding": "PROJECTS_WORKER", "service": "agentdesk-projects-worker-prod" },
-        { "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-prod" }
+        { "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-prod" },
+        { "binding": "BILLING_WORKER", "service": "agentdesk-billing-worker-prod" }
       ]
     }
   }

@@ -30,6 +30,9 @@ import {
   type StoresResult,
   type WriteResult,
 } from "@saas/agent-core/datastore";
+import { createDatastoreRepository } from "@saas/db/agents";
+import { createSqlExecutor } from "@saas/db/d1";
+import { createMeteringRepository } from "@saas/db/metering";
 import type { Env } from "./env.js";
 
 // THE AGENT STORE — one Durable Object (SQLite) per agent, named
@@ -57,6 +60,14 @@ const PRUNE_EVERY = 256;
 /** The per-agent write rate (design §6): a burst of 100, 20 a second sustained. */
 const WRITE_BURST = 100;
 const WRITE_PER_SECOND = 20;
+/** Metering and the usage summary are flushed at most this often (design §6, §11). */
+const FLUSH_EVERY_MS = 60_000;
+
+/** Whose store this is (internal ids), sent by the door: for metering and the usage summary (DS-3). */
+interface Tenant {
+  orgId: string;
+  projectId: string;
+}
 
 interface ItemRow {
   store: string;
@@ -142,36 +153,148 @@ export class AgentStore extends DurableObject<Env> {
   }
 
   /** One operation. Throws DatastoreError for anything the caller should see. */
-  async call(req: StoreRequest): Promise<unknown> {
+  async call(req: StoreRequest & { tenant?: Tenant }): Promise<unknown> {
     if (!req || typeof req !== "object") throw new DatastoreError("invalid", "A request is an object with an op.");
     const limits = resolveLimits(req.limits);
     const now = Date.now();
+    this.noteTenant(req.tenant);
+    let result: unknown;
     switch (req.op) {
       case "get":
-        return this.get(checkStoreName(req.store), checkKey(req.key), now);
+        result = this.get(checkStoreName(req.store), checkKey(req.key), now);
+        this.count("reads", false);
+        break;
       case "list":
-        return this.list(req, now);
+        result = this.list(req, now);
+        this.count("reads", false);
+        break;
       case "stores":
-        return this.stores();
+        result = this.stores();
+        this.count("reads", false);
+        break;
       case "put":
       case "update":
       case "delete":
       case "create_store": {
         this.takeWriteToken(now);
-        const result = this.ctx.storage.transactionSync(() => this.write(req, limits, now));
+        result = this.ctx.storage.transactionSync(() => {
+          const out = this.write(req, limits, now);
+          this.count(req.op === "create_store" ? null : "writes", true);
+          return out;
+        });
         if (req.op !== "delete" && req.op !== "create_store") {
           const expiresAt = (result as WriteResult).item.expiresAt;
           if (expiresAt) await this.alarmBy(Date.parse(expiresAt));
         }
-        return result;
+        break;
       }
       case "delete_store": {
-        const result = this.ctx.storage.transactionSync(() => this.deleteStore(checkStoreName(req.store), checkBy(req.by), now));
-        if (!result.done) await this.alarmBy(now + 1000);
-        return result;
+        const out = this.ctx.storage.transactionSync(() => {
+          const r = this.deleteStore(checkStoreName(req.store), checkBy(req.by), now);
+          this.count(null, true);
+          return r;
+        });
+        if (!out.done) await this.alarmBy(now + 1000);
+        result = out;
+        break;
       }
       default:
         throw new DatastoreError("invalid", `Unknown op: ${String((req as { op?: unknown }).op).slice(0, 40)}`, { field: "op" });
+    }
+    await this.scheduleFlush(now);
+    return result;
+  }
+
+  // ── Metering and the usage summary (design §6, §11) ─────────────
+
+  private meta(k: string): string | null {
+    const row = this.sql.exec(`SELECT v FROM meta WHERE k = ?`, k).toArray()[0];
+    return row ? String(row.v) : null;
+  }
+
+  private setMeta(k: string, v: string): void {
+    this.sql.exec(`INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v`, k, v);
+  }
+
+  /** The agent this DO belongs to, as the first caller that says so named it. */
+  private noteTenant(tenant: Tenant | undefined): void {
+    if (!tenant || typeof tenant.orgId !== "string" || typeof tenant.projectId !== "string") return;
+    if (this.meta("org_id") === null) {
+      this.setMeta("org_id", tenant.orgId);
+      this.setMeta("project_id", tenant.projectId);
+    }
+  }
+
+  /** Count a read or a write for metering; a change also marks the usage summary stale. */
+  private count(metric: "reads" | "writes" | null, changed: boolean): void {
+    if (metric) {
+      this.sql.exec(
+        `INSERT INTO meta (k, v) VALUES (?, '1') ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)`,
+        `unflushed_${metric}`,
+      );
+    }
+    if (changed) this.setMeta("usage_dirty", "1");
+  }
+
+  /** Flush at most once a minute: no sooner than a minute after the last flush. */
+  private async scheduleFlush(now: number): Promise<void> {
+    if (!this.env.PLATFORM_DB || this.meta("org_id") === null) return;
+    const pending = this.meta("usage_dirty") === "1" || Number(this.meta("unflushed_reads") ?? 0) > 0 || Number(this.meta("unflushed_writes") ?? 0) > 0;
+    if (!pending) return;
+    const last = Number(this.meta("flushed_at") ?? 0);
+    await this.alarmBy(Math.max(now + 1000, last + FLUSH_EVERY_MS));
+  }
+
+  /**
+   * Write the counted reads and writes to metering_usage_records, with an
+   * idempotency key per flush (a retried flush records nothing twice), and
+   * the per-store usage to agent_stores. On failure everything stays counted
+   * for the next alarm.
+   */
+  private async flush(now: number): Promise<void> {
+    const db = this.env.PLATFORM_DB;
+    const orgId = this.meta("org_id");
+    const projectId = this.meta("project_id");
+    if (!db || !orgId || !projectId) return;
+    const reads = Number(this.meta("unflushed_reads") ?? 0);
+    const writes = Number(this.meta("unflushed_writes") ?? 0);
+    const dirty = this.meta("usage_dirty") === "1";
+    if (!reads && !writes && !dirty) return;
+    const seq = Number(this.meta("flush_seq") ?? 0) + 1;
+    const executor = createSqlExecutor(db);
+    try {
+      if (reads || writes) {
+        const base = { orgId, projectId: null, resourceId: projectId, metadata: { source: "datastore" } };
+        const rows = [
+          ...(reads ? [{ ...base, id: crypto.randomUUID(), metric: "datastore_reads", quantity: reads, idempotencyKey: `datastore:${projectId}:${seq}:reads` }] : []),
+          ...(writes ? [{ ...base, id: crypto.randomUUID(), metric: "datastore_writes", quantity: writes, idempotencyKey: `datastore:${projectId}:${seq}:writes` }] : []),
+        ];
+        const out = await createMeteringRepository(executor).ingestUsageBatch(rows);
+        // A conflict is this flush already recorded (a retry): that is success.
+        const failed = out.ok ? out.value.results.some((r) => !r.ok && r.error.kind !== "conflict") : true;
+        if (failed) throw new Error("metering ingest failed");
+        // Subtract what was flushed: calls made during the await stay counted.
+        this.sql.exec(`UPDATE meta SET v = CAST(MAX(CAST(v AS INTEGER) - ?, 0) AS TEXT) WHERE k = 'unflushed_reads'`, reads);
+        this.sql.exec(`UPDATE meta SET v = CAST(MAX(CAST(v AS INTEGER) - ?, 0) AS TEXT) WHERE k = 'unflushed_writes'`, writes);
+        this.setMeta("flush_seq", String(seq));
+      }
+      if (dirty) {
+        this.setMeta("usage_dirty", "0");
+        const stores = (this.sql.exec(`SELECT name, items, bytes FROM stores WHERE deleting = 0`).toArray() as unknown as StoreRow[]).map((r) => ({
+          name: r.name,
+          items: Number(r.items),
+          bytes: Number(r.bytes),
+        }));
+        try {
+          await createDatastoreRepository(executor).syncUsage(orgId, projectId, stores);
+        } catch (e) {
+          this.setMeta("usage_dirty", "1");
+          throw e;
+        }
+      }
+      this.setMeta("flushed_at", String(now));
+    } catch (e) {
+      console.error("agent-store: flush failed", e instanceof Error ? e.message : "error");
     }
   }
 
@@ -456,17 +579,30 @@ export class AgentStore extends DurableObject<Env> {
         .exec(`SELECT * FROM items WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at LIMIT ?`, now, BATCH)
         .toArray() as unknown as ItemRow[];
       for (const row of expired) this.removeRow(row, "expire", "system:expiry", now);
+      if (expired.length) this.setMeta("usage_dirty", "1");
       const deleting = this.sql.exec(`SELECT name FROM stores WHERE deleting = 1`).toArray() as Array<{ name: string }>;
       let unfinished = false;
       for (const { name } of deleting) unfinished = !this.clearStore(name, BATCH).done || unfinished;
+      if (deleting.length) this.setMeta("usage_dirty", "1");
       this.pruneChanges(now);
       return expired.length === BATCH || unfinished;
     });
+    const last = Number(this.meta("flushed_at") ?? 0);
+    if (now >= last + FLUSH_EVERY_MS) await this.flush(now);
     if (more) {
       await this.ctx.storage.setAlarm(now + 1000);
       return;
     }
     const next = this.sql.exec(`SELECT MIN(expires_at) AS t FROM items WHERE expires_at IS NOT NULL`).one() as { t: number | null };
-    if (next.t != null) await this.ctx.storage.setAlarm(Math.max(Number(next.t), now + 1000));
+    let at: number | null = next.t != null ? Math.max(Number(next.t), now + 1000) : null;
+    const pending =
+      this.env.PLATFORM_DB &&
+      this.meta("org_id") !== null &&
+      (this.meta("usage_dirty") === "1" || Number(this.meta("unflushed_reads") ?? 0) > 0 || Number(this.meta("unflushed_writes") ?? 0) > 0);
+    if (pending) {
+      const flushAt = Math.max(now + 1000, Number(this.meta("flushed_at") ?? 0) + FLUSH_EVERY_MS);
+      at = at === null ? flushAt : Math.min(at, flushAt);
+    }
+    if (at !== null) await this.ctx.storage.setAlarm(at);
   }
 }

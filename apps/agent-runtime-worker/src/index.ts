@@ -76,7 +76,8 @@ export default {
       }
 
       // The agent's datastore (agentdesk-agent-datastore DS-2): one call to its
-      // AgentStore. The caller has run the access check and passes the limits.
+      // AgentStore. The caller has run the access check and passes the limits;
+      // orgId and projectId are the internal ids (the DO meters under them).
       if (request.method === "POST" && pathname === "/internal/store") {
         if (!env.AGENT_STORE) return fail("internal_error", "AgentStore not bound", 503, requestId);
         const body = await readJson<{ orgId?: unknown; projectId?: unknown; op?: unknown }>(request);
@@ -85,7 +86,7 @@ export default {
         }
         const { orgId, projectId, ...call } = body;
         const stub = env.AGENT_STORE.get(env.AGENT_STORE.idFromName(agentStoreName(orgId, projectId)));
-        const res = await stub.fetch("https://agent-store/call", { method: "POST", body: JSON.stringify(call) });
+        const res = await stub.fetch("https://agent-store/call", { method: "POST", body: JSON.stringify({ ...call, tenant: { orgId, projectId } }) });
         return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
       }
 

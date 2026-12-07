@@ -24,6 +24,9 @@
       ],
       "@bots-worker/*": [
         "../../apps/bots-worker/src/*.ts"
+      ],
+      "@agent-runtime-worker/*": [
+        "../../apps/agent-runtime-worker/src/*.ts"
       ]
     }
   },

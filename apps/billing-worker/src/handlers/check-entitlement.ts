@@ -64,6 +64,12 @@ const DEFAULT_TIER_ENTITLEMENTS: Record<string, number> = {
   // tokens, for orgs assigned \`free\` before these keys joined the catalog.
   "limit.agent_runs_monthly": 300,
   "limit.ai_tokens_monthly": 1_000_000,
+  // agentdesk-agent-datastore (DS-3): the free tier's datastore limits.
+  "limit.datastore_item_bytes": 65_536,
+  "limit.datastore_agent_bytes": 10_485_760,
+  "limit.datastore_agent_items": 10_000,
+  "limit.datastore_stores": 10,
+  "limit.datastore_writes_monthly": 100_000,
 };
 
 

@@ -354,5 +354,14 @@ export const manifest: MigrationManifest = {
       description:
         "An agent's uploaded avatar, served at the public avatar path (AD-48)",
     },
+    {
+      id: "390_agent_datastore",
+      context: "agents",
+      path: "390_agent_datastore/up.sql",
+      checksum:
+        "3d04a596cc7fd40a9fcab70159dcea9a240b2257beefeacdfa1c98b3bf42e08a",
+      description:
+        "The catalog of an agent's datastore: its stores and a usage summary (DS-3)",
+    },
   ],
 };

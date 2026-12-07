@@ -15,6 +15,17 @@ describe("agents routes", () => {
     expect(agentsTarget("/v1/organizations/org_x/mcp/clients/mcc_1")).toBe("AGENT_MCP_WORKER");
     expect(agentsTarget("/v1/organizations/org_x/mcp/authorize/AbC_12-x")).toBe("AGENT_MCP_WORKER");
   });
+
+  it("sends an agent's datastore to bots-worker (DS-3)", () => {
+    const p = "/v1/organizations/org_x/projects/prj_1/datastore";
+    expect(agentsTarget(p)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/items`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/items/draft%3Aint-229%3Aack-1`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/export`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/other`)).toBeNull();
+    expect(agentsTarget(`${p}/drafts/items/a/b`)).toBeNull();
+  });
 });
 
 describe("connector OAuth callback", () => {

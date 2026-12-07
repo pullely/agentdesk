@@ -4,15 +4,15 @@ As-built ≠ intent. This file records what actually shipped.
 
 | Milestone | State | PRs |
 |---|---|---|
-| DS0 — the spec | 🟡 In review | DS-1 (this PR) |
-| DS1 — the store and built-in tools | 🟡 In progress | DS-2 (this PR), DS-3, DS-4 |
+| DS0 — the spec | ✅ Merged | DS-1 (#68) |
+| DS1 — the store and built-in tools | 🟡 In progress | DS-2 (#69), DS-3 (this PR), DS-4 |
 | DS2 — MCP access | ⏳ Not started | DS-5, DS-6 |
 | DS3 — sharing and the console page | ⏳ Not started | DS-7, DS-8 |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
 
 ## What shipped
 
-### DS-2 — the AgentStore Durable Object
+### DS-2 — the AgentStore Durable Object (#69)
 
 - **Shared logic** in `packages/agent-core/src/datastore/` (export
   `@saas/agent-core/datastore`): store-name and key rules, item size, the
@@ -41,6 +41,46 @@ As-built ≠ intent. This file records what actually shipped.
   alarm, change-log pruning, limits, secrets, rate, delete-store, the door,
   health, the rendered wrangler config).
 
+### DS-3 — catalog, REST routes, limits, metering, SDK
+
+- **Catalog**: migration `390_agent_datastore` creates `agent_stores`
+  (PK `project_id, name`; description ≤ 500; `item_count`, `bytes`,
+  `usage_synced_at`; soft delete by `deleted_at`). Repository and
+  `checkStoreAccess` (own only until DS-7) in
+  `packages/db/src/agents/datastore.ts`.
+- **Limits**: `limit.datastore_item_bytes`, `_agent_bytes`, `_agent_items`,
+  `_stores` and `_writes_monthly` per plan in
+  `apps/billing-worker/src/plan-catalog.ts` (design §6's table). bots-worker
+  reads them through `entitlements/check` (new `BILLING_WORKER` binding,
+  `bots-worker` allowed as an internal caller), cached 60 s per isolate, and
+  passes them to the DO. The monthly write quota is summed from
+  `metering_usage_records` (`datastore_writes`) since the 1st (UTC), cached
+  60 s.
+- **Metering and usage**: the DO counts reads and writes in `meta` and, from
+  its alarm at most once a minute, writes `datastore_reads` /
+  `datastore_writes` to `metering_usage_records` with the idempotency key
+  `datastore:<project>:<flush seq>:<metric>` (a retried flush records
+  nothing twice), and the per-store `item_count` / `bytes` to `agent_stores`
+  (creating a row for a store the agent made by writing). The door passes
+  the internal org and project ids to the DO for this.
+- **REST** on bots-worker (`apps/bots-worker/src/datastore.ts`), forwarded
+  by api-edge (`/datastore`, `/{store}`, `/{store}/items[/{key}]`,
+  `/{store}/export`; `If-Match` / `If-None-Match` now forwarded): list,
+  create, get, describe and delete stores; get, put, patch, delete and list
+  items; NDJSON export. `If-Match: <version>`, `If-None-Match: *` (only if
+  absent); a mismatch is `409 version_conflict`. Reading is `run.read`,
+  writing `bot.config.write`. Every change by a person is an audit event
+  (`datastore.store.created|updated|deleted`,
+  `datastore.item.put|updated|deleted`) with store, key and version, never
+  the value. `updated_by` is `user:<subject>`.
+- **SDK**: `client.datastore` (`packages/sdk/src/datastore.ts`): `stores`,
+  `createStore`, `getStore`, `updateStore`, `deleteStore`, `get`, `put`,
+  `update`, `delete` (typed `ifVersion`), `list` (async iterator across
+  cursors), `export` (NDJSON parsed to items). `Transport.requestRaw` for
+  non-envelope bodies.
+- **Tests**: bots-worker 43 (12 new, running the real `AgentStore` on
+  node:sqlite behind the routes), SDK 133 (7 new), api-edge route table.
+
 ## Departures from the design
 
 - **DS-2: a `stores` table in the DO.** Design §2 lists `items`, `changes`
@@ -59,3 +99,13 @@ As-built ≠ intent. This file records what actually shipped.
 - **DS-2: stage check.** agent-runtime-worker has `workers_dev` off, so its
   `/health` is not reachable from outside; the stage check is the deploy
   log listing `env.AGENT_STORE (AgentStore)` and the `v2` migration applied.
+- **DS-3: limits for orgs on a plan assigned before DS-3** come from
+  billing's free-tier fallback (`DEFAULT_TIER_ENTITLEMENTS`), as AD-19 did
+  for its keys, not from a backfill. A paid org assigned before DS-3 gets
+  the free datastore limits until its plan is re-assigned.
+- **DS-3: the monthly write quota is read from `metering_usage_records`**
+  directly (D1, cached 60 s), not through metering-worker's quota check;
+  bots-worker already holds `PLATFORM_DB`. It lags real writes by up to the
+  DO's one-minute flush.
+- **DS-3: `GET …/datastore` lists the agent's own stores** from the
+  catalog; stores shared with it join in DS-7.

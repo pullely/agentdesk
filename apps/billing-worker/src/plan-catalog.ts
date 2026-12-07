@@ -88,6 +88,12 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
       { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 300 },
       { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 1_000_000 },
+      // agentdesk-agent-datastore (DS-3): per-agent datastore limits; writes per org a month.
+      { entitlementKey: "limit.datastore_item_bytes", valueType: "quantity", enabled: true, limitValue: 65_536 },
+      { entitlementKey: "limit.datastore_agent_bytes", valueType: "quantity", enabled: true, limitValue: 10_485_760 },
+      { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 10_000 },
+      { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 10 },
+      { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 100_000 },
     ],
   },
   {
@@ -108,6 +114,12 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
       { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 5_000 },
       { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 20_000_000 },
+      // agentdesk-agent-datastore (DS-3): per-agent datastore limits; writes per org a month.
+      { entitlementKey: "limit.datastore_item_bytes", valueType: "quantity", enabled: true, limitValue: 262_144 },
+      { entitlementKey: "limit.datastore_agent_bytes", valueType: "quantity", enabled: true, limitValue: 104_857_600 },
+      { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 100_000 },
+      { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 50 },
+      { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 2_000_000 },
     ],
   },
   {
@@ -128,6 +140,12 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
       { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: 50_000 },
       { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: 200_000_000 },
+      // agentdesk-agent-datastore (DS-3): per-agent datastore limits; writes per org a month.
+      { entitlementKey: "limit.datastore_item_bytes", valueType: "quantity", enabled: true, limitValue: 262_144 },
+      { entitlementKey: "limit.datastore_agent_bytes", valueType: "quantity", enabled: true, limitValue: 1_073_741_824 },
+      { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 1_000_000 },
+      { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 200 },
+      { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 20_000_000 },
     ],
   },
   {
@@ -148,6 +166,12 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       // agentdesk (AD-19): agent runs and Workers AI tokens per calendar month (UTC).
       { entitlementKey: "limit.agent_runs_monthly", valueType: "quantity", enabled: true, limitValue: null },
       { entitlementKey: "limit.ai_tokens_monthly", valueType: "quantity", enabled: true, limitValue: null },
+      // agentdesk-agent-datastore (DS-3): per-agent datastore limits; writes per org a month.
+      { entitlementKey: "limit.datastore_item_bytes", valueType: "quantity", enabled: true, limitValue: 1_048_576 },
+      { entitlementKey: "limit.datastore_agent_bytes", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: null },
     ],
   },
 ];
