@@ -19,7 +19,7 @@ right home for it.
 
 | Field | Value |
 |-------|-------|
-| Status | Proposed 2026-12-06 (spec only) |
+| Status | Shipped 2026-12-07 (DS0–DS4 merged; see IMPLEMENTATION-STATUS) |
 | Cluster | **DS** (DS0–DS4) |
 | Owner(s) | `apps/agent-runtime-worker`, `apps/bots-worker`, `apps/agent-mcp-worker`, `packages/agent-core`, `packages/db`, `packages/sdk`, `apps/web-console-next` |
 | Builds on | `agentdesk-agent-bots` (built-in tools, grants, MCP capabilities AD5–AD7, runs), `agentdesk-slack-relay` (approval cards, relays, `wait`) |
@@ -33,6 +33,7 @@ right home for it.
 2. `implementation-plan.md`: milestones, tasks, what "done" means
 3. `risks-and-open-questions.md`
 4. `IMPLEMENTATION-STATUS.md`: what actually shipped
+5. `program-ops-guide.md`: moving sourceplane/program-ops' `[ops]` notes to stores
 
 ## Milestones at a glance
 
