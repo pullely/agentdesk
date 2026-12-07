@@ -8,11 +8,11 @@ import { executeBatch } from "../d1/executor.js";
 const now = () => new Date().toISOString();
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
-export type McpCapability = "slack.read" | "slack.post" | "agent.ask" | "tools.use";
+export type McpCapability = "slack.read" | "slack.post" | "agent.ask" | "tools.use" | "store.read" | "store.write";
 export type McpMode = "off" | "allow" | "approve";
-export const MCP_CAPABILITIES: McpCapability[] = ["slack.read", "slack.post", "agent.ask", "tools.use"];
+export const MCP_CAPABILITIES: McpCapability[] = ["slack.read", "slack.post", "agent.ask", "tools.use", "store.read", "store.write"];
 /** Design §7: reading and asking are on; posting as the agent asks first. */
-export const MCP_DEFAULTS: Record<McpCapability, McpMode> = { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow" };
+export const MCP_DEFAULTS: Record<McpCapability, McpMode> = { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow", "store.read": "allow", "store.write": "approve" };
 
 export interface McpClient {
   id: string;

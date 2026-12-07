@@ -489,3 +489,38 @@ describe("the writes onboarding makes, against a real SQLite engine", () => {
     expect(count("membership_role_assignments")).toBe(2);
   });
 });
+
+describe("400_mcp_store_capabilities (DS-5)", () => {
+  const apply = (db: DatabaseSync, dir: string) => {
+    for (const statement of splitStatements(readFileSync(join(MIGRATIONS_ROOT, dir, "up.sql"), "utf8"))) db.exec(statement);
+  };
+
+  it("keeps every existing capability row and accepts store.read and store.write", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    const dirs = migrationDirs();
+    const at = dirs.indexOf("400_mcp_store_capabilities");
+    expect(at).toBeGreaterThan(0);
+    for (const dir of dirs.slice(0, at)) apply(db, dir);
+
+    const ins = db.prepare("INSERT INTO agent_mcp_capabilities (org_id, project_id, capability, mode, updated_at) VALUES (?, ?, ?, ?, ?)");
+    const rows = [
+      ["o1", "p1", "slack.read", "off", "2026-01-01T00:00:00.000Z"],
+      ["o1", "p1", "slack.post", "approve", "2026-01-02T00:00:00.000Z"],
+      ["o1", "p1", "agent.ask", "allow", "2026-01-03T00:00:00.000Z"],
+      ["o2", "p2", "tools.use", "off", "2026-01-04T00:00:00.000Z"],
+    ];
+    for (const r of rows) ins.run(...r);
+    expect(() => ins.run("o1", "p1", "store.read", "allow", "x")).toThrow(/CHECK/);
+
+    apply(db, "400_mcp_store_capabilities");
+    const after = db.prepare("SELECT org_id, project_id, capability, mode, updated_at FROM agent_mcp_capabilities ORDER BY updated_at").all();
+    expect(after.map((r: any) => [r.org_id, r.project_id, r.capability, r.mode, r.updated_at])).toEqual(rows);
+    ins.run("o1", "p1", "store.read", "off", "2026-02-01T00:00:00.000Z");
+    db.prepare("INSERT INTO agent_mcp_capabilities (org_id, project_id, capability, mode) VALUES ('o1', 'p1', 'store.write', 'allow')").run();
+    expect(() => ins.run("o1", "p1", "store.admin", "allow", "x")).toThrow(/CHECK/);
+    // The primary key survived the rebuild.
+    expect(() => ins.run("o1", "p1", "slack.read", "allow", "x")).toThrow(/UNIQUE|PRIMARY/);
+    db.close();
+  });
+});

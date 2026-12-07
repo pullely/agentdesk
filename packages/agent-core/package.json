@@ -13,7 +13,8 @@
     "./verify": "./src/verify.ts",
     "./refs": "./src/refs.ts",
     "./prompts": "./src/prompts.ts",
-    "./datastore": "./src/datastore.ts"
+    "./datastore": "./src/datastore.ts",
+    "./tools/store": "./src/tools/store.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

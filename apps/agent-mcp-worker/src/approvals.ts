@@ -5,6 +5,7 @@ import type { Env } from "./env.js";
 import { isBuilderTool, runBuilderTool } from "./builder.js";
 import { publicAgentId, runTool, ToolError } from "./tools.js";
 import { RELAY_AGENT_CREATE, startRelay } from "./relays.js";
+import { storeChangeLines } from "./store.js";
 import { createAgentAsPerson } from "./builder.js";
 
 // agentdesk-slack-relay SR-3 — one way to decide an MCP approval, from the
@@ -132,6 +133,8 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 export function requestLines(a: Pick<McpApproval, "tool" | "input">): string[] {
   const change = a.input.change;
   if (Array.isArray(change) && change.every((l) => typeof l === "string")) return change as string[];
+  const store = storeChangeLines(a.tool, a.input);
+  if (store) return store;
   if (a.tool === "message_post") return [`Post in <#${String(a.input.channel ?? "")}>: “${clip(String(a.input.text ?? ""), 300)}”`];
   if (a.tool === "reaction_add") return [`React :${String(a.input.name ?? "")}: in <#${String(a.input.channel ?? "")}>`];
   const keys = Object.keys(a.input).filter((k) => k !== "agent");

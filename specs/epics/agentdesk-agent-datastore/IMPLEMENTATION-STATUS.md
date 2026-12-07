@@ -5,8 +5,8 @@ As-built ≠ intent. This file records what actually shipped.
 | Milestone | State | PRs |
 |---|---|---|
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
-| DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (this PR) |
-| DS2 — MCP access | ⏳ Not started | DS-5, DS-6 |
+| DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
+| DS2 — MCP access | 🚧 In progress | DS-5 (this PR), DS-6 |
 | DS3 — sharing and the console page | ⏳ Not started | DS-7, DS-8 |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
 
@@ -84,7 +84,7 @@ As-built ≠ intent. This file records what actually shipped.
   ok; the datastore routes answer 401 without credentials and 404 for an
   unknown sub-path. The API-key round trip is for a person (below).
 
-### DS-4 — the store built-in tools
+### DS-4 — the store built-in tools (#71)
 
 - `storeGet`, `storePut`, `storeUpdate`, `storeDelete`, `storeList` join
   `BUILTIN_TOOL_NAMES` (`STORE_TOOL_NAMES` in `refs.ts`) and are built by
@@ -107,6 +107,37 @@ As-built ≠ intent. This file records what actually shipped.
   inside `<untrusted>`; ask-first pauses and writes nothing; the monthly
   quota is refused to the model; MCP never shows them), console model 21
   (1 new).
+- **Stage**: the merge run deployed agent-runtime, agent-mcp, api-edge and
+  the console to stage and prod (49 checks green); api-edge `/health` ok,
+  the datastore routes 401 without credentials. No migration. The DS1 demo
+  is for a person (below).
+
+### DS-5 — MCP store tools (this PR)
+
+- **Capabilities**: `store.read` (default allow) and `store.write` (default
+  ask first) join `slack.read`, `slack.post`, `agent.ask`, `tools.use`
+  (`packages/db/src/agents/mcp.ts`, contracts `McpCapabilityName`).
+  Migration `400_mcp_store_capabilities` rebuilds `agent_mcp_capabilities`
+  with the wider CHECK, copying every row; no row is still the default.
+- **Tools** (`apps/agent-mcp-worker/src/store.ts`): `store_list_stores`,
+  `store_get`, `store_list` under `store.read`; `store_put`, `store_update`,
+  `store_delete` under `store.write`, with `if_version` and `ttl_seconds`.
+  They run agent-core's `storeTools` (one implementation, values inside
+  `<untrusted>`), through a caller like the runtime's (access check,
+  catalog row before a first write, limits, monthly quota) that reaches the
+  DO through `AGENT_RUNTIME` `/internal/store`. Writes are
+  `mcp:mcc_<client>`. Off hides the tools from `tools/list`.
+- **Ask first**: a write becomes an approval like the other MCP actions;
+  its Slack card shows the change (`Put settings / release_day (if at
+  version 0)` and the value or patch, clipped). Approving runs it with the
+  `if_version` asked for, so a stale approval answers `version_conflict`.
+- **Limits**: 120 store calls a minute per client (counted from the run
+  log), on top of the DO's own write rate. Every call is a run naming the
+  client; a refusal is a failed run and an MCP error result.
+- **Tests**: agent-mcp 56 (4 new: read under allow, allowed write as
+  `mcp:<client>`, off hides; ask-first card and apply on approve, stale
+  approval conflicts; the 121st call; another org's client); db 644 (1 new:
+  migration 400 keeps every capability row and its primary key).
 
 ## Departures from the design
 
@@ -147,8 +178,28 @@ As-built ≠ intent. This file records what actually shipped.
   fallback answers.
 - **DS-4: the store tools take no `agent` argument yet**; it comes with
   shares (DS-7).
+- **DS-5: the caller is duplicated.** `mcpStoreCall` in agent-mcp-worker
+  repeats the runtime's `agentStoreCall` (access, catalog row, limits,
+  quota) because DS-5's contract does not touch agent-runtime-worker; it
+  reaches the DO over `/internal/store` instead of a DO binding. To fold
+  into one in `@saas/db` with DS-7.
+- **DS-5: the MCP writer is `mcp:mcc_<client id>`** (the client's public
+  id), not a raw uuid, so the console can link it.
+- **DS-5: the MCP store tools take no `agent` argument for another agent's
+  store**; they act on the agent the client is connected to (DS-7 adds
+  shares).
+- **DS-5: the 120-a-minute limit is counted from `agent_run_steps`** (the
+  MCP run log), not a new counter table.
 
 ## For a person to try on stage
+
+- **DS-5 (Claude session through the connector)**: connect Claude Code to an
+  agent's MCP URL, then ask it to "save release_day = Friday in the
+  settings store". With `store.write` at its default (ask first), a card
+  arrives in Slack showing `Put settings / release_day` and the value;
+  approve it, and `store_get` returns it with `updatedBy: mcp:mcc_…`. Set
+  `store.write` to Allow and the write lands at once; set `store.read` Off
+  and the `store_*` tools leave `tools/list`.
 
 - **DS-3 (API key)**: with a stage API key that has `bot.config.write` on an
   agent (`ORG`, `PRJ` public ids):
