@@ -5,7 +5,7 @@ As-built ≠ intent. This file records what actually shipped.
 | Milestone | State | PRs |
 |---|---|---|
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
-| DS1 — the store and built-in tools | 🟡 In progress | DS-2 (#69), DS-3 (this PR), DS-4 |
+| DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (this PR) |
 | DS2 — MCP access | ⏳ Not started | DS-5, DS-6 |
 | DS3 — sharing and the console page | ⏳ Not started | DS-7, DS-8 |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
@@ -41,7 +41,7 @@ As-built ≠ intent. This file records what actually shipped.
   alarm, change-log pruning, limits, secrets, rate, delete-store, the door,
   health, the rendered wrangler config).
 
-### DS-3 — catalog, REST routes, limits, metering, SDK
+### DS-3 — catalog, REST routes, limits, metering, SDK (#70)
 
 - **Catalog**: migration `390_agent_datastore` creates `agent_stores`
   (PK `project_id, name`; description ≤ 500; `item_count`, `bytes`,
@@ -80,6 +80,33 @@ As-built ≠ intent. This file records what actually shipped.
   non-envelope bodies.
 - **Tests**: bots-worker 43 (12 new, running the real `AgentStore` on
   node:sqlite behind the routes), SDK 133 (7 new), api-edge route table.
+- **Stage**: migration 390 applied (db-migrate stage log); api-edge `/health`
+  ok; the datastore routes answer 401 without credentials and 404 for an
+  unknown sub-path. The API-key round trip is for a person (below).
+
+### DS-4 — the store built-in tools
+
+- `storeGet`, `storePut`, `storeUpdate`, `storeDelete`, `storeList` join
+  `BUILTIN_TOOL_NAMES` (`STORE_TOOL_NAMES` in `refs.ts`) and are built by
+  `storeTools` (`packages/agent-core/src/tools/store.ts`). Values come back
+  inside `<untrusted>`; key, version, `updatedBy` and expiry stay outside. A
+  refusal (`version_conflict` with the current version and wrapped value,
+  `quota_exceeded`, `looks_like_secret`, …) is an answer to the model, not
+  an error. `storeList` with no store lists the stores.
+- The runtime's caller (`apps/agent-runtime-worker/src/datastore.ts`):
+  `checkStoreAccess`, the catalog row before a first write (removed if the
+  DO refuses), the plan's limits and the monthly write quota, then the DO
+  directly. Writes are `run:<run id>`. Slack turns and the playground both
+  get them through `toolsFor`; draft and published share one store.
+- Granted per tool (allow / ask first / off) like the other built-ins; the
+  console's Add tools lists them with a one-line hint.
+- MCP `tools.use` (`/internal/mcp/tools` and `/tool`) never offers or runs
+  them.
+- **Tests**: agent-core 51 (3 new), agent-runtime 77 (5 new: not offered
+  ungranted or by `*`; remember-then-recall across threads as `run:<id>`
+  inside `<untrusted>`; ask-first pauses and writes nothing; the monthly
+  quota is refused to the model; MCP never shows them), console model 21
+  (1 new).
 
 ## Departures from the design
 
@@ -109,3 +136,29 @@ As-built ≠ intent. This file records what actually shipped.
   DO's one-minute flush.
 - **DS-3: `GET …/datastore` lists the agent's own stores** from the
   catalog; stores shared with it join in DS-7.
+- **DS-4: a wildcard builtin grant (`*`) does not include the store
+  tools.** Design §4 says they are granted per tool and a new agent has
+  none; an agent granted `*` before DS-4 would otherwise gain them
+  silently.
+- **DS-4: the runtime reads the datastore limits from
+  `billing_entitlements` in D1** (`datastoreLimitsFromEntitlements`), not
+  through billing-worker, which it has no binding to. An override row wins
+  over a plan row; a missing key is the free plan's value, as billing's own
+  fallback answers.
+- **DS-4: the store tools take no `agent` argument yet**; it comes with
+  shares (DS-7).
+
+## For a person to try on stage
+
+- **DS-3 (API key)**: with a stage API key that has `bot.config.write` on an
+  agent (`ORG`, `PRJ` public ids):
+  `POST $EDGE/v1/organizations/$ORG/projects/$PRJ/datastore {"name":"notes"}` → 201;
+  `PUT …/datastore/notes/items/hello {"value":{"n":1}}` with
+  `If-None-Match: *` → 201, version 1; `GET …/items/hello` → the value,
+  `ETag: "1"`; the same PUT again with `If-None-Match: *` → 409
+  `version_conflict`.
+- **DS1 demo (playground)**: in the console, open an agent, grant
+  `storePut` and `storeGet` (Allow), save the draft. In the playground say
+  "Remember that the release is on Friday" (it calls `storePut`). Start a
+  new conversation and ask "When is the release?": it calls `storeGet` and
+  answers Friday. The run's steps show both calls.

@@ -50,7 +50,11 @@ export function parseModelRef(ref: string | null | undefined): ModelRef {
 
 export const BUILTIN_SERVER_ID = "builtin";
 
-export const BUILTIN_TOOL_NAMES = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile", "askChoice"] as const;
+/** The datastore built-ins (agentdesk-agent-datastore DS-4): granted one by one, never by "*". */
+export const STORE_TOOL_NAMES = ["storeGet", "storePut", "storeUpdate", "storeDelete", "storeList"] as const;
+export type StoreToolName = (typeof STORE_TOOL_NAMES)[number];
+
+export const BUILTIN_TOOL_NAMES = ["getWeather", "throwDice", "searchWeb", "bash", "readFile", "writeFile", "askChoice", ...STORE_TOOL_NAMES] as const;
 export type BuiltinToolName = (typeof BUILTIN_TOOL_NAMES)[number];
 
 export const BUILTIN_TOOL_DESCRIPTIONS: Record<BuiltinToolName, string> = {
@@ -61,7 +65,21 @@ export const BUILTIN_TOOL_DESCRIPTIONS: Record<BuiltinToolName, string> = {
   readFile: "Read a file from the in-memory sandbox.",
   writeFile: "Write a file in the in-memory sandbox (denied by policy: bots are read-only).",
   askChoice: "Ask a question with 2–5 buttons in the Slack thread; the click comes back as the next message (AD-43).",
+  storeGet: "Read an item from the agent's datastore, which it keeps between threads.",
+  storePut: "Write a whole item to the agent's datastore (creates the store on first use).",
+  storeUpdate: "Change part of an item in the datastore: merge fields, add to numbers, append to lists.",
+  storeDelete: "Delete an item from the agent's datastore.",
+  storeList: "List the agent's stores, or the items in one store by key prefix or a filter.",
 };
+
+/** What a wildcard ("*") builtin grant expands to: every built-in except the store tools. */
+export const BUILTIN_WILDCARD_NAMES: readonly BuiltinToolName[] = BUILTIN_TOOL_NAMES.filter(
+  (n) => !(STORE_TOOL_NAMES as readonly string[]).includes(n),
+);
+
+export function isStoreTool(name: string): name is StoreToolName {
+  return (STORE_TOOL_NAMES as readonly string[]).includes(name);
+}
 
 /** The name the model sees for an MCP tool: mcp__<server name>__<tool>. */
 export function mcpToolName(serverName: string, tool: string): string {
