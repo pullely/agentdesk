@@ -11,7 +11,7 @@ import { wrap } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { useApiQuery } from "@/lib/query";
 import { ModeSegments } from "./mode-segments";
-import { approvalChange } from "../builder-mcp";
+import { approvalChange, capabilityMode, capabilityPatch, MCP_CAPS } from "../builder-mcp";
 
 // The builder's MCP access tab and the own-Slack-app card (AD-17, AD-20), in
 // the builder's section style (CR-6). Runs and Versions live in runs.tsx and
@@ -166,13 +166,6 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
   );
 }
 
-const MCP_CAPS: { key: McpCapabilityName; label: string; hint: string }[] = [
-  { key: "slack.read", label: "Read where it is present", hint: "inbox_list, thread_read, channel_list — its mentions, DMs and threads only" },
-  { key: "slack.post", label: "Post as the agent", hint: "message_post, reaction_add — in channels it is in, with a \"via\" line" },
-  { key: "agent.ask", label: "Ask the agent", hint: "agent_ask — run the agent itself and return its answer" },
-  { key: "tools.use", label: "Use its tools", hint: "the agent's granted tools, under the same grants" },
-];
-
 /** Agents over MCP (AD-20): any MCP client can act as this agent, within what it allows here. */
 export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
   const { client } = useSession();
@@ -181,7 +174,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
   const [name, setName] = React.useState("");
   const [fresh, setFresh] = React.useState<{ key: string; endpoint: string } | null>(null);
   const setMode = async (cap: McpCapabilityName, mode: McpCapabilityMode) => {
-    const r = await wrap(() => client.agents.setAgentMcpCapabilities(orgId, agentId, { [cap]: mode }));
+    const r = await wrap(() => client.agents.setAgentMcpCapabilities(orgId, agentId, capabilityPatch(cap, mode)));
     if (!r.ok) return toast({ kind: "error", title: "Not saved", description: r.error.message });
     mcp.reload();
   };
@@ -229,7 +222,7 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
                       <br />
                       <span className="text-xs text-muted-foreground">{c.hint}</span>
                     </span>
-                    <ModeSegments label={c.label} value={data.capabilities[c.key]} onChange={(m) => void setMode(c.key, m as McpCapabilityMode)} />
+                    <ModeSegments label={c.label} value={capabilityMode(data.capabilities, c.key)} onChange={(m) => void setMode(c.key, m as McpCapabilityMode)} />
                   </li>
                 ))}
               </ul>
@@ -253,8 +246,8 @@ export function McpTab({ orgId, agentId }: { orgId: string; agentId: string }) {
                   <span className="min-w-0">
                     <span className="font-semibold">{a.clientName ?? "A client"}</span> wants <span className="font-mono">{a.tool}</span>
                     {approvalChange(a.tool, a.input) ? (
-                      // A builder change (AD-38): what approving it does, line by line.
-                      <ul className="mt-1 max-w-xl rounded bg-muted p-2 font-mono text-xs">
+                      // A builder change (AD-38) or a store write (DS-6): what approving it does, line by line.
+                      <ul className="mt-1 max-w-xl whitespace-pre-wrap break-all rounded bg-muted p-2 font-mono text-xs">
                         {approvalChange(a.tool, a.input)!.map((line) => (
                           <li key={line} className={line.startsWith("+") ? "text-success" : line.startsWith("-") ? "text-destructive" : undefined}>{line}</li>
                         ))}

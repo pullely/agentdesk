@@ -6,7 +6,7 @@ As-built ≠ intent. This file records what actually shipped.
 |---|---|---|
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
-| DS2 — MCP access | 🚧 In progress | DS-5 (this PR), DS-6 |
+| DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (this PR) |
 | DS3 — sharing and the console page | ⏳ Not started | DS-7, DS-8 |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
 
@@ -112,7 +112,7 @@ As-built ≠ intent. This file records what actually shipped.
   the datastore routes 401 without credentials. No migration. The DS1 demo
   is for a person (below).
 
-### DS-5 — MCP store tools (this PR)
+### DS-5 — MCP store tools (#72)
 
 - **Capabilities**: `store.read` (default allow) and `store.write` (default
   ask first) join `slack.read`, `slack.post`, `agent.ask`, `tools.use`
@@ -138,6 +138,23 @@ As-built ≠ intent. This file records what actually shipped.
   `mcp:<client>`, off hides; ask-first card and apply on approve, stale
   approval conflicts; the 121st call; another org's client); db 644 (1 new:
   migration 400 keeps every capability row and its primary key).
+
+### DS-6 — console store capability toggles (this PR)
+
+- The MCP tab lists **Read the datastore** (default Allow) and **Change the
+  datastore** (default Ask first) after the four existing capabilities,
+  with Off / Allow / Ask first. The hint under Change says a bookkeeping
+  relay that writes often needs Allow. A capability with no saved row
+  shows its default. The list, defaults, hints and the one-key save patch
+  now live in `components/agents/builder-mcp.ts` (`MCP_CAPS`,
+  `capabilityMode`, `capabilityPatch`).
+- A store write waiting for approval reads as its change in the MCP tab's
+  "Waiting for you" (`approvalChange` → `storeChange`):
+  `Put settings / release_day (if at version 0)` and the value or patch,
+  clipped to 1,500 characters, the same lines as the Slack card.
+- **Tests**: console 367 (3 new: toggles, defaults and hint; the save
+  patch; store approvals render their change), SDK 134 (1 new: saving
+  `store.write` sends the capabilities patch).
 
 ## Departures from the design
 
@@ -188,11 +205,25 @@ As-built ≠ intent. This file records what actually shipped.
 - **DS-5: the MCP store tools take no `agent` argument for another agent's
   store**; they act on the agent the client is connected to (DS-7 adds
   shares).
+- **DS-6: the console's approvals list is the MCP tab's "Waiting for
+  you".** The `review/approval` page only routes a Slack card's "Review in
+  agentdesk" link to that tab, so it needed no change.
+- **DS-6: the stage demo needs a person** (a Slack workspace, a Claude
+  session with an agent MCP key and someone in `#agentdesk-admins`); it is
+  written down below, not run.
 - **DS-5: the 120-a-minute limit is counted from `agent_run_steps`** (the
   MCP run log), not a new counter table.
 
 ## For a person to try on stage
 
+- **DS2 demo (DS-6)**: in the console, open the agent's MCP tab: Read the
+  datastore shows Allow, Change the datastore Ask first. Create an API key
+  and add it to Claude Code with the snippet shown. Grant the agent
+  `storeGet` (Allow) in Tools and publish. In Claude Code ask it to
+  `store_put` `{"day":"Friday"}` at `settings/release_day`. The card in
+  `#agentdesk-admins` shows `Put settings / release_day` and the value;
+  approve it. In Slack ask the agent "When is the release?": it calls
+  `storeGet` and answers Friday.
 - **DS-5 (Claude session through the connector)**: connect Claude Code to an
   agent's MCP URL, then ask it to "save release_day = Friday in the
   settings store". With `store.write` at its default (ask first), a card
