@@ -25,6 +25,9 @@
       "@agent-mcp-worker/*": [
         "../../apps/agent-mcp-worker/src/*.ts"
       ],
+      "@agent-runtime-worker/*": [
+        "../../apps/agent-runtime-worker/src/*.ts"
+      ],
       "@bots-worker/*": [
         "../../apps/bots-worker/src/*.ts"
       ],

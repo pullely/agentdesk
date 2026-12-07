@@ -161,7 +161,7 @@ export interface AgentSlackApp {
 }
 
 /** Agents over MCP (AD-20). */
-export type McpCapabilityName = "slack.read" | "slack.post" | "agent.ask" | "tools.use";
+export type McpCapabilityName = "slack.read" | "slack.post" | "agent.ask" | "tools.use" | "store.read" | "store.write";
 export type McpCapabilityMode = "off" | "allow" | "approve";
 export interface AgentMcpClient {
   id: string;

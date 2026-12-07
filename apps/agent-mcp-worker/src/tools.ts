@@ -1,10 +1,11 @@
 import { untrusted } from "@saas/agent-core/prompt";
 import { normalizeOnly, normalizeOptions, promptBlocks, promptExpiry, PromptInputError, PROMPT_MAX_MINUTES } from "@saas/agent-core/prompts";
 import { createPromptsRepository, type AgentMcpRepository, type AgentPrompt, type AgentsRepository, type McpCapability, type McpClient } from "@saas/db/agents";
-import type { SqlExecutor } from "@saas/db/d1";
+import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
 import { slackCall, voiceFor } from "./slack.js";
+import { isMcpStoreTool, runStoreTool } from "./store.js";
 
 // The tools an MCP client gets, each acting as one agent and only where the
 // agent is present (design §7): its mentions, DMs and threads; the channels
@@ -248,6 +249,11 @@ export async function runTool(
       return { answer: data.reply, status: data.status };
     }
     default: {
+      // The agent's datastore (DS-5): store.read / store.write were checked by the caller.
+      if (isMcpStoreTool(tool)) {
+        if (!env.PLATFORM_DB) throw new ToolError("The datastore is not reachable in this environment.");
+        return runStoreTool(env, createSqlExecutor(env.PLATFORM_DB), orgId, client, agent.projectId, tool, args);
+      }
       // One of the agent's granted tools, through its own policy.
       const data = await runtime(env, "/internal/mcp/tool", { orgId, projectId: agent.projectId, tool, arguments: args, approved: opts.approved === true, client: client.name });
       if (data.decision === "deny") throw new ToolError(String(data.reason ?? "The agent's policy does not allow this call."));

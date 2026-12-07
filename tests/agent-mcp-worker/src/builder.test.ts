@@ -113,7 +113,8 @@ describe("building agents over MCP (AD-38)", () => {
     expect(tools.filter((t) => t.startsWith("builder_")).sort()).toEqual(
       ["builder_agent_create", "builder_agent_get", "builder_agents", "builder_channels_set", "builder_draft_update", "builder_playground", "builder_tools_available", "builder_tools_set"].sort(),
     );
-    expect(tools.filter((t) => /publish|rollback|delete|secret|key/i.test(t))).toEqual([]);
+    // store_delete removes a datastore item (DS-5), not an agent.
+    expect(tools.filter((t) => !t.startsWith("store_") && /publish|rollback|delete|secret|key/i.test(t))).toEqual([]);
     for (const name of ["builder_publish", "builder_rollback", "builder_agent_delete"]) {
       const r = await call(env, key, name, { agent: "ops" });
       expect(r.isError).toBe(true);

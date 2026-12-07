@@ -363,5 +363,14 @@ export const manifest: MigrationManifest = {
       description:
         "The catalog of an agent's datastore: its stores and a usage summary (DS-3)",
     },
+    {
+      id: "400_mcp_store_capabilities",
+      context: "agents",
+      path: "400_mcp_store_capabilities/up.sql",
+      checksum:
+        "86ecf60bbd8932edc22675bfc4a0e727dbeb2fedf6e73c68d17bf2dedfdef522",
+      description:
+        "MCP capabilities store.read and store.write (DS-5)",
+    },
   ],
 };
