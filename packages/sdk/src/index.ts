@@ -18,6 +18,7 @@ import { ConfigClient } from "./config.js";
 import { EnvironmentsClient } from "./environments.js";
 import { EventsClient } from "./events.js";
 import { AgentsClient } from "./agents.js";
+import { DatastoreClient } from "./datastore.js";
 import { MembershipsClient } from "./memberships.js";
 import { MeteringClient } from "./metering.js";
 import { NotificationsClient } from "./notifications.js";
@@ -44,6 +45,8 @@ export class Agentdesk {
   readonly integrations: IntegrationsClient;
   /** agentdesk: bots, model keys, connectors, Slack, runs. */
   readonly agents: AgentsClient;
+  /** An agent's datastore: stores and versioned JSON items (DS-3). */
+  readonly datastore: DatastoreClient;
   /** Underlying HTTP transport. Exposed for advanced extension. */
   readonly transport: Transport;
 
@@ -64,11 +67,13 @@ export class Agentdesk {
     this.auth = new AuthClient(this.transport);
     this.integrations = new IntegrationsClient(this.transport);
     this.agents = new AgentsClient(this.transport);
+    this.datastore = new DatastoreClient(this.transport);
   }
 }
 
 // Resource clients (also reachable via `client.<resource>`).
 export { AgentsClient } from "./agents.js";
+export { DatastoreClient, type ListOptions as DatastoreListOptions, type WriteOptions as DatastoreWriteOptions } from "./datastore.js";
 export { OrganizationsClient } from "./organizations.js";
 export { ProjectsClient } from "./projects.js";
 export { EnvironmentsClient } from "./environments.js";

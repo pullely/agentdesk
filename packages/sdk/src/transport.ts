@@ -115,10 +115,36 @@ export class Transport {
     return this.performRequest<T>(input, opts);
   }
 
+  /**
+   * The raw 2xx `Response`, for bodies that are not the JSON envelope (an
+   * NDJSON export, DS-3). Non-2xx responses still throw a typed error.
+   */
+  async requestRaw(input: PerformInput, opts: RequestOptions = {}): Promise<Response> {
+    return (await this.send(input, opts)).response;
+  }
+
   private async performRequest<T>(
     input: PerformInput,
     opts: RequestOptions,
   ): Promise<{ data: T; meta: { requestId: string; cursor?: string | null } }> {
+    const { response, requestId } = await this.send(input, opts);
+
+    if (response.status === 204) {
+      // No content: caller-supplied T is implicitly `void`/`null`-shaped.
+      return { data: undefined as T, meta: { requestId } };
+    }
+
+    const parsed: unknown = await response.json();
+    if (isSuccessEnvelope(parsed)) {
+      const meta = parsed.meta ?? { requestId };
+      return { data: parsed.data as T, meta };
+    }
+    // Defensive: server returned a 2xx with a non-conformant body. Surface the
+    // raw payload to the caller rather than crashing.
+    return { data: parsed as T, meta: { requestId } };
+  }
+
+  private async send(input: PerformInput, opts: RequestOptions): Promise<{ response: Response; requestId: string }> {
     const url = this.buildUrl(input.path, input.query);
     const requestId = opts.requestId ?? generateRequestId();
 
@@ -156,20 +182,7 @@ export class Transport {
     if (!response.ok) {
       throw await decodeError(response, requestId);
     }
-
-    if (response.status === 204) {
-      // No content: caller-supplied T is implicitly `void`/`null`-shaped.
-      return { data: undefined as T, meta: { requestId } };
-    }
-
-    const parsed: unknown = await response.json();
-    if (isSuccessEnvelope(parsed)) {
-      const meta = parsed.meta ?? { requestId };
-      return { data: parsed.data as T, meta };
-    }
-    // Defensive: server returned a 2xx with a non-conformant body. Surface the
-    // raw payload to the caller rather than crashing.
-    return { data: parsed as T, meta: { requestId } };
+    return { response, requestId };
   }
 
   private buildUrl(

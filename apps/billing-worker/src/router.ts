@@ -38,6 +38,8 @@ const ALLOWED_INTERNAL_CALLERS: ReadonlySet<string> = new Set([
   "integrations-worker",
   // agentdesk (AD-19): the Slack gateway checks an org's monthly agent quota.
   "slack-gateway-worker",
+  // agentdesk-agent-datastore (DS-3): bots-worker reads an agent's datastore limits.
+  "bots-worker",
   // api-edge forwards verified-at-source-of-truth inbound provider webhooks
   // (it streams the raw body here; this worker verifies the signature).
   "api-edge",

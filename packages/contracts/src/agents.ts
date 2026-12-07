@@ -299,3 +299,40 @@ export interface CreateAgentRequest {
   template?: string;
   channel?: { teamId: string; channelId?: string; trigger: "mention" | "all" | "dm" | "command"; commandSlug?: string };
 }
+
+// ── agentdesk-agent-datastore (DS-3): an agent's datastore ──
+
+/** A store in an agent's datastore: the catalog row, with a usage summary ≤ 1 minute behind. */
+export interface DatastoreStore {
+  name: string;
+  description: string | null;
+  itemCount: number;
+  bytes: number;
+  usageSyncedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** One item: a key, a JSON value, its version and who wrote it last. */
+export interface DatastoreItem<T = unknown> {
+  store: string;
+  key: string;
+  value: T;
+  version: number;
+  updatedAt: string;
+  /** run:<id> (an agent turn), mcp:<client> (a relay or session) or user:<id> (a person). */
+  updatedBy: string;
+  expiresAt: string | null;
+}
+
+export interface DatastoreWriteResult<T = unknown> {
+  item: DatastoreItem<T>;
+  created: boolean;
+}
+
+export type DatastoreWhereOp = "eq" | "ne" | "lt" | "lte" | "gt" | "gte" | "exists" | "in";
+export interface DatastoreWhere {
+  path: string;
+  op: DatastoreWhereOp;
+  value?: unknown;
+}
