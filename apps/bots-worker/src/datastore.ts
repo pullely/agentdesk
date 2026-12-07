@@ -215,7 +215,19 @@ export function datastoreRoutes(env: Env, db: SqlExecutor, actor: Actor, request
           access: st.access,
           owner: { id: agentPublicId(st.ownerProjectId), name: st.ownerName },
         }));
-        return list([...own, ...shared], requestId);
+        // DS-8: what the console needs beside the list — whether this person may
+        // change the agent's stores, and the plan's limits to show usage against.
+        const canWrite = (await gate(m, "bot.config.write")) !== null;
+        const l = await datastoreLimits(env, m[1]!);
+        return Response.json({
+          data: [...own, ...shared],
+          meta: {
+            requestId,
+            cursor: null,
+            canWrite,
+            limits: { stores: l.stores, agentBytes: l.agentBytes, agentItems: l.agentItems, itemBytes: l.itemBytes, writesMonthly: l.writesMonthly },
+          },
+        });
       },
     ],
     [

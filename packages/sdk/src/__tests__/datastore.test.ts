@@ -144,3 +144,27 @@ describe("sharing and the change log (DS-7)", () => {
     expect(calls[3]!.url).toBe(`${base}/drafts/changes?since=5&limit=10`);
   });
 });
+
+describe("the console's Data tab overview (DS-8)", () => {
+  it("returns the stores with whether the caller may change them and the plan's limits", async () => {
+    const stores = [
+      { access: "own", name: "notes", description: null, itemCount: 2, bytes: 120, createdAt: "t", updatedAt: "t" },
+      { access: "read", name: "facts", owner: { id: "prj_2", name: "Finance" }, itemCount: 4, bytes: 300 },
+    ];
+    const limits = { stores: 10, agentBytes: 10485760, agentItems: 10000, itemBytes: 65536, writesMonthly: 100000 };
+    const { fetch, calls } = scripted([json({ data: stores, meta: { requestId: "req_x", cursor: null, canWrite: false, limits } })]);
+    const client = new Agentdesk({ baseUrl: "https://api.test", fetch });
+    const got = await client.datastore.storesOverview("org_1", "prj_1");
+    expect(calls[0]!.url).toBe("https://api.test/v1/organizations/org_1/projects/prj_1/datastore");
+    expect(got.stores).toEqual(stores);
+    expect(got.canWrite).toBe(false);
+    expect(got.limits).toEqual(limits);
+  });
+
+  it("reads an older edge without the meta as read-only and unlimited", async () => {
+    const { fetch } = scripted([env([])]);
+    const client = new Agentdesk({ baseUrl: "https://api.test", fetch });
+    const got = await client.datastore.storesOverview("org_1", "prj_1");
+    expect(got).toEqual({ stores: [], canWrite: false, limits: null });
+  });
+});

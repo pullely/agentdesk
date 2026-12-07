@@ -24,6 +24,7 @@ import { SummaryColumn } from "./summary";
 import { McpTab } from "./panels";
 import { RunsTab } from "./runs";
 import { VersionsTab } from "./versions";
+import { DataTab } from "./data";
 import { PublishDialog } from "./publish-dialog";
 import { TestPane } from "./test-pane";
 
@@ -72,7 +73,7 @@ function initialForm(b: Bot): ConfigForm {
   };
 }
 
-type Tab = "configure" | "runs" | "versions" | "mcp";
+type Tab = "configure" | "runs" | "versions" | "data" | "mcp";
 
 const TEST_OPEN_KEY = "agentdesk.builder.testOpen";
 const WIDE = "(min-width: 1000px)";
@@ -118,7 +119,7 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
   const setForm = React.useCallback((f: (old: ConfigForm) => ConfigForm) => setFormState(f), []);
   // ?tab=mcp opens a tab directly (a Slack card's "Review in agentdesk", SR-3).
   const asked = useSearchParams()?.get("tab");
-  const [tab, setTab] = React.useState<Tab>(() => (asked === "runs" || asked === "versions" || asked === "mcp" ? asked : "configure"));
+  const [tab, setTab] = React.useState<Tab>(() => (asked === "runs" || asked === "versions" || asked === "data" || asked === "mcp" ? asked : "configure"));
   const [saving, setSaving] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
@@ -270,6 +271,7 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
               ["configure", "Configure", null],
               ["runs", "Runs", runCount],
               ["versions", "Versions", null],
+              ["data", "Data", null],
               ["mcp", "MCP access", null],
             ] as const
           ).map(([value, label, count]) => (
@@ -340,6 +342,9 @@ function Loaded({ orgId, orgSlug, projectId, data, reload }: { orgId: string; or
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="versions" className="pt-4 focus:outline-none">
           <VersionsTab orgId={orgId} projectId={projectId} onChanged={reload} />
+        </TabsPrimitive.Content>
+        <TabsPrimitive.Content value="data" className="pt-4 focus:outline-none">
+          <DataTab orgId={orgId} orgSlug={orgSlug} projectId={projectId} agentName={form.name || "agent"} />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="mcp" className="pt-4 focus:outline-none">
           <McpTab orgId={orgId} agentId={projectId} />

@@ -246,6 +246,19 @@ describe("datastore items (DS-3)", () => {
     expect((await call(env, "GET", base)).status).toBe(200);
   });
 
+  it("the store listing tells the console whether the caller may change them, and the plan's limits (DS-8)", async () => {
+    const owner = setup({ entitlements: { "limit.datastore_stores": { allowed: true, limitValue: 10 }, "limit.datastore_agent_items": { allowed: true, limitValue: null } } });
+    const listed = await call(owner.env, "GET", base);
+    expect(listed.json.meta.canWrite).toBe(true);
+    expect(listed.json.meta.limits.stores).toBe(10);
+    expect(listed.json.meta.limits.agentItems).toBeNull();
+    expect(Object.keys(listed.json.meta.limits).sort()).toEqual(["agentBytes", "agentItems", "itemBytes", "stores", "writesMonthly"]);
+    owner.env.POLICY_WORKER = {
+      fetch: jest.fn(async (_u: string, init?: RequestInit) => Response.json({ data: { allow: JSON.parse(String(init?.body)).action === "run.read" } })),
+    } as unknown as Fetcher;
+    expect((await call(owner.env, "GET", base)).json.meta.canWrite).toBe(false);
+  });
+
   it("enterprise (null) limits reach the DO as no limit", async () => {
     const { env, storeCalls } = setup({ entitlements: { "limit.datastore_agent_items": { allowed: true, limitValue: null } } });
     await call(env, "PUT", `${base}/s/items/k`, { value: 1 });
