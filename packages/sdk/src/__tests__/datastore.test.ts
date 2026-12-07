@@ -110,3 +110,17 @@ describe("client.datastore", () => {
     expect(calls[2]!.url).toBe(`${base}/drafts`);
   });
 });
+
+describe("the MCP datastore capabilities (DS-6)", () => {
+  it("saves store.write as a capabilities patch and reads both back", async () => {
+    const caps = { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow", "store.read": "allow", "store.write": "allow" };
+    const { fetch, calls } = scripted([env({ capabilities: caps })]);
+    const client = new Agentdesk({ baseUrl: "https://api.test", fetch });
+    const out = await client.agents.setAgentMcpCapabilities("org_1", "prj_1", { "store.write": "allow" });
+    expect(out.capabilities["store.write"]).toBe("allow");
+    expect(out.capabilities["store.read"]).toBe("allow");
+    expect(calls[0]!.url).toBe("https://api.test/v1/organizations/org_1/agents/prj_1/mcp");
+    expect(calls[0]!.init.method).toBe("PUT");
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ capabilities: { "store.write": "allow" } });
+  });
+});
