@@ -372,5 +372,14 @@ export const manifest: MigrationManifest = {
       description:
         "MCP capabilities store.read and store.write (DS-5)",
     },
+    {
+      id: "410_agent_store_shares",
+      context: "agents",
+      path: "410_agent_store_shares/up.sql",
+      checksum:
+        "f212e889f91b7ab8f4ab1ef388a4dc010e4a47319009cac62d3621de9e43f46f",
+      description:
+        "Sharing an agent's store with another agent of the org (DS-7)",
+    },
   ],
 };

@@ -316,3 +316,75 @@ describe("If-Match parsing", () => {
     expect(expectedVersion(req({ "if-match": "0" }))).toBe("bad");
   });
 });
+
+describe("sharing a store and its change log (DS-7)", () => {
+  afterEach(() => jest.restoreAllMocks());
+  const B = "b0000000-0000-4000-8000-00000000000b";
+  const pubB = `prj_${hex(B)}`;
+  const baseB = `/v1/organizations/org_${hex(ORG)}/projects/${pubB}/datastore`;
+
+  it("shares with another agent of the org, audited; never across orgs; the grantee lists it; revoking and deleting the store remove it", async () => {
+    const { env, db } = setup();
+    db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)").run(B, ORG, "Agent B", "b", "b");
+    await call(env, "POST", base, { name: "drafts" });
+
+    expect((await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "admin" })).status).toBe(422);
+    expect((await call(env, "PUT", `${base}/drafts/shares/prj_${hex(PRJ)}`, { access: "read" })).status).toBe(422);
+    expect((await call(env, "PUT", `${base}/drafts/shares/prj_${hex(OTHER_ORG_PRJ)}`, { access: "read" })).status).toBe(404);
+    expect((await call(env, "PUT", `${base}/nope/shares/${pubB}`, { access: "read" })).status).toBe(404);
+
+    const shared = await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "read" });
+    expect(shared.status).toBe(201);
+    expect(shared.json.data).toMatchObject({ store: "drafts", agent: pubB, access: "read" });
+    expect((await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "read" })).status).toBe(200);
+    expect((await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "write" })).json.data.access).toBe("write");
+    expect((await call(env, "GET", `${base}/drafts/shares`)).json.data).toEqual([expect.objectContaining({ agent: pubB, access: "write" })]);
+
+    const theirs = await call(env, "GET", baseB);
+    expect(theirs.json.data).toEqual([
+      { name: "drafts", description: null, itemCount: 0, bytes: 0, access: "write", owner: { id: `prj_${hex(PRJ)}`, name: "Ops bot" } },
+    ]);
+    // The owner's own listing marks its stores as its own.
+    expect((await call(env, "GET", base)).json.data[0]).toMatchObject({ name: "drafts", access: "own" });
+
+    expect((await call(env, "DELETE", `${base}/drafts/shares/${pubB}`)).json.data).toEqual({ store: "drafts", agent: pubB, revoked: true });
+    expect((await call(env, "DELETE", `${base}/drafts/shares/${pubB}`)).status).toBe(404);
+    expect((await call(env, "GET", baseB)).json.data).toEqual([]);
+
+    await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "read" });
+    await call(env, "DELETE", `${base}/drafts`);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM agent_store_shares").get()).toEqual({ n: 0 });
+
+    // Granted (twice: read, then write), revoked, granted again; an unchanged PUT is not audited.
+    expect(audits(db).filter((a) => a.type.startsWith("datastore.share.")).map((a) => [a.type, a.payload.access ?? null])).toEqual([
+      ["datastore.share.granted", "read"],
+      ["datastore.share.granted", "write"],
+      ["datastore.share.revoked", null],
+      ["datastore.share.granted", "read"],
+    ]);
+  });
+
+  it("shares need bot.config.write; the change log needs run.read", async () => {
+    const { env, db } = setup({ allow: (a) => a === "run.read" });
+    db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)").run(B, ORG, "Agent B", "b", "b");
+    db.prepare("INSERT INTO agent_stores (org_id, project_id, name, created_at, updated_at) VALUES (?, ?, 'drafts', 'x', 'x')").run(ORG, PRJ);
+    expect((await call(env, "PUT", `${base}/drafts/shares/${pubB}`, { access: "read" })).status).toBe(404);
+    expect((await call(env, "GET", `${base}/drafts/shares`)).status).toBe(404);
+    expect((await call(env, "GET", `${base}/drafts/changes`)).status).toBe(200);
+  });
+
+  it("reads the store's change log after a seq", async () => {
+    const { env } = setup();
+    await call(env, "PUT", `${base}/notes/items/a`, { value: 1 });
+    await call(env, "PUT", `${base}/notes/items/b`, { value: 2 });
+    const all = await call(env, "GET", `${base}/notes/changes`);
+    expect(all.json.data.changes.map((c: any) => [c.key, c.op, c.by])).toEqual([
+      ["a", "put", `user:${USER}`],
+      ["b", "put", `user:${USER}`],
+    ]);
+    const after = await call(env, "GET", `${base}/notes/changes?since=${all.json.data.changes[0].seq}&limit=5`);
+    expect(after.json.data.changes.map((c: any) => c.key)).toEqual(["b"]);
+    expect((await call(env, "GET", `${base}/notes/changes?since=abc`)).status).toBe(422);
+    expect((await call(env, "GET", `${base}/nope/changes`)).status).toBe(404);
+  });
+});

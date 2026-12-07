@@ -10,6 +10,7 @@ import { createMeteringRepository } from "@saas/db/metering";
 import { createWebhookRepository } from "@saas/db/webhooks";
 import { createEventsRepository } from "@saas/db/events";
 import { asUuid } from "@saas/db";
+import { checkStoreAccess, createDatastoreRepository, storeAccessAllows, prepareStoreCall, StoreRefusal, sharedStores, clearStoreCallCaches } from "@saas/db/agents";
 import { D1ApiAdapter } from "@saas/db/runner";
 
 // The runner's own statement splitter — the same one that will feed D1 over
@@ -522,5 +523,96 @@ describe("400_mcp_store_capabilities (DS-5)", () => {
     // The primary key survived the rebuild.
     expect(() => ins.run("o1", "p1", "slack.read", "allow", "x")).toThrow(/UNIQUE|PRIMARY/);
     db.close();
+  });
+});
+
+describe("sharing a store with another agent (DS-7)", () => {
+  const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
+  const OTHER = "bbbbbbbb-0000-4000-8000-000000000002";
+  const A = "a0000000-0000-4000-8000-00000000000a";
+  const B = "b0000000-0000-4000-8000-00000000000b";
+  const C = "c0000000-0000-4000-8000-00000000000c";
+  const X = "d0000000-0000-4000-8000-00000000000d"; // another org's agent
+  let db: DatabaseSync;
+  let ex: ReturnType<typeof createSqlExecutor>;
+  let repo: ReturnType<typeof createDatastoreRepository>;
+  const access = (actor: string, op: "read" | "write" | "manage", owner = A, orgId = ORG) =>
+    checkStoreAccess(ex, { orgId, actorProjectId: actor, ownerProjectId: owner, store: "drafts", op });
+
+  beforeEach(async () => {
+    db = migratedDatabase();
+    ex = createSqlExecutor(d1Over(db));
+    repo = createDatastoreRepository(ex);
+    clearStoreCallCaches();
+    const p = db.prepare("INSERT INTO projects_projects (id, org_id, name, slug, slug_lower) VALUES (?, ?, ?, ?, ?)");
+    p.run(A, ORG, "Agent A", "a", "a");
+    p.run(B, ORG, "Agent B", "b", "b");
+    p.run(C, ORG, "Agent C", "c", "c");
+    p.run(X, OTHER, "Theirs", "x", "x");
+    await repo.createStore({ orgId: ORG, projectId: A, name: "drafts", createdBy: null });
+  });
+  afterEach(() => db.close());
+
+  it("no share is denied; the owner is own", async () => {
+    expect(await access(A, "manage")).toBe("own");
+    expect(await access(B, "read")).toBe("denied");
+    expect(await access(B, "write")).toBe("denied");
+  });
+
+  it("read allows get and list only; write adds put, update and delete; never managing or sharing on", async () => {
+    await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: B, access: "read", createdBy: null });
+    const r = await access(B, "read");
+    expect(r).toBe("shared-read");
+    expect(storeAccessAllows(r, "read")).toBe(true);
+    expect(storeAccessAllows(r, "write")).toBe(false);
+    expect(await access(B, "manage")).toBe("denied");
+    await expect(prepareStoreCall(ex, { orgId: ORG, actorProjectId: B, ownerProjectId: A, op: "put", store: "drafts" })).rejects.toMatchObject({ code: "forbidden" });
+    await expect(prepareStoreCall(ex, { orgId: ORG, actorProjectId: B, ownerProjectId: A, op: "get", store: "drafts" })).resolves.toMatchObject({ access: "shared-read", limits: null });
+
+    const changed = await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: B, access: "write", createdBy: null });
+    expect(changed?.changed).toBe(true);
+    const w = await access(B, "write");
+    expect(w).toBe("shared-write");
+    expect(storeAccessAllows(w, "write")).toBe(true);
+    expect(storeAccessAllows(w, "manage")).toBe(false);
+    for (const op of ["put", "update", "delete"] as const) {
+      await expect(prepareStoreCall(ex, { orgId: ORG, actorProjectId: B, ownerProjectId: A, op, store: "drafts" })).resolves.toMatchObject({ access: "shared-write", createdRow: false });
+    }
+    for (const op of ["delete_store", "create_store"] as const) {
+      await expect(prepareStoreCall(ex, { orgId: ORG, actorProjectId: B, ownerProjectId: A, op, store: "drafts" })).rejects.toBeInstanceOf(StoreRefusal);
+    }
+    // A grantee cannot make a new store in the owner's DO by writing.
+    await expect(prepareStoreCall(ex, { orgId: ORG, actorProjectId: B, ownerProjectId: A, op: "put", store: "other" })).rejects.toMatchObject({ code: "not_found" });
+    // The share is B's alone; C still has none.
+    expect(await access(C, "read")).toBe("denied");
+  });
+
+  it("a share across orgs is refused, and a revoke applies to the next call", async () => {
+    expect(await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: X, access: "write", createdBy: null })).toBeNull();
+    expect(await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: A, access: "write", createdBy: null })).toBeNull();
+    // Even a row written by hand across orgs grants nothing: both agents must be in the share's org.
+    db.prepare("INSERT INTO agent_store_shares (org_id, owner_project_id, store, grantee_project_id, access) VALUES (?, ?, 'drafts', ?, 'write')").run(ORG, A, X);
+    expect(await access(X, "read", A, ORG)).toBe("denied");
+    expect(await access(X, "read", A, OTHER)).toBe("denied");
+
+    await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: B, access: "read", createdBy: null });
+    expect(await access(B, "read")).toBe("shared-read");
+    expect(await repo.removeShare(ORG, A, "drafts", B)).toBe(true);
+    expect(await access(B, "read")).toBe("denied");
+    expect(await repo.removeShare(ORG, A, "drafts", B)).toBe(false);
+  });
+
+  it("lists stores shared with an agent, and drops shares when either agent is archived or the store goes", async () => {
+    await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: B, access: "read", createdBy: null });
+    await repo.putShare({ orgId: ORG, ownerProjectId: A, store: "drafts", granteeProjectId: C, access: "write", createdBy: null });
+    expect(await sharedStores(ex, ORG, B)).toEqual([{ agent: `prj_${A.replace(/-/g, "")}`, agentName: "Agent A", name: "drafts", access: "read", items: 0, bytes: 0 }]);
+
+    const projects = createProjectsRepository(ex);
+    expect((await projects.archiveProject(asUuid(ORG), asUuid(B), new Date())).ok).toBe(true);
+    expect(await access(B, "read")).toBe("denied");
+    expect(db.prepare("SELECT grantee_project_id AS g FROM agent_store_shares").all()).toEqual([{ g: C }]);
+
+    await repo.removeStoreShares(ORG, A, "drafts");
+    expect(await repo.listShares(ORG, A, "drafts")).toEqual([]);
   });
 });

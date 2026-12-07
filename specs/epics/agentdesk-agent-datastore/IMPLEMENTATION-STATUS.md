@@ -6,8 +6,8 @@ As-built ≠ intent. This file records what actually shipped.
 |---|---|---|
 | DS0 — the spec | ✅ Merged | DS-1 (#68) |
 | DS1 — the store and built-in tools | ✅ Merged (demo for a person: below) | DS-2 (#69), DS-3 (#70), DS-4 (#71) |
-| DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (this PR) |
-| DS3 — sharing and the console page | ⏳ Not started | DS-7, DS-8 |
+| DS2 — MCP access | ✅ Merged (demo for a person: below) | DS-5 (#72), DS-6 (#73) |
+| DS3 — sharing and the console page | 🚧 In progress | DS-7 (this PR), DS-8 |
 | DS4 — schemas, events, adoption | ⏳ Not started | DS-9, DS-10, DS-11 |
 
 ## What shipped
@@ -134,12 +134,14 @@ As-built ≠ intent. This file records what actually shipped.
 - **Limits**: 120 store calls a minute per client (counted from the run
   log), on top of the DO's own write rate. Every call is a run naming the
   client; a refusal is a failed run and an MCP error result.
+- **Stage**: migration 400 applied (db-migrate stage log of the merge
+  run); the MCP endpoint answers 401 without a key; api-edge `/health` ok.
 - **Tests**: agent-mcp 56 (4 new: read under allow, allowed write as
   `mcp:<client>`, off hides; ask-first card and apply on approve, stale
   approval conflicts; the 121st call; another org's client); db 644 (1 new:
   migration 400 keeps every capability row and its primary key).
 
-### DS-6 — console store capability toggles (this PR)
+### DS-6 — console store capability toggles (#73)
 
 - The MCP tab lists **Read the datastore** (default Allow) and **Change the
   datastore** (default Ask first) after the four existing capabilities,
@@ -155,6 +157,53 @@ As-built ≠ intent. This file records what actually shipped.
 - **Tests**: console 367 (3 new: toggles, defaults and hint; the save
   patch; store approvals render their change), SDK 134 (1 new: saving
   `store.write` sends the capabilities patch).
+- **Stage**: the merge run deployed the console to stage and prod; the
+  stage agent page's bundle carries the new toggles. The DS2 demo is for a
+  person (below).
+
+### DS-7 — sharing a store with another agent (this PR)
+
+- **Shares**: migration `410_agent_store_shares` (owner, store, grantee,
+  `read` | `write`; one row per grantee, never "all agents"; no row is no
+  share). `checkStoreAccess` answers `own`, `shared-read`, `shared-write`
+  or `denied`, read from D1 on every call (a revoke applies to the next
+  one); both agents must be active in the share's org; a grantee never
+  manages (deletes the store or shares it on). `storeAccessAllows` says
+  whether an answer lets a read or a write through.
+- **One caller's half** for every agent and MCP door
+  (`packages/db/src/agents/datastore-call.ts`, `prepareStoreCall`): access,
+  a store being deleted, the plan's limits and monthly quota, the catalog
+  row before an owner's first write. A grantee reaches only a store that
+  exists; it cannot create one in the owner's DO. The runtime and MCP
+  callers now share it (DS-5's duplicate is gone).
+- **The agent**: the store built-ins take `agent` (the owner's `prj_…` id);
+  `storeList` without a store adds `shared` (agent id, name, store,
+  access). A write through a share is the grantee's `run:<id>`. A write the
+  share does not allow answers `forbidden` (new code, 403).
+- **MCP**: the store tools take `owner`; `store_list_stores` adds `shared`.
+  Both gates apply: the capability (`store.read` / `store.write`) and the
+  share. An approval card names the owner's store.
+- **REST** (bots-worker, forwarded by api-edge): `GET …/datastore` lists
+  the agent's own stores (`access: "own"`) then the ones shared with it
+  (`owner: {id, name}`, `access`). `GET|PUT|DELETE
+  …/{store}/shares[/{agent}]` (`bot.config.write`) share with another
+  agent of the org, change the access or revoke, audited on the owner as
+  `datastore.share.granted|revoked` (an unchanged PUT is not). Deleting a
+  store removes its shares. `GET …/{store}/changes?since&limit` (`run.read`)
+  reads the DO's change log (new `changes` op): seq, key, op, version, who,
+  when, never the value.
+- **Archive**: `archiveProject` removes the agent's shares both ways;
+  access already ignores archived agents.
+- **SDK**: `client.datastore.shares`, `share`, `unshare`, `changes`;
+  `stores` is typed as own-or-shared.
+- **Tests**: db 649 (4 new: no share, read vs write, never manage, across
+  orgs, revoke, listing, archive and store delete), agent-runtime 80 (3
+  new: B reads A's shared store and its write is refused, an unknown agent
+  id, the change log), agent-mcp 57 (1 new: the share and the capability
+  must both allow, writes as the client, the card names the owner),
+  bots-worker 46 (3 new: share routes audited, across orgs refused, the
+  grantee's listing, revoke and store delete; permissions; changes),
+  agent-core 51, SDK 135 (1 new), api-edge route table.
 
 ## Departures from the design
 
@@ -195,16 +244,14 @@ As-built ≠ intent. This file records what actually shipped.
   fallback answers.
 - **DS-4: the store tools take no `agent` argument yet**; it comes with
   shares (DS-7).
-- **DS-5: the caller is duplicated.** `mcpStoreCall` in agent-mcp-worker
-  repeats the runtime's `agentStoreCall` (access, catalog row, limits,
-  quota) because DS-5's contract does not touch agent-runtime-worker; it
-  reaches the DO over `/internal/store` instead of a DO binding. To fold
-  into one in `@saas/db` with DS-7.
+- **DS-5: the caller was duplicated** (`mcpStoreCall` repeating the
+  runtime's `agentStoreCall`) because DS-5's contract did not touch
+  agent-runtime-worker. DS-7 folded both into `prepareStoreCall` in
+  `@saas/db`; MCP still reaches the DO over `/internal/store`.
 - **DS-5: the MCP writer is `mcp:mcc_<client id>`** (the client's public
   id), not a raw uuid, so the console can link it.
-- **DS-5: the MCP store tools take no `agent` argument for another agent's
-  store**; they act on the agent the client is connected to (DS-7 adds
-  shares).
+- **DS-5 / DS-7: over MCP the owner of a shared store is `owner`**, since
+  the MCP tools already use `agent` for the agent the client acts as.
 - **DS-6: the console's approvals list is the MCP tab's "Waiting for
   you".** The `review/approval` page only routes a Slack card's "Review in
   agentdesk" link to that tab, so it needed no change.
@@ -214,8 +261,32 @@ As-built ≠ intent. This file records what actually shipped.
 - **DS-5: the 120-a-minute limit is counted from `agent_run_steps`** (the
   MCP run log), not a new counter table.
 
+- **DS-7: no database trigger removes shares on archive.** The migration
+  runner splits statements on `;`, so a trigger body cannot be applied;
+  `archiveProject` deletes them instead, and the access check ignores
+  inactive agents, so a share left behind grants nothing.
+- **DS-7: a new error code, `forbidden` (403)**, for a write a read share
+  does not allow; `not_found` stays for no share at all, so a grantee
+  learns nothing about stores it was not given.
+- **DS-7: the REST item routes stay the owner's.** A person works with a
+  shared store on the owning agent's page; the grantee's listing links
+  there by `owner.id`. The console's approval lines (DS-6) do not yet name
+  the owner of a shared store; the Slack card does.
+- **DS-7: `changes?since` is a change number (seq)**, not a time: the
+  answer's `next` is passed back. Without `since`, the newest `limit`.
+
 ## For a person to try on stage
 
+- **DS3 demo, sharing (DS-7)**: with a stage API key that has
+  `bot.config.write` on agent A (`$A`) and agent B (`$B`):
+  `PUT $EDGE/v1/organizations/$ORG/projects/$A/datastore/drafts/items/int-229 {"value":{"text":"hello"}}`;
+  `PUT …/projects/$A/datastore/drafts/shares/$B {"access":"read"}` → 201.
+  `GET …/projects/$B/datastore` lists `drafts` with `owner.id = $A`,
+  `access: read`. Grant agent B `storeGet`, `storeList` and `storePut` in
+  the console; in B's playground ask "What is in agent $A's drafts store,
+  key int-229?": it calls `storeGet` with `agent` and answers hello. Ask it
+  to change that item: `storePut` answers `forbidden` (read-only). `DELETE
+  …/drafts/shares/$B`, ask again: `not_found`.
 - **DS2 demo (DS-6)**: in the console, open the agent's MCP tab: Read the
   datastore shows Allow, Change the datastore Ask first. Create an API key
   and add it to Claude Code with the snippet shown. Grant the agent

@@ -25,6 +25,12 @@ describe("agents routes", () => {
     expect(agentsTarget(`${p}/drafts/export`)).toBe("BOTS_WORKER");
     expect(agentsTarget(`${p}/drafts/other`)).toBeNull();
     expect(agentsTarget(`${p}/drafts/items/a/b`)).toBeNull();
+    // DS-7: the change log and shares.
+    expect(agentsTarget(`${p}/drafts/changes`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/shares`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/shares/prj_2`)).toBe("BOTS_WORKER");
+    expect(agentsTarget(`${p}/drafts/shares/prj_2/x`)).toBeNull();
+    expect(agentsTarget(`${p}/drafts/changes/1`)).toBeNull();
   });
 });
 

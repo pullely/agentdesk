@@ -144,6 +144,13 @@ export function createProjectsRepository(executor: SqlExecutor): ProjectsReposit
         if (result.rowCount === 0) {
           return { ok: false, error: { kind: "not_found" } };
         }
+        // agentdesk-agent-datastore DS-7 (design §7): an archived agent's
+        // store shares go, both ways. Access already ignores inactive agents.
+        try {
+          await executor.execute(`DELETE FROM agent_store_shares WHERE org_id = $1 AND (owner_project_id = $2 OR grantee_project_id = $2)`, [orgId, projectId]);
+        } catch {
+          // Best effort: the archive stands, and access ignores archived agents.
+        }
         return { ok: true, value: mapProject(result.rows[0]!) };
       } catch {
         return safeError("Failed to archive project");

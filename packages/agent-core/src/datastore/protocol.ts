@@ -36,6 +36,8 @@ export type StoreRequest =
   | (Base & { op: "delete"; store: string; key: string; ifVersion?: number | null; by: string })
   | (Base & { op: "list"; store: string; prefix?: string | null; where?: WhereCondition[] | null; limit?: number | null; cursor?: string | null })
   | (Base & { op: "stores" })
+  /** The store's change log (DS-7): after `since` (a seq) in order, or the newest `limit` when none. */
+  | (Base & { op: "changes"; store: string; since?: number | null; limit?: number | null })
   | (Base & { op: "create_store"; store: string; by: string })
   | (Base & { op: "delete_store"; store: string; by: string });
 
@@ -68,6 +70,22 @@ export interface StoresResult {
   usage: { items: number; bytes: number; stores: number };
 }
 
+export interface StoreChange {
+  seq: number;
+  store: string;
+  key: string;
+  op: string;
+  version: number;
+  by: string;
+  at: string;
+}
+
+export interface ChangesResult {
+  changes: StoreChange[];
+  /** The last seq returned (or `since` when none): pass it back as `since`. */
+  next: number;
+}
+
 export interface DeleteStoreResult {
   deleted: number;
   done: boolean;
@@ -81,6 +99,7 @@ export interface StoreErrorBody {
 export const STORE_ERROR_STATUS: Record<DatastoreErrorCode, number> = {
   invalid: 400,
   not_found: 404,
+  forbidden: 403,
   version_conflict: 409,
   type_mismatch: 422,
   quota_exceeded: 403,
