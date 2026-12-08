@@ -6,3 +6,4 @@ export * from "./jobs/schedule";
 export * from "./jobs/template";
 export * from "./jobs/net";
 export * from "./jobs/spec";
+export * from "./jobs/protocol";

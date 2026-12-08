@@ -1,0 +1,493 @@
+import { DurableObject } from "cloudflare:workers";
+import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
+import { planNext, slotsBetween, type FireSummary, type JobState, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
+import { createJobsRepository, type JobsRepository } from "@saas/db/agents";
+import { createSqlExecutor } from "@saas/db/d1";
+import { runAction, type ActionResult, type FireContext } from "./actions.js";
+import type { Env } from "./env.js";
+
+// THE AGENT JOBS — one Durable Object (SQLite) per agent, named
+// org_id:project_id (agentdesk-agent-jobs design §4). It owns timing: each
+// job's next time, the slots already fired, debounce windows and in-flight
+// leases. D1 owns the definition and the history; the DO trusts its caller.
+//
+//   jobs     job_id → spec, spec_version, enabled, tz, next_at, cursor_at, …
+//   slots    (job_id, slot) → fire_id         one fire per slot, 35 days
+//   pending  (job_id) → open debounce windows                 (JB-9)
+//   inflight fire_id → job_id, lease_until    overlap and interrupted runs
+//   waiting  job_id → a fire queued behind a running one (overlap: queue)
+//   inbox    events accepted before event triggers are wired  (JB-9)
+//   meta     k → v
+//
+// "Exactly one fire per slot": before acting, the DO inserts (job_id, slot);
+// a conflict means it already fired, so a second alarm, a restart or a
+// sweeper nudge never doubles it. A crash after the insert is a missed fire,
+// never a double one; its lease runs out and it is recorded as interrupted.
+
+const MINUTE = 60_000;
+/** A slot handled later than this after its time counts as missed (catch-up). */
+export const LATE_MS = 90_000;
+/** Slots are remembered this long. */
+const SLOTS_KEEP_MS = 35 * 24 * 3600 * 1000;
+/** `catch_up: all` fires at most this many missed slots. */
+const CATCH_UP_ALL_MAX = 3;
+/** A run's lease: the action's timeout plus this. */
+const LEASE_SLACK_MS = 30_000;
+const INBOX_KEEP = 100;
+
+interface JobRowDo {
+  job_id: string;
+  name: string;
+  spec: string;
+  spec_version: number;
+  enabled: number;
+  tz: string;
+  next_at: number | null;
+  cursor_at: number;
+  paused_reason: string | null;
+  deleted: number;
+  failures: number;
+  last_fire_at: number | null;
+  last_outcome: string | null;
+  synced_next_at: number | null;
+}
+
+interface PlannedFire {
+  slot: string;
+  reason: JobFireReason;
+  labels: string[];
+  params: Record<string, unknown>;
+  events: unknown[];
+  dryRun: boolean;
+  by: string | null;
+  at: number;
+}
+
+export class JobsError extends Error {
+  constructor(
+    readonly code: "invalid" | "not_found" | "conflict",
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const STATUS = { invalid: 400, not_found: 404, conflict: 409 } as const;
+const iso = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : new Date(ms).toISOString());
+
+export class AgentJobs extends DurableObject<Env> {
+  private sql: SqlStorage;
+  /** The clock; tests move it. */
+  clock: () => number = () => Date.now();
+  private repoCache: JobsRepository | null | undefined;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    void ctx.blockConcurrencyWhile(async () => {
+      this.sql.exec(
+        `CREATE TABLE IF NOT EXISTS jobs (job_id TEXT PRIMARY KEY, name TEXT NOT NULL, spec TEXT NOT NULL, spec_version INTEGER NOT NULL, enabled INTEGER NOT NULL, tz TEXT NOT NULL, next_at INTEGER, cursor_at INTEGER NOT NULL, paused_reason TEXT, deleted INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, last_fire_at INTEGER, last_outcome TEXT, synced_next_at INTEGER)`,
+      );
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS slots (job_id TEXT NOT NULL, slot TEXT NOT NULL, fire_id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (job_id, slot))`);
+      this.sql.exec(`CREATE INDEX IF NOT EXISTS slots_at ON slots (at)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS pending (job_id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL, events TEXT NOT NULL, labels TEXT NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS inflight (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, started_at INTEGER NOT NULL, attempt INTEGER NOT NULL, lease_until INTEGER NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS waiting (job_id TEXT PRIMARY KEY, fire TEXT NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, facts TEXT NOT NULL, at INTEGER NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+    });
+  }
+
+  /** POST with a JobsRequest body (and tenant) → { data } or { error }. */
+  override async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response("not found", { status: 404 });
+    let body: JobsRequest & { tenant?: JobsTenant };
+    try {
+      body = (await request.json()) as JobsRequest & { tenant?: JobsTenant };
+    } catch {
+      return Response.json({ error: { code: "invalid", message: "The body is not JSON." } }, { status: 400 });
+    }
+    try {
+      return Response.json({ data: await this.call(body) });
+    } catch (e) {
+      if (e instanceof JobsError) return Response.json({ error: { code: e.code, message: e.message } }, { status: STATUS[e.code] });
+      console.error("agent-jobs: unhandled", e instanceof Error ? e.message : "error");
+      return Response.json({ error: { code: "internal_error", message: "Internal error" } }, { status: 500 });
+    }
+  }
+
+  async call(req: JobsRequest & { tenant?: JobsTenant }): Promise<unknown> {
+    if (!req || typeof req !== "object") throw new JobsError("invalid", "A request is an object with an op.");
+    this.noteTenant(req.tenant);
+    switch (req.op) {
+      case "sync": {
+        const state = this.sync(req.job);
+        await this.arm();
+        await this.copyBack();
+        return state;
+      }
+      case "run": {
+        const job = this.job(req.jobId);
+        if (!job || job.deleted) throw new JobsError("not_found", "No such job.");
+        const fireId = crypto.randomUUID();
+        const fire = await this.fire(job, {
+          slot: `manual:${fireId}`,
+          reason: "manual",
+          labels: [],
+          params: req.params ?? {},
+          events: [],
+          dryRun: req.dryRun ?? false,
+          by: req.by,
+          at: this.clock(),
+        }, fireId);
+        await this.arm();
+        await this.copyBack();
+        return { fire };
+      }
+      case "event": {
+        // Accepted and kept; event triggers act on them from JB-9.
+        this.sql.exec(`INSERT INTO inbox (kind, facts, at) VALUES (?, ?, ?)`, req.kind, JSON.stringify(req.facts ?? {}), this.clock());
+        this.sql.exec(`DELETE FROM inbox WHERE seq <= (SELECT MAX(seq) FROM inbox) - ?`, INBOX_KEEP);
+        return { accepted: true, fired: [] };
+      }
+      case "nudge": {
+        for (const j of req.jobs ?? []) this.sync(j);
+        const fired = await this.tick();
+        return { fired };
+      }
+      case "state":
+        return { jobs: this.allJobs().map((j) => this.stateOf(j)) };
+      default:
+        throw new JobsError("invalid", `Unknown op "${(req as { op?: unknown }).op}".`);
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    await this.tick();
+  }
+
+  // ── sync ────────────────────────────────────────────────
+
+  /** Take a job's definition; an older spec_version than the DO has is ignored. */
+  sync(j: SyncedJob): JobState {
+    if (!j || typeof j.id !== "string" || typeof j.specVersion !== "number") throw new JobsError("invalid", "A job needs id and specVersion.");
+    const now = this.clock();
+    const cur = this.job(j.id);
+    if (cur && cur.spec_version > j.specVersion) return this.stateOf(cur);
+    if (cur && cur.deleted) return this.stateOf(cur);
+    if (j.deleted) {
+      this.sql.exec(`UPDATE jobs SET deleted = 1, enabled = 0, next_at = NULL, spec_version = ? WHERE job_id = ?`, j.specVersion, j.id);
+      if (!cur) {
+        this.sql.exec(
+          `INSERT INTO jobs (job_id, name, spec, spec_version, enabled, tz, cursor_at, deleted) VALUES (?, ?, '{}', ?, 0, 'UTC', ?, 1)`,
+          j.id,
+          j.name ?? "",
+          j.specVersion,
+          now,
+        );
+      }
+      this.sql.exec(`DELETE FROM waiting WHERE job_id = ?`, j.id);
+      this.sql.exec(`DELETE FROM pending WHERE job_id = ?`, j.id);
+      return this.stateOf(this.job(j.id)!);
+    }
+    const spec = JSON.stringify(j.spec);
+    const changed = !cur || cur.spec_version !== j.specVersion;
+    // A new or changed job looks forward from now: edits never catch up.
+    const cursor = changed ? now : cur.cursor_at;
+    // Resuming a paused job clears its failure count (design §9).
+    const failures = cur && cur.paused_reason && !j.pausedReason ? 0 : (cur?.failures ?? 0);
+    if (cur) {
+      this.sql.exec(
+        `UPDATE jobs SET name = ?, spec = ?, spec_version = ?, enabled = ?, tz = ?, paused_reason = ?, cursor_at = ?, failures = ? WHERE job_id = ?`,
+        j.name,
+        spec,
+        j.specVersion,
+        j.enabled ? 1 : 0,
+        j.tz,
+        j.pausedReason,
+        cursor,
+        failures,
+        j.id,
+      );
+    } else {
+      this.sql.exec(
+        `INSERT INTO jobs (job_id, name, spec, spec_version, enabled, tz, cursor_at, paused_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        j.id,
+        j.name,
+        spec,
+        j.specVersion,
+        j.enabled ? 1 : 0,
+        j.tz,
+        cursor,
+        j.pausedReason,
+      );
+    }
+    const row = this.job(j.id)!;
+    this.plan(row);
+    return this.stateOf(this.job(j.id)!);
+  }
+
+  /** Recompute a job's next_at from its cursor. */
+  private plan(row: JobRowDo): void {
+    let next: number | null = null;
+    if (row.enabled && !row.deleted) {
+      const spec = JSON.parse(row.spec) as JobSpec;
+      next = planNext(spec.triggers ?? [], row.tz, row.cursor_at)?.at ?? null;
+    }
+    this.sql.exec(`UPDATE jobs SET next_at = ? WHERE job_id = ?`, next, row.job_id);
+  }
+
+  // ── the alarm loop ──────────────────────────────────────
+
+  /** Fire every job whose time has come, clear expired leases, re-arm. */
+  async tick(): Promise<FireSummary[]> {
+    const now = this.clock();
+    const fired: FireSummary[] = [];
+    await this.expireLeases(now);
+    const due = this.sql
+      .exec(`SELECT * FROM jobs WHERE enabled = 1 AND deleted = 0 AND next_at IS NOT NULL AND next_at <= ? ORDER BY next_at`, now)
+      .toArray() as unknown as JobRowDo[];
+    for (const row of due) {
+      for (const f of this.dueFires(row, now)) {
+        const summary = await this.fire(this.job(row.job_id)!, f);
+        if (summary) fired.push(summary);
+      }
+      this.sql.exec(`UPDATE jobs SET cursor_at = ? WHERE job_id = ?`, now, row.job_id);
+      this.plan(this.job(row.job_id)!);
+    }
+    this.sql.exec(`DELETE FROM slots WHERE at < ?`, now - SLOTS_KEEP_MS);
+    await this.arm();
+    await this.copyBack();
+    return fired;
+  }
+
+  /** The slots to fire for a job now, with the catch-up policy (design §4). */
+  private dueFires(row: JobRowDo, now: number): PlannedFire[] {
+    const spec = JSON.parse(row.spec) as JobSpec;
+    const slots = slotsBetween(spec.triggers ?? [], row.tz, row.cursor_at, now, 1000);
+    if (!slots.length) return [];
+    const onTime = slots.filter((s) => now - s.at <= LATE_MS);
+    const late = slots.filter((s) => now - s.at > LATE_MS);
+    const policy = spec.policy;
+    const window = (policy?.catch_up_window ?? 60) * MINUTE;
+    const mk = (s: (typeof slots)[number], catchUp: boolean): PlannedFire => ({
+      slot: s.slot,
+      reason: catchUp ? "catch_up" : s.reason,
+      labels: s.labels,
+      params: s.params,
+      events: [],
+      dryRun: policy?.dry_run ?? false,
+      by: null,
+      at: s.at,
+    });
+    const out: PlannedFire[] = [];
+    const mode = policy?.catch_up ?? "latest";
+    if (mode === "all") {
+      for (const s of late.slice(-CATCH_UP_ALL_MAX)) out.push(mk(s, true));
+    } else if (mode === "latest" && !onTime.length && late.length) {
+      const last = late[late.length - 1]!;
+      if (now - last.at <= window) out.push(mk(last, true));
+    }
+    for (const s of onTime) out.push(mk(s, false));
+    return out;
+  }
+
+  /**
+   * One fire: claim the slot, apply the policy (paused, overlap), run the
+   * action under a lease, record it. Returns null if the slot already fired.
+   */
+  private async fire(job: JobRowDo, f: PlannedFire, fireId: string = crypto.randomUUID()): Promise<FireSummary | null> {
+    const now = this.clock();
+    const claimed = this.sql
+      .exec(`INSERT OR IGNORE INTO slots (job_id, slot, fire_id, at) VALUES (?, ?, ?, ?) RETURNING fire_id`, job.job_id, f.slot, fireId, f.at)
+      .toArray();
+    if (!claimed.length) return null;
+    const spec = JSON.parse(job.spec) as JobSpec;
+
+    if (job.paused_reason && f.reason !== "manual") return this.record(job, fireId, f, "skipped_paused", now, "the job is paused");
+
+    const inflight = this.sql.exec(`SELECT fire_id FROM inflight WHERE job_id = ? AND lease_until > ?`, job.job_id, now).toArray();
+    const overlap = spec.policy?.overlap ?? "skip";
+    if (inflight.length && overlap !== "allow") {
+      if (overlap === "queue" && !this.sql.exec(`SELECT job_id FROM waiting WHERE job_id = ?`, job.job_id).toArray().length) {
+        this.sql.exec(`INSERT INTO waiting (job_id, fire) VALUES (?, ?)`, job.job_id, JSON.stringify({ ...f, fireId }));
+        return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome: "running", error: null };
+      }
+      return this.record(job, fireId, f, "skipped_overlap", now, "a run of this job is still in flight");
+    }
+    return this.execute(job, spec, fireId, f);
+  }
+
+  private async execute(job: JobRowDo, spec: JobSpec, fireId: string, f: PlannedFire): Promise<FireSummary> {
+    const started = this.clock();
+    const timeout = spec.action.kind === "http" ? spec.action.timeout_seconds * 1000 : 30_000;
+    this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, 1, ?)`, fireId, job.job_id, started, started + timeout + LEASE_SLACK_MS);
+    const repo = this.repo();
+    const tenant = this.tenant();
+    if (repo && tenant) {
+      await repo.insertFire({
+        id: fireId,
+        orgId: tenant.orgId,
+        projectId: tenant.projectId,
+        jobId: job.job_id,
+        reason: f.reason,
+        slot: f.slot,
+        labels: f.labels,
+        events: f.events,
+        dryRun: f.dryRun,
+        outcome: "running",
+        startedAt: iso(started)!,
+        by: f.by,
+      });
+    }
+    let result: ActionResult;
+    try {
+      const ctx: FireContext = { env: this.env, tenant, job: { id: job.job_id, name: job.name, tz: job.tz, spec }, fire: { id: fireId, ...f }, now: this.clock };
+      result = await runAction(ctx);
+    } catch (e) {
+      result = { outcome: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "the action failed" };
+    }
+    const ended = this.clock();
+    this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, fireId);
+    this.noteOutcome(job.job_id, result.outcome, ended);
+    if (repo) {
+      await repo.finishFire(fireId, {
+        outcome: result.outcome,
+        endedAt: iso(ended)!,
+        httpStatus: result.httpStatus ?? null,
+        durationMs: result.durationMs ?? ended - started,
+        responseExcerpt: result.responseExcerpt ?? null,
+        captured: result.captured ?? null,
+        runId: result.runId ?? null,
+        error: result.error ?? null,
+        ...(result.attempt ? { attempt: result.attempt } : {}),
+      });
+    }
+    // A fire queued behind this one (overlap: queue) runs now.
+    const waiting = this.sql.exec(`SELECT fire FROM waiting WHERE job_id = ?`, job.job_id).toArray()[0];
+    if (waiting) {
+      this.sql.exec(`DELETE FROM waiting WHERE job_id = ?`, job.job_id);
+      const next = JSON.parse(String(waiting.fire)) as PlannedFire & { fireId: string };
+      const fresh = this.job(job.job_id);
+      if (fresh && !fresh.deleted) await this.execute(fresh, JSON.parse(fresh.spec) as JobSpec, next.fireId, next);
+    }
+    return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome: result.outcome, error: result.error ?? null };
+  }
+
+  /** A fire that did not run (skipped): one finished history row. */
+  private async record(job: JobRowDo, fireId: string, f: PlannedFire, outcome: JobFireOutcome, now: number, error: string): Promise<FireSummary> {
+    const repo = this.repo();
+    const tenant = this.tenant();
+    if (repo && tenant) {
+      await repo.insertFire({
+        id: fireId,
+        orgId: tenant.orgId,
+        projectId: tenant.projectId,
+        jobId: job.job_id,
+        reason: f.reason,
+        slot: f.slot,
+        labels: f.labels,
+        events: f.events,
+        dryRun: f.dryRun,
+        outcome,
+        startedAt: iso(now)!,
+        endedAt: iso(now),
+        error,
+        by: f.by,
+      });
+    }
+    this.sql.exec(`UPDATE jobs SET last_fire_at = ?, last_outcome = ? WHERE job_id = ?`, now, outcome, job.job_id);
+    return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome, error };
+  }
+
+  private noteOutcome(jobId: string, outcome: JobFireOutcome, at: number): void {
+    const failed = outcome === "failed" || outcome === "timed_out" || outcome === "relay_closed";
+    this.sql.exec(
+      `UPDATE jobs SET last_fire_at = ?, last_outcome = ?, failures = CASE WHEN ? THEN failures + 1 WHEN ? THEN 0 ELSE failures END WHERE job_id = ?`,
+      at,
+      outcome,
+      failed ? 1 : 0,
+      outcome === "succeeded" ? 1 : 0,
+      jobId,
+    );
+  }
+
+  /** A lease that ran out is a run that was interrupted (risk 1): failed, never re-run. */
+  private async expireLeases(now: number): Promise<void> {
+    const gone = this.sql.exec(`SELECT fire_id, job_id FROM inflight WHERE lease_until <= ?`, now).toArray();
+    for (const g of gone) {
+      this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, g.fire_id);
+      this.noteOutcome(String(g.job_id), "failed", now);
+      await this.repo()?.finishFire(String(g.fire_id), { outcome: "failed", endedAt: iso(now)!, error: "interrupted" });
+    }
+  }
+
+  /** One alarm, at the earliest next_at or lease expiry. */
+  private async arm(): Promise<void> {
+    const next = this.sql.exec(`SELECT MIN(next_at) AS t FROM jobs WHERE enabled = 1 AND deleted = 0`).toArray()[0]?.t as number | null | undefined;
+    const lease = this.sql.exec(`SELECT MIN(lease_until) AS t FROM inflight`).toArray()[0]?.t as number | null | undefined;
+    const times = [next, lease].filter((t): t is number => typeof t === "number");
+    if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** next_at, last fire and outcome to D1 for display and the sweeper (design §4). */
+  private async copyBack(): Promise<void> {
+    const repo = this.repo();
+    if (!repo) return;
+    const rows = this.sql
+      .exec(`SELECT * FROM jobs WHERE deleted = 0`)
+      .toArray() as unknown as JobRowDo[];
+    for (const r of rows) {
+      const synced = this.sql.exec(`SELECT v FROM meta WHERE k = ?`, `synced:${r.job_id}`).toArray()[0]?.v;
+      const mark = `${r.next_at}|${r.last_fire_at}|${r.last_outcome}`;
+      if (synced === mark) continue;
+      try {
+        await repo.setSchedule(r.job_id, { nextAt: iso(r.next_at), lastFireAt: iso(r.last_fire_at), lastOutcome: r.last_outcome });
+        this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES (?, ?)`, `synced:${r.job_id}`, mark);
+      } catch (e) {
+        console.error("agent-jobs: copy back failed", e instanceof Error ? e.message : "error");
+      }
+    }
+  }
+
+  // ── helpers ─────────────────────────────────────────────
+
+  private job(id: string): JobRowDo | null {
+    return (this.sql.exec(`SELECT * FROM jobs WHERE job_id = ?`, id).toArray()[0] as unknown as JobRowDo | undefined) ?? null;
+  }
+
+  private allJobs(): JobRowDo[] {
+    return this.sql.exec(`SELECT * FROM jobs ORDER BY name`).toArray() as unknown as JobRowDo[];
+  }
+
+  private stateOf(r: JobRowDo): JobState {
+    return {
+      id: r.job_id,
+      name: r.name,
+      enabled: Number(r.enabled) === 1,
+      specVersion: Number(r.spec_version),
+      pausedReason: r.paused_reason,
+      deleted: Number(r.deleted) === 1,
+      nextAt: iso(r.next_at),
+      lastFireAt: iso(r.last_fire_at),
+      lastOutcome: r.last_outcome,
+      failures: Number(r.failures),
+    };
+  }
+
+  private noteTenant(t: JobsTenant | undefined): void {
+    if (!t || typeof t.orgId !== "string" || typeof t.projectId !== "string") return;
+    this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('tenant', ?)`, JSON.stringify({ orgId: t.orgId, projectId: t.projectId }));
+  }
+
+  private tenant(): JobsTenant | null {
+    const v = this.sql.exec(`SELECT v FROM meta WHERE k = 'tenant'`).toArray()[0]?.v;
+    return typeof v === "string" ? (JSON.parse(v) as JobsTenant) : null;
+  }
+
+  private repo(): JobsRepository | null {
+    if (this.repoCache === undefined) this.repoCache = this.env.PLATFORM_DB ? createJobsRepository(createSqlExecutor(this.env.PLATFORM_DB)) : null;
+    return this.repoCache;
+  }
+}

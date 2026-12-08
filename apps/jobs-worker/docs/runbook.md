@@ -1,0 +1,28 @@
+# jobs-worker — runbook
+
+## How it deploys
+
+Merges to `main` converge automatically: CI plans changed components and
+runs this component's lane (stage, then prod). The deploy log lists
+`env.AGENT_JOBS (AgentJobs)` and applies the Durable Object migration.
+
+## Verify
+
+- The deploy log of the merge run shows the `AGENT_JOBS` binding and the
+  cron `* * * * *`.
+- `GET /health` (from a Worker with a service binding) reports
+  `jobs: true`.
+- A job created through the API shows `next_at` in `agent_jobs` and, after
+  its time, a row in `agent_job_fires`.
+
+## Common failures
+
+- **A job did not fire.** Look at `agent_jobs.next_at`: if it is more than
+  two minutes in the past the sweeper nudges the DO every minute; its log
+  says `sweeper nudged N agent(s)`. A fire that started but never finished
+  shows `failed` with `error = interrupted` once its lease runs out; it is
+  never run twice.
+- **A job fired late with reason `catch_up`.** The platform was down at the
+  slot; `catch_up` on the job's policy decides what happens to missed slots.
+- **The console shows a job the DO does not know.** The sweeper re-syncs an
+  overdue agent from D1; editing the job (a new `spec_version`) syncs it too.
