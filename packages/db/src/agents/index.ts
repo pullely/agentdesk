@@ -7,3 +7,4 @@ export * from "./relays.js";
 export * from "./datastore.js";
 export * from "./datastore-call.js";
 export * from "./store-watches.js";
+export * from "./jobs.js";

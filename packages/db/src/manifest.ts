@@ -399,5 +399,14 @@ export const manifest: MigrationManifest = {
       description:
         "Relays watching agent stores; relay events of kind store (DS-10)",
     },
+    {
+      id: "440_agent_jobs",
+      context: "agents",
+      path: "440_agent_jobs/up.sql",
+      checksum:
+        "617cf7515127017cf17418275c505996b2830b54438701be0a831f61303e1234",
+      description:
+        "An agent's jobs, their write-only secrets, fires and inbound webhooks (JB-3)",
+    },
   ],
 };

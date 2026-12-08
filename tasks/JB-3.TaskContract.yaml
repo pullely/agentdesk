@@ -14,6 +14,8 @@ spec:
     - "components/**"
     - "tests/**"
     - "tasks/**"
+    - ".gitignore"
+    - "pnpm-lock.yaml"
   doneWhen:
     - "a job fires at its next time once; a second alarm or a sweeper nudge in the same minute records nothing new (tests)"
     - "catch_up latest fires one missed slot after a simulated outage; none fires none (tests)"

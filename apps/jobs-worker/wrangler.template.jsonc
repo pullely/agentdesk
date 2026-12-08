@@ -1,0 +1,83 @@
+// Rendered to wrangler.jsonc by tooling/wire/render.mjs (BF6 deploy-time wiring).
+// Resource IDs are NEVER committed: @@wiring(<component>/<env>:<key>)@@ tokens are
+// resolved from the workspace's orun secrets at deploy time (wire-live) or from the
+// committed wiring.fixture.json for offline dry-runs (wire-fixture).
+//
+// agentdesk-agent-jobs (JB-3): one AgentJobs Durable Object (SQLite) per
+// agent fires its jobs on its alarm; the minute cron is the sweeper, which
+// only nudges a DO whose alarm looks lost.
+{
+  "name": "agentdesk-jobs-worker",
+  "compatibility_date": "2025-05-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "main": "src/index.ts",
+  "minify": false,
+  "vars": {
+    "ENVIRONMENT": "local"
+  },
+  "triggers": {
+    "crons": ["* * * * *"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentJobs"] }],
+  "env": {
+    "dev": {
+      "vars": {
+        "ENVIRONMENT": "dev"
+      },
+      "triggers": {
+        "crons": ["* * * * *"]
+      },
+      "durable_objects": {
+        "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentJobs"] }]
+    },
+    "stage": {
+      "workers_dev": false,
+      "vars": {
+        "ENVIRONMENT": "stage",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
+        "CONSOLE_URL": "https://agentdesk-web-console-next-stage.openproduct.workers.dev"
+      },
+      "triggers": {
+        "crons": ["* * * * *"]
+      },
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "agentdesk-stage",
+          "database_id": "@@wiring(cloudflare-d1/stage:d1_database_id)@@"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentJobs"] }]
+    },
+    "prod": {
+      "workers_dev": false,
+      "vars": {
+        "ENVIRONMENT": "prod",
+        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
+        "CONSOLE_URL": "https://agentdesk-web-console-next-prod.openproduct.workers.dev"
+      },
+      "triggers": {
+        "crons": ["* * * * *"]
+      },
+      "d1_databases": [
+        {
+          "binding": "PLATFORM_DB",
+          "database_name": "agentdesk-prod",
+          "database_id": "@@wiring(cloudflare-d1/prod:d1_database_id)@@"
+        }
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
+      },
+      "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentJobs"] }]
+    }
+  }
+}

@@ -1,0 +1,38 @@
+# jobs-worker — architecture
+
+A `cloudflare-worker-turbo` component built from `apps/jobs-worker`.
+
+## The AgentJobs Durable Object
+
+One per agent, named `org_id:project_id`, SQLite storage:
+
+| Table | Holds |
+|---|---|
+| `jobs` | each job's spec, `spec_version`, timezone, `next_at`, `cursor_at` (slots up to here are handled), pause reason, failure count |
+| `slots` | `(job_id, slot)` → fire id, 35 days: the "one fire per slot" guard |
+| `pending` | open debounce windows (event triggers, JB-9) |
+| `inflight` | running fires and their lease; an expired lease is recorded `failed: interrupted` |
+| `waiting` | at most one fire queued behind a running one (`overlap: queue`) |
+| `inbox` | the last 100 events accepted (before event triggers are wired) |
+| `meta` | the tenant and what was last copied back to D1 |
+
+**Arming.** After every change the DO recomputes each job's `next_at` from
+its cursor and sets one alarm at the earliest `next_at` or lease expiry.
+
+**Firing.** The alarm takes every slot between the job's cursor and now.
+A slot handled within 90 s of its time fires as `cron` / `once`. Older ones
+are missed slots: `catch_up: latest` fires the newest once (as `catch_up`)
+if it is inside `catch_up_window`, `none` skips them, `all` fires the last
+three. Before acting, the DO inserts `(job_id, slot)`; a conflict means it
+already fired. Then `overlap` decides (`skip` records `skipped_overlap`,
+`queue` keeps one waiting, `allow` runs). A paused job records
+`skipped_paused`.
+
+**D1.** Every change reaches D1 first (`agent_jobs`), then the DO with the
+new `spec_version`. The DO writes fires to `agent_job_fires` and copies
+`next_at`, `last_fire_at` and `last_outcome` back to `agent_jobs`.
+
+## Bindings
+
+- `AGENT_JOBS` (Durable Object, migration `v1`), `PLATFORM_DB` (D1, stage
+  and prod), the minute cron.
