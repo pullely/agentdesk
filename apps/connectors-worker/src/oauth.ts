@@ -1,4 +1,4 @@
-import { checkRemoteUrl } from "@saas/agent-core/ssrf";
+import { checkRemoteUrl, OWN_DOMAINS } from "@saas/agent-core/ssrf";
 
 // OAuth 2.1 for MCP connectors (AD-9), per the MCP authorization spec
 // (2025-06-18): find the protected resource's authorization server
@@ -12,7 +12,7 @@ import { checkRemoteUrl } from "@saas/agent-core/ssrf";
 
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_JSON_BYTES = 256 * 1024;
-const SSRF = { ownWorkersDevPrefix: "agentdesk-" };
+const SSRF = { ownWorkersDevPrefix: "agentdesk-", ownDomains: OWN_DOMAINS };
 
 export interface AuthServerMetadata {
   issuer: string;

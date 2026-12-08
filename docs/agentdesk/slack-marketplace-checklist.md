@@ -10,7 +10,7 @@ This list was written from what Desky ships. Before submitting, check it against
 
 ## The app
 
-- ⬜ **The production app exists**, created from the prod manifest (`GET https://agentdesk-slack-gateway-worker-prod.openproduct.workers.dev/slack/manifest.json`). This is a person's step (`WAITING.md`).
+- ⬜ **The production app exists**, created from the prod manifest (`GET https://slack.desky.work/slack/manifest.json`). This is a person's step (`WAITING.md`).
 - 🟡 **App name, short and long description, icon (512×512) and a background colour.**
   - The manifest carries the name and short description.
   - The icon and long description need design.

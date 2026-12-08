@@ -1,4 +1,4 @@
-import { checkRemoteUrl } from "@saas/agent-core/ssrf";
+import { checkRemoteUrl, OWN_DOMAINS } from "@saas/agent-core/ssrf";
 import { SERVER_NAME_RE } from "@saas/agent-core/refs";
 import { createAgentsRepository, createVault, kekRingFromEnv, type CachedTool, type ConnectorServer } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
@@ -143,7 +143,7 @@ export default {
               const authType = (body?.authType ?? "none") as "none" | "bearer" | "oauth" | "user-oauth";
               if (!["none", "bearer", "oauth", "user-oauth"].includes(authType)) fields.authType = ["none, bearer, oauth or user-oauth"];
               if (authType === "bearer" && (!body?.token || body.token.length < 8)) fields.token = ["a bearer token"];
-              const check = checkRemoteUrl(String(body?.url ?? ""), { ownWorkersDevPrefix: "agentdesk-" });
+              const check = checkRemoteUrl(String(body?.url ?? ""), { ownWorkersDevPrefix: "agentdesk-", ownDomains: OWN_DOMAINS });
               if (!check.ok) fields.url = [check.reason];
               if (Object.keys(fields).length) return invalid(requestId, fields);
               if ((await repo.listServers(orgId)).some((s) => s.name === name)) return fail("conflict", `A connector named ${name} already exists`, 409, requestId);

@@ -259,6 +259,25 @@ The console's smoke check accepts either "agentdesk Console" or "Desky
 Console" so a half-deployed fleet still passes. The live Slack apps'
 names ("agentdesk", "agentdesk (stage)") are set at api.slack.com, not here.
 
+## AD-51 — Desky answers on its own hostnames
+
+| | stage | prod |
+|---|---|---|
+| console | `stage.desky.work` | `app.desky.work` |
+| API | `api-stage.desky.work` | `api.desky.work` |
+| MCP | `mcp-stage.desky.work/mcp` | `mcp.desky.work/mcp` |
+| Slack gateway | `slack-stage.desky.work` | `slack.desky.work` |
+
+`cloudflare-domain` attaches agent-mcp and slack-gateway too
+(`MCP_CUSTOM_DOMAIN`, `SLACK_CUSTOM_DOMAIN`). `PUBLIC_API_ORIGIN`,
+`CONSOLE_URL`, the Workers' `PUBLIC_HOST`, the sign-in `OAUTH_REDIRECT_BASE_URL`,
+the CLI default and the SDK docs point there; workers.dev keeps serving beside
+them, so per-agent Slack apps and existing MCP connections keep working.
+Departure: the connectors' `OAUTH_REDIRECT_BASE_URL` stays on workers.dev —
+connector OAuth clients are registered once with that redirect, and a new one
+would fail re-authorization until each connector re-registers. The SSRF guard
+treats `desky.work` and its subdomains as Desky's own.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The

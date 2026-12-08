@@ -130,6 +130,8 @@ environments:
         repo: agentdesk
         CONSOLE_CUSTOM_DOMAIN: ""
         API_CUSTOM_DOMAIN: ""
+        MCP_CUSTOM_DOMAIN: ""
+        SLACK_CUSTOM_DOMAIN: ""
     policies:
       requireApproval: "false"
     env:
@@ -137,10 +139,10 @@ environments:
 
   stage:
     description: The fleet, the API edge and the console, deployed on every merge to main before prod.
-    url: https://agentdesk-web-console-next-stage.openproduct.workers.dev
+    url: https://stage.desky.work
     links:
-      - { title: API, url: https://agentdesk-api-edge-stage.openproduct.workers.dev }
-      - { title: Health, url: https://agentdesk-api-edge-stage.openproduct.workers.dev/health }
+      - { title: API, url: https://api-stage.desky.work }
+      - { title: Health, url: https://api-stage.desky.work/health }
     activation:
       triggerRefs:
         - github-pull-request
@@ -154,6 +156,8 @@ environments:
         repo: agentdesk
         CONSOLE_CUSTOM_DOMAIN: stage.desky.work
         API_CUSTOM_DOMAIN: api-stage.desky.work
+        MCP_CUSTOM_DOMAIN: mcp-stage.desky.work
+        SLACK_CUSTOM_DOMAIN: slack-stage.desky.work
     policies:
       requireApproval: "false"
     env:
@@ -161,10 +165,10 @@ environments:
 
   prod:
     description: Where customers are. Deploys after stage converges on the same commit.
-    url: https://agentdesk-web-console-next-prod.openproduct.workers.dev
+    url: https://app.desky.work
     links:
-      - { title: API, url: https://agentdesk-api-edge-prod.openproduct.workers.dev }
-      - { title: Health, url: https://agentdesk-api-edge-prod.openproduct.workers.dev/health }
+      - { title: API, url: https://api.desky.work }
+      - { title: Health, url: https://api.desky.work/health }
     activation:
       triggerRefs:
         - github-pull-request
@@ -181,6 +185,8 @@ environments:
         repo: agentdesk
         CONSOLE_CUSTOM_DOMAIN: app.desky.work
         API_CUSTOM_DOMAIN: api.desky.work
+        MCP_CUSTOM_DOMAIN: mcp.desky.work
+        SLACK_CUSTOM_DOMAIN: slack.desky.work
     policies:
       requireApproval: "false"
     env:
