@@ -9,6 +9,8 @@ export interface Env {
   AGENT_RUNTIME?: Fetcher;
   /** billing-worker: an agent's datastore limits (DS-3). */
   BILLING_WORKER?: Fetcher;
+  /** jobs-worker: an agent's AgentJobs DO and the job secret door (JB-4). */
+  JOBS_WORKER?: Fetcher;
   /** The public API origin (api-edge), for an uploaded avatar's public URL (AD-48). */
   PUBLIC_API_ORIGIN?: string;
 }

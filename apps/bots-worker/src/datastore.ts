@@ -49,7 +49,7 @@ export function clearDatastoreCaches(): void {
   writesCache.clear();
 }
 
-async function limitOf(env: Env, publicOrgId: string, key: string): Promise<number | null | undefined> {
+export async function limitOf(env: Env, publicOrgId: string, key: string): Promise<number | null | undefined> {
   const res = await env.BILLING_WORKER!.fetch("https://billing.internal/v1/internal/billing/entitlements/check", {
     method: "POST",
     headers: { "content-type": "application/json", "x-internal-caller": "bots-worker" },

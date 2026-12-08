@@ -1,6 +1,6 @@
 import { agentJobsName, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
-import type { JobSpec } from "@saas/contracts/jobs";
-import { createJobsRepository, type JobRow } from "@saas/db/agents";
+import { JOB_MAX_SECRETS, JOB_SECRET_NAME_RE, type JobSpec } from "@saas/contracts/jobs";
+import { createAgentsRepository, createJobsRepository, createVault, kekRingFromEnv, type JobRow } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { fail, invalid, ok, readJson, requestIdOf } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -13,6 +13,11 @@ export { AgentJobs } from "./agent-jobs.js";
 // answer, a store change or an inbound webhook; wired in JB-9/JB-10). The
 // minute cron is the sweeper: it never fires anything, it only nudges an
 // agent's DO whose next_at is more than two minutes in the past.
+//
+// JB-4 adds the secret door: a job's secrets are written to the vault here,
+// the one worker that holds VAULT_KEK_V1 for jobs (JB-5 reads them to send
+// headers). bots-worker has checked who may set them; a value is never
+// returned or logged.
 
 const TENANT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const isTenantId = (v: unknown): v is string => typeof v === "string" && TENANT_ID_RE.test(v);
@@ -59,6 +64,55 @@ export async function sweep(env: Env, now = Date.now()): Promise<number> {
   return nudged;
 }
 
+/** A secret value is at most this long. */
+export const SECRET_MAX_CHARS = 4096;
+
+export interface SecretCall {
+  orgId: string;
+  projectId: string;
+  jobId: string;
+  name: string;
+  /** The new value; null removes the secret. */
+  value: string | null;
+  /** user:<id>, mcp:… — who set it. */
+  by: string;
+}
+
+/** Set, replace or remove one job secret. The answer names it, never its value. */
+export async function setSecret(env: Env, c: SecretCall, requestId: string): Promise<Response> {
+  if (!env.PLATFORM_DB) return fail("internal_error", "The database is not bound", 503, requestId);
+  const db = createSqlExecutor(env.PLATFORM_DB);
+  const jobs = createJobsRepository(db);
+  const job = await jobs.getJob(c.orgId, c.jobId);
+  if (!job || job.projectId !== c.projectId || job.deletedAt) return fail("not_found", "No such job.", 404, requestId);
+  const ring = kekRingFromEnv(env as unknown as Record<string, unknown>);
+  if (!ring) return fail("unavailable", "Job secrets are not configured on this deployment (VAULT_KEK_V1).", 503, requestId);
+  const vault = createVault(createAgentsRepository(db), ring);
+  if (c.value === null) {
+    const ref = await jobs.removeSecret(c.jobId, c.name);
+    if (!ref) return fail("not_found", `No secret named ${c.name}.`, 404, requestId);
+    await vault.remove(c.orgId, ref);
+    return ok({ name: c.name, deleted: true }, requestId);
+  }
+  const existing = await jobs.listSecrets(c.jobId);
+  if (!existing.some((s) => s.name === c.name) && existing.length >= JOB_MAX_SECRETS) {
+    return fail("conflict", `A job has at most ${JOB_MAX_SECRETS} secrets.`, 409, requestId);
+  }
+  const ref = await vault.put(c.orgId, "tool_key", c.value);
+  const { previousRef } = await jobs.putSecret(c.jobId, c.name, ref, c.by);
+  if (previousRef) await vault.remove(c.orgId, previousRef);
+  const row = (await jobs.listSecrets(c.jobId)).find((s) => s.name === c.name)!;
+  return ok({ name: row.name, setBy: row.setBy, setAt: row.setAt }, requestId);
+}
+
+function parseSecretCall(b: Record<string, unknown>): SecretCall | null {
+  if (!isTenantId(b.orgId) || !isTenantId(b.projectId) || !isTenantId(b.jobId)) return null;
+  if (typeof b.name !== "string" || !JOB_SECRET_NAME_RE.test(b.name)) return null;
+  if (b.value !== null && (typeof b.value !== "string" || b.value.length === 0 || b.value.length > SECRET_MAX_CHARS)) return null;
+  const by = typeof b.by === "string" && b.by.length <= 200 ? b.by : "unknown";
+  return { orgId: b.orgId, projectId: b.projectId, jobId: b.jobId, name: b.name, value: b.value as string | null, by };
+}
+
 const DOORS: Record<string, string> = {
   "/internal/jobs/sync": "sync",
   "/internal/jobs/run": "run",
@@ -82,6 +136,12 @@ export default {
           },
           requestId,
         );
+      }
+      if (request.method === "POST" && pathname === "/internal/jobs/secret") {
+        const body = await readJson<Record<string, unknown>>(request);
+        const call = body ? parseSecretCall(body) : null;
+        if (!call) return invalid(requestId, { body: [`orgId, projectId, jobId, name (A-Z, 0-9, _) and value (1–${SECRET_MAX_CHARS} characters, or null) are required`] });
+        return setSecret(env, call, requestId);
       }
       const op = DOORS[pathname];
       if (request.method === "POST" && op) {

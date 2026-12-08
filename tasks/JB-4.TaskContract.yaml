@@ -8,6 +8,7 @@ spec:
   affects:
     - "packages/db/**"
     - "packages/contracts/**"
+    - "packages/agent-core/**"
     - "packages/sdk/**"
     - "apps/bots-worker/**"
     - "apps/api-edge/**"

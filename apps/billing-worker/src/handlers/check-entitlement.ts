@@ -70,6 +70,10 @@ const DEFAULT_TIER_ENTITLEMENTS: Record<string, number> = {
   "limit.datastore_agent_items": 10_000,
   "limit.datastore_stores": 10,
   "limit.datastore_writes_monthly": 100_000,
+  // agentdesk-agent-jobs (JB-4): the free tier's job limits (agent runs stay off).
+  "limit.jobs_per_agent": 3,
+  "limit.job_min_interval_minutes": 60,
+  "limit.job_fires_monthly": 1_000,
 };
 
 

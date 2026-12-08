@@ -7,4 +7,6 @@ export interface Env {
   PUBLIC_API_ORIGIN?: string;
   /** The console: links to a fire in notices and templates (console.fire_url). */
   CONSOLE_URL?: string;
+  /** Runtime secret: the vault key a job's secrets are sealed with (JB-4). */
+  VAULT_KEK_V1?: string;
 }

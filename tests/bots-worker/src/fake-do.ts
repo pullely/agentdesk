@@ -20,6 +20,9 @@ export function fakeState() {
         alarm = t;
       },
       getAlarm: async () => alarm,
+      deleteAlarm: async () => {
+        alarm = null;
+      },
       // storage.transactionSync: the callback's SQL commits together or not at all.
       transactionSync<T>(fn: () => T): T {
         db.exec("BEGIN");

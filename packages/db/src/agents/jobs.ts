@@ -2,8 +2,9 @@ import type { SqlExecutor, SqlRow } from "../d1/executor.js";
 
 // agentdesk-agent-jobs JB-3 — the jobs catalog and history in D1 (design §4,
 // §9). D1 owns a job's definition (spec, spec_version) and its fires; the
-// agent's AgentJobs Durable Object owns timing. This file is what the DO and
-// the minute sweeper read and write; JB-4 adds the API's side.
+// agent's AgentJobs Durable Object owns timing. The DO and the minute
+// sweeper read and write the schedule and the fires; the API (JB-4) writes
+// the definition, with spec_version as the If-Match version.
 
 /** Fire history kept per job: 30 days, or the newest 1,000. */
 export const FIRES_KEEP_MS = 30 * 24 * 3600 * 1000;
@@ -109,6 +110,56 @@ export const mapFire = (r: SqlRow): FireRow => ({
   error: s(r.error),
   by: s(r.by),
 });
+
+export interface JobSecretRow {
+  jobId: string;
+  name: string;
+  vaultRef: string;
+  setBy: string;
+  setAt: string;
+}
+
+const mapSecret = (r: SqlRow): JobSecretRow => ({
+  jobId: String(r.job_id),
+  name: String(r.name),
+  vaultRef: String(r.vault_ref),
+  setBy: String(r.set_by),
+  setAt: String(r.set_at),
+});
+
+export interface NewJob {
+  id: string;
+  orgId: string;
+  projectId: string;
+  name: string;
+  description: string | null;
+  enabled: boolean;
+  tz: string;
+  /** The JSON spec. */
+  spec: string;
+  hasPrompt: boolean;
+  hasStore: boolean;
+  createdBy: string;
+}
+
+export interface JobChange {
+  name?: string;
+  description?: string | null;
+  enabled?: boolean;
+  tz?: string;
+  spec?: string;
+  hasPrompt?: boolean;
+  hasStore?: boolean;
+  pausedReason?: string | null;
+}
+
+/** Why a change was not made: no such job, a stale If-Match, or a taken name. */
+export type JobWriteRefusal = "not_found" | "version" | "name_taken";
+
+/** The metering metric a fire that ran is counted under (design §8). */
+export const JOB_FIRES_METRIC = "job_fires";
+
+const isUnique = (e: unknown) => /UNIQUE constraint/i.test(String((e as { message?: unknown } | null)?.message ?? ""));
 
 export interface NewFire {
   id: string;
@@ -247,6 +298,108 @@ export function createJobsRepository(db: SqlExecutor) {
         [jobId, since, exceptFireId],
       );
       return rows.length > 0;
+    },
+
+    /** A new job, version 1; "name_taken" if the agent has a live job by that name. */
+    async createJob(j: NewJob): Promise<JobRow | "name_taken"> {
+      try {
+        await db.execute(
+          `INSERT INTO agent_jobs (id, org_id, project_id, name, description, enabled, tz, spec, spec_version, has_prompt, has_store, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1, $9, $10, $11, $11)`,
+          [j.id, j.orgId, j.projectId, j.name, j.description, j.enabled ? 1 : 0, j.tz, j.spec, j.hasPrompt ? 1 : 0, j.hasStore ? 1 : 0, j.createdBy],
+        );
+      } catch (e) {
+        if (isUnique(e)) return "name_taken";
+        throw e;
+      }
+      return (await this.getJob(j.orgId, j.id))!;
+    },
+
+    /**
+     * Change a live job and bump spec_version. With `expected` the change is
+     * made only at that version (If-Match); a pause or resume is a change too,
+     * so the DO hears of it with a newer version.
+     */
+    async updateJob(orgId: string, jobId: string, expected: number | null, c: JobChange, updatedBy: string): Promise<JobRow | JobWriteRefusal> {
+      const sets: string[] = [];
+      const params: unknown[] = [jobId, orgId, expected, updatedBy];
+      const set = (col: string, v: unknown) => {
+        params.push(v);
+        sets.push(`${col} = $${params.length}`);
+      };
+      if (c.name !== undefined) set("name", c.name);
+      if (c.description !== undefined) set("description", c.description);
+      if (c.enabled !== undefined) set("enabled", c.enabled ? 1 : 0);
+      if (c.tz !== undefined) set("tz", c.tz);
+      if (c.spec !== undefined) set("spec", c.spec);
+      if (c.hasPrompt !== undefined) set("has_prompt", c.hasPrompt ? 1 : 0);
+      if (c.hasStore !== undefined) set("has_store", c.hasStore ? 1 : 0);
+      if (c.pausedReason !== undefined) set("paused_reason", c.pausedReason);
+      let changed: number;
+      try {
+        const { rows } = await db.execute(
+          `UPDATE agent_jobs SET ${[...sets, "spec_version = spec_version + 1", "updated_by = $4", "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')"].join(", ")}
+           WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL AND ($3 IS NULL OR spec_version = $3) RETURNING id`,
+          params,
+        );
+        changed = rows.length;
+      } catch (e) {
+        if (isUnique(e)) return "name_taken";
+        throw e;
+      }
+      const row = await this.getJob(orgId, jobId);
+      if (!row || row.deletedAt) return "not_found";
+      return changed ? row : "version";
+    },
+
+    /** Soft-delete: hidden at once, with a newer version for the DO's tombstone. */
+    async deleteJob(orgId: string, jobId: string, expected: number | null, deletedBy: string): Promise<JobRow | JobWriteRefusal> {
+      const { rows } = await db.execute(
+        `UPDATE agent_jobs SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), enabled = 0, next_at = NULL, spec_version = spec_version + 1, updated_by = $4, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         WHERE id = $1 AND org_id = $2 AND deleted_at IS NULL AND ($3 IS NULL OR spec_version = $3) RETURNING id`,
+        [jobId, orgId, expected, deletedBy],
+      );
+      const row = await this.getJob(orgId, jobId);
+      if (!row || (row.deletedAt && !rows.length)) return "not_found";
+      return rows.length ? row : "version";
+    },
+
+    /** An agent's live jobs (limit.jobs_per_agent). */
+    async countJobs(orgId: string, projectId: string): Promise<number> {
+      const { rows } = await db.execute(`SELECT COUNT(*) AS n FROM agent_jobs WHERE org_id = $1 AND project_id = $2 AND deleted_at IS NULL`, [orgId, projectId]);
+      return Number(rows[0]?.n ?? 0);
+    },
+
+    /** A job's secrets: names and who set them; the values stay in the vault. */
+    async listSecrets(jobId: string): Promise<JobSecretRow[]> {
+      const { rows } = await db.execute(`SELECT * FROM agent_job_secrets WHERE job_id = $1 ORDER BY name`, [jobId]);
+      return rows.map(mapSecret);
+    },
+
+    /** Name a secret's vault entry; returns the entry it replaced, to remove. */
+    async putSecret(jobId: string, name: string, vaultRef: string, setBy: string): Promise<{ previousRef: string | null }> {
+      const { rows } = await db.execute(`SELECT vault_ref FROM agent_job_secrets WHERE job_id = $1 AND name = $2`, [jobId, name]);
+      await db.execute(
+        `INSERT INTO agent_job_secrets (job_id, name, vault_ref, set_by, set_at) VALUES ($1, $2, $3, $4, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         ON CONFLICT (job_id, name) DO UPDATE SET vault_ref = excluded.vault_ref, set_by = excluded.set_by, set_at = excluded.set_at`,
+        [jobId, name, vaultRef, setBy],
+      );
+      return { previousRef: rows[0] ? String(rows[0].vault_ref) : null };
+    },
+
+    /** Forget a secret; returns its vault entry to remove, or null if there was none. */
+    async removeSecret(jobId: string, name: string): Promise<string | null> {
+      const { rows } = await db.execute(`DELETE FROM agent_job_secrets WHERE job_id = $1 AND name = $2 RETURNING vault_ref`, [jobId, name]);
+      return rows[0] ? String(rows[0].vault_ref) : null;
+    },
+
+    /** The org's fires that ran since `since` (limit.job_fires_monthly), from metering. */
+    async firesSince(orgId: string, since: string): Promise<number> {
+      const { rows } = await db.execute(
+        `SELECT COALESCE(SUM(quantity), 0) AS n FROM metering_usage_records WHERE org_id = $1 AND metric = $2 AND recorded_at >= $3`,
+        [orgId, JOB_FIRES_METRIC, since],
+      );
+      return Number(rows[0]?.n ?? 0);
     },
 
     /** History retention for one job: older than 30 days, or past the newest 1,000. */

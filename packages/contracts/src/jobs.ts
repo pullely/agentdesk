@@ -149,8 +149,11 @@ export interface JobEventFact {
   [k: string]: unknown;
 }
 
+/** A job as the API returns it (JB-4). A viewer's spec hides bodies, header values and prompts. */
 export interface Job {
+  /** job_… */
   id: string;
+  /** The agent: prj_… */
   projectId: string;
   name: string;
   description: string | null;
@@ -170,7 +173,9 @@ export interface Job {
   updatedAt: string;
 }
 
+/** One fire as the API returns it; a viewer sees no events, response or captured values. */
 export interface JobFire {
+  /** jf_… */
   id: string;
   jobId: string;
   reason: JobFireReason;
@@ -183,10 +188,13 @@ export interface JobFire {
   startedAt: string;
   endedAt: string | null;
   httpStatus: number | null;
+  durationMs: number | null;
   responseExcerpt: string | null;
   captured: Record<string, unknown> | null;
   runId: string | null;
   error: string | null;
+  /** Who asked, for Run now: user:<id>, mcp:… ; null for a schedule. */
+  by: string | null;
 }
 
 export interface CreateJobRequest {
@@ -211,8 +219,32 @@ export interface JobPreview {
   tz: string;
   /** The next five fire times, UTC and local, with the labels due. */
   next: Array<{ at: string; local: string; labels: string[] }>;
-  /** The request a sample fire would send; secrets as ‹secret NAME›. */
+  /** The request a sample fire would send; secrets as ‹secret NAME›. Null for a viewer or a non-http action. */
   request: { method: string; url: string; headers: Record<string, string>; body: string | null } | null;
+  /** The secret names the action's headers use. */
+  secrets: string[];
+  /** Why the sample request could not be rendered (a template error), if it could not. */
+  error?: string;
+}
+
+/** The plan's job limits (design §8); null = no limit. */
+export interface JobPlanLimits {
+  jobsPerAgent: number | null;
+  minIntervalMinutes: number | null;
+  firesMonthly: number | null;
+  agentRuns: boolean;
+}
+
+/** A job secret as the API shows it: never its value. */
+export interface JobSecret {
+  name: string;
+  setBy: string;
+  setAt: string;
+}
+
+/** What Run now answers: the fire it started or recorded. */
+export interface JobRunResult {
+  fire: { id: string; jobId: string; reason: JobFireReason; slot: string; labels: string[]; dryRun: boolean; outcome: JobFireOutcome; error: string | null } | null;
 }
 
 /** The plan entitlements jobs read (design §8). null = no limit. */

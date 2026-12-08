@@ -9,6 +9,18 @@ Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots). Reached only t
 - cloudflare-d1 (PLATFORM_DB: bots_*, connectors_grants, agent_runs)
 - membership-worker, policy-worker (authorization)
 - agent-runtime-worker (AGENT_RUNTIME: the playground)
+- jobs-worker (JOBS_WORKER: an agent's jobs — sync, Run now, secrets; agentdesk-agent-jobs JB-4)
+- billing-worker (BILLING_WORKER: datastore and job limits)
+
+## Jobs (JB-4)
+
+`/v1/organizations/{org}/projects/{prj}/jobs` — list and create;
+`…/jobs:preview` for an unsaved spec; `…/jobs/{job}` get, `PATCH` and
+`DELETE` with `If-Match: <specVersion>`; `…/jobs/{job}:run|:pause|:resume|:preview`;
+`PUT|DELETE …/jobs/{job}/secrets/{NAME}`; `GET …/jobs/{job}/fires`. Reading is
+`run.read` (a viewer sees no bodies, header values or responses); the rest is
+`bot.config.write`. Limits: `limit.jobs_per_agent`,
+`limit.job_min_interval_minutes`, `limit.job_agent_runs`.
 
 ## Depended on by
 
