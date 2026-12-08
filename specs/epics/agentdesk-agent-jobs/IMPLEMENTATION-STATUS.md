@@ -6,7 +6,7 @@ As-built ≠ intent. This file records what actually shipped.
 |---|---|---|
 | JB0 — the spec | ✅ Merged | JB-1 |
 | JB1 — schedules that call a URL | ✅ Shipped to stage and prod | JB-2 #80, JB-3 #81, JB-4 #82, JB-5 #83 |
-| JB2 — the console and MCP | ✅ Shipped to stage and prod | JB-6 #84, JB-7 #85, JB-8 (this PR) |
+| JB2 — the console and MCP | ✅ Shipped to stage and prod | JB-6 #84, JB-7 #85, JB-8 #86 |
 | JB3 — event triggers | ⚪ Not started | JB-9, JB-10 |
 | JB4 — unattended agent runs | ⚪ Not started | JB-11, JB-12 |
 | JB5 — docs and status | ⚪ Not started | JB-13 |
