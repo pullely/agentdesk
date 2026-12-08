@@ -144,6 +144,11 @@ no-op that re-verifies.
 
 ## Setting the domain later
 
+> **Done for this product (AD-49):** the domain is `desky.work` — console
+> `stage.desky.work` / `app.desky.work`, API `api-stage.desky.work` /
+> `api.desky.work`, mail from `no-reply@mail.desky.work`. The steps below
+> stay as the record of how.
+
 The product runs on workers.dev from its first deploy; a domain is an
 owner's step after it. Wherever the domain goes, this repository says
 `agentdesk.example.com` — for a product built without one, the reserved

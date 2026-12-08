@@ -46,7 +46,7 @@
         "GITHUB_OAUTH_CLIENT_ID": "Ov23liKBsjAqJJsmBavV",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.agentdesk.example.com,https://agentdesk-web-console-next-stage.openproduct.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.desky.work,https://agentdesk-web-console-next-stage.openproduct.workers.dev",
         "SOLO_MODE": "false"
       },
       "d1_databases": [
@@ -78,7 +78,7 @@
         "GITHUB_OAUTH_CLIENT_ID": "Ov23lilp2aoyeBDVU8Vc",
         "GOOGLE_OAUTH_CLIENT_ID": "441163126775-7fabhvpbl9tsga921rklpdlde7mduq34.apps.googleusercontent.com",
         "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://prod.agentdesk.example.com,https://agentdesk-web-console-next-prod.openproduct.workers.dev",
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://app.desky.work,https://agentdesk-web-console-next-prod.openproduct.workers.dev",
         "SOLO_MODE": "false"
       },
       "d1_databases": [
