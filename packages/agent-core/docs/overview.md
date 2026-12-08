@@ -1,8 +1,8 @@
 # agent-core
 
-The agent loop agentdesk's runtime and playground share: the ported ai-slackbot loop, the OPA policy WASM, the model router, built-in tools, Slack signatures and the SSRF guard
+The agent loop Desky's runtime and playground share: the ported ai-slackbot loop, the OPA policy WASM, the model router, built-in tools, Slack signatures and the SSRF guard
 
-Part of agentdesk's AI agent bots (specs/epics/agentdesk-agent-bots). A workspace package built by the turbo pipeline; it deploys nothing on its own.
+Part of Desky's AI agent bots (specs/epics/agentdesk-agent-bots). A workspace package built by the turbo pipeline; it deploys nothing on its own.
 
 ## Depends on
 

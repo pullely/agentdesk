@@ -376,7 +376,7 @@ function Inner({ orgId }: { orgId: string }) {
           {mcp.auth === "bearer" ? <Field label="Bearer token" type="password" value={mcp.token} onChange={(v) => setMcp({ ...mcp, token: v })} /> : null}
           {mcp.auth === "oauth" ? <p className="text-xs text-muted-foreground">You'll sign in to the provider once; every agent granted its tools acts with that authorization.</p> : null}
           {mcp.auth === "user-oauth" ? (
-            <p className="text-xs text-muted-foreground">You'll sign in once so agentdesk can list the tools. In Slack, each person connects their own account the first time an agent needs it, and the agent acts as them.</p>
+            <p className="text-xs text-muted-foreground">You'll sign in once so Desky can list the tools. In Slack, each person connects their own account the first time an agent needs it, and the agent acts as them.</p>
           ) : null}
           <Button onClick={addConnector} disabled={!mcp.name || !mcp.url || (mcp.auth === "bearer" && !mcp.token.trim()) || savingMcp}>
             {savingMcp ? "Connecting…" : mcp.auth === "oauth" || mcp.auth === "user-oauth" ? "Add and authorize" : "Add connector"}

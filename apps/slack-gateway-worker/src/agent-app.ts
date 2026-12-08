@@ -43,7 +43,7 @@ export function agentManifest(env: Env, request: Request, a: { publicId: string;
   return {
     display_information: {
       name,
-      description: (a.description || `${name}, an agent built in agentdesk.`).slice(0, 139),
+      description: (a.description || `${name}, an agent built in Desky.`).slice(0, 139),
       background_color: "#13293d",
     },
     features: {
@@ -241,7 +241,7 @@ export async function handleAgentApp(request: Request, env: Env, requestId: stri
 }
 
 const page = (msg: string, status = 200) =>
-  new Response(`<!doctype html><meta charset="utf-8"><title>agentdesk</title><p style="font-family:Lato,system-ui">${msg}</p>`, {
+  new Response(`<!doctype html><meta charset="utf-8"><title>Desky</title><p style="font-family:Lato,system-ui">${msg}</p>`, {
     status,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   });
@@ -249,19 +249,19 @@ const page = (msg: string, status = 200) =>
 /** GET /slack/apps/{agent}/oauth/callback — the agent's own app installed in a workspace. */
 export async function handleAgentAppCallback(request: Request, env: Env, agentPublicId: string): Promise<Response> {
   const url = new URL(request.url);
-  if (!env.OAUTH_STATE_SECRET || !env.PLATFORM_DB) return page("Slack is not configured for agentdesk yet.", 503);
+  if (!env.OAUTH_STATE_SECRET || !env.PLATFORM_DB) return page("Slack is not configured for Desky yet.", 503);
   const state = await verifyState(env.OAUTH_STATE_SECRET, url.searchParams.get("state") ?? "");
   // The state is ours, signed: the org, the agent and the app come from it,
   // never from the redirect. The path must name the same agent.
-  if (!state?.projectId || !state.apiAppId || toPublicId("prj", state.projectId) !== agentPublicId) return page("This install link expired or was tampered with. Start again from agentdesk.", 400);
+  if (!state?.projectId || !state.apiAppId || toPublicId("prj", state.projectId) !== agentPublicId) return page("This install link expired or was tampered with. Start again from Desky.", 400);
   const code = url.searchParams.get("code");
   if (!code) return page("Slack did not complete the install.", 400);
   const repo = createAgentsRepository(createSqlExecutor(env.PLATFORM_DB));
   const ring = kekRingFromEnv(env as unknown as Record<string, unknown>);
-  if (!ring) return page("agentdesk's vault is not configured.", 503);
+  if (!ring) return page("Desky's vault is not configured.", 503);
   const vault = createVault(repo, ring);
   const app = await repo.getAgentApp(state.orgId, state.projectId);
-  if (!app || app.apiAppId !== state.apiAppId) return page("This agent's Slack app was removed. Start again from agentdesk.", 400);
+  if (!app || app.apiAppId !== state.apiAppId) return page("This agent's Slack app was removed. Start again from Desky.", 400);
   const clientSecret = await vault.get(state.orgId, app.clientSecretId);
   if (!clientSecret) return page("This agent's Slack app is missing its credentials.", 500);
   const res = await fetch(`${slackApi(env)}oauth.v2.access`, {
@@ -272,7 +272,7 @@ export async function handleAgentAppCallback(request: Request, env: Env, agentPu
   const o = (await res.json().catch(() => ({}))) as { ok?: boolean; app_id?: string; access_token?: string; bot_user_id?: string; scope?: string; team?: { id?: string; name?: string }; enterprise?: { id?: string } | null };
   if (!o.ok || o.app_id !== app.apiAppId || !o.access_token || !o.team?.id) return page("Slack refused the install.", 400);
   const existing = await repo.getInstallation(app.apiAppId, o.team.id);
-  if (existing && existing.orgId !== state.orgId && existing.status === "active") return page("This Slack workspace is already connected to another agentdesk organization.", 409);
+  if (existing && existing.orgId !== state.orgId && existing.status === "active") return page("This Slack workspace is already connected to another Desky organization.", 409);
   const tokenId = await vault.put(state.orgId, "slack_bot_token", o.access_token);
   if (existing?.botTokenSecretId) await vault.remove(state.orgId, existing.botTokenSecretId);
   await repo.upsertInstallation({

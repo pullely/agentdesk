@@ -113,7 +113,7 @@ async function asPerson<T = unknown>(env: Env, ctx: Ctx, method: string, path: s
   if (!res.ok) {
     const d = out?.error?.details;
     const details = d && typeof d === "object" && Object.keys(d).length ? ` ${JSON.stringify(d)}` : "";
-    throw new ToolError(`${out?.error?.message ?? `agentdesk answered ${res.status}`}${details}`);
+    throw new ToolError(`${out?.error?.message ?? `Desky answered ${res.status}`}${details}`);
   }
   return out?.data as T;
 }

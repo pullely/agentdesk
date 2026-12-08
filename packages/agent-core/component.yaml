@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: agent-core
-  description: "The agent loop agentdesk's runtime and playground share: the ported ai-slackbot loop, the OPA policy WASM, the model router, built-in tools, Slack signatures and the SSRF guard"
+  description: "The agent loop Desky's runtime and playground share: the ported ai-slackbot loop, the OPA policy WASM, the model router, built-in tools, Slack signatures and the SSRF guard"
 spec:
   type: turbo-package
   lifecycle: production

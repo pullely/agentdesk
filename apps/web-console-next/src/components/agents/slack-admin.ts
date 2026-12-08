@@ -19,7 +19,7 @@ export function managementView(a: SlackAdmin): ManagementView {
     const name = a.managementChannel.name ? `#${a.managementChannel.name}` : a.managementChannel.channelId;
     return { channel: `Admin requests go to ${name} (private).`, action: null, mine };
   }
-  if (a.needsReinstall) return { channel: "No management channel yet: reinstall the Slack app to let agentdesk create a private one.", action: "reinstall", mine };
+  if (a.needsReinstall) return { channel: "No management channel yet: reinstall the Slack app to let Desky create a private one.", action: "reinstall", mine };
   return { channel: "No management channel yet.", action: a.isAdmin ? "create" : null, mine };
 }
 

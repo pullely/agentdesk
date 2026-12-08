@@ -235,6 +235,29 @@ per agent).
   (`API_CUSTOM_DOMAIN`, as orun-cloud does). workers.dev hostnames keep
   serving, so Slack event URLs, OAuth callbacks and `PUBLIC_API_ORIGIN` are
   unchanged; moving them to `api.desky.work` is a later step.
+## AD-50 — the product is called Desky
+
+The name people read is now **Desky**: console copy and its default product
+name (page title "Desky Console", manifest), Slack copy (the generated shared
+and per-agent app manifests, the management channel's welcome, the link,
+quota and failure notices, the install pages), the MCP server's
+`serverInfo.name`, its instructions and tool descriptions, the connectors'
+OAuth `client_name` and MCP `clientInfo`, the platform preamble ("running
+inside Desky"), the CLI's `PRODUCT_NAME`, READMEs, component descriptions
+and the user, operator and jobs guides. `.rebrand/values.json` `productname`
+is `Desky`.
+
+Unchanged on purpose: every identifier — Worker, D1, KV and AI Gateway
+names, `@saas/*` packages, the SDK class `Agentdesk` and `AgentdeskError`,
+the `agentdesk` CLI binary, keychain service and config dir, env vars,
+`x-agentdesk-*` headers, the `agentdesk-jobs/1` and `Agentdesk-Webhooks/1.0`
+user agents, Slack `action_id`s and `block_id`s, storage prefixes, the
+`agentdesk-admins` channel name, migrations, and the epic directories.
+Deployed copy follows the wrangler vars: the console's `CONSOLE_PRODUCT_NAME`
+is `Desky` here, and notifications' `EMAIL_FROM_NAME` became `Desky` in AD-49.
+The console's smoke check accepts either "agentdesk Console" or "Desky
+Console" so a half-deployed fleet still passes. The live Slack apps'
+names ("agentdesk", "agentdesk (stage)") are set at api.slack.com, not here.
 
 ## Departures from the design
 

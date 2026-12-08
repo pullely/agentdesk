@@ -76,7 +76,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
     window.location.assign(r.data.installUrl);
   };
   const remove = async () => {
-    if (!window.confirm("Remove this agent's own Slack app? Its installs stop answering; the agent goes back to the shared agentdesk app. Delete the app in Slack yourself if you no longer need it.")) return;
+    if (!window.confirm("Remove this agent's own Slack app? Its installs stop answering; the agent goes back to the shared Desky app. Delete the app in Slack yourself if you no longer need it.")) return;
     const r = await wrap(() => client.agents.removeAgentSlackApp(orgId, agentId));
     if (!r.ok) return toast({ kind: "error", title: "Not removed", description: r.error.message });
     own.reload();
@@ -91,7 +91,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
     <Card>
       <CardHeader>
         <CardTitle>Its own Slack app</CardTitle>
-        <CardDescription>Its own @handle, avatar and DMs, instead of answering through the shared agentdesk app.</CardDescription>
+        <CardDescription>Its own @handle, avatar and DMs, instead of answering through the shared Desky app.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         {own.loading ? <p className="text-muted-foreground">Loading…</p> : null}
@@ -99,7 +99,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
         {app ? (
           <div className="space-y-3">
             <p>
-              App <span className="font-mono">{app.apiAppId}</span> · created {app.createdVia === "config_token" ? "by agentdesk" : "by hand"}
+              App <span className="font-mono">{app.apiAppId}</span> · created {app.createdVia === "config_token" ? "by Desky" : "by hand"}
             </p>
             {app.installs.length ? (
               <ul className="list-disc pl-5">
@@ -119,7 +119,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
           <ol className="space-y-4">
             <li>
               <p className="font-semibold">1 · The manifest</p>
-              <p className="text-muted-foreground">agentdesk wrote it for this agent: its name, the scopes it needs, and request URLs that reach only this agent.</p>
+              <p className="text-muted-foreground">Desky wrote it for this agent: its name, the scopes it needs, and request URLs that reach only this agent.</p>
               <div className="mt-2 flex gap-2">
                 <Button variant="outline" size="sm" onClick={() => setShowManifest(!showManifest)}>{showManifest ? "Hide" : "Show"} manifest</Button>
                 <Button variant="outline" size="sm" onClick={copy}>Copy</Button>
@@ -135,7 +135,7 @@ export function OwnAppCard({ orgId, agentId }: { orgId: string; agentId: string 
               {mode === "token" ? (
                 <div className="mt-2 space-y-2">
                   <p className="text-muted-foreground">
-                    In <a className="underline" href="https://api.slack.com/apps" target="_blank" rel="noreferrer">api.slack.com/apps</a>, generate an app configuration token for your workspace and paste it here. agentdesk uses it once to create the app and does not keep it.
+                    In <a className="underline" href="https://api.slack.com/apps" target="_blank" rel="noreferrer">api.slack.com/apps</a>, generate an app configuration token for your workspace and paste it here. Desky uses it once to create the app and does not keep it.
                   </p>
                   <Input type="password" placeholder="xoxe.xoxp-…" value={token} onChange={(e) => setToken(e.target.value)} />
                   <Button onClick={create} disabled={busy || !token.trim()}>{busy ? "Creating…" : "Create the app"}</Button>

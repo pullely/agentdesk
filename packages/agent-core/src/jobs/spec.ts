@@ -204,7 +204,7 @@ function checkAction(a: JobAction): void {
     const u = checkJobUrl(fixed);
     if (!u.ok) throw new JobSpecError(u.reason, "action.url");
     for (const [name, value] of Object.entries(a.headers)) {
-      if (FORBIDDEN_HEADERS.has(name.toLowerCase())) throw new JobSpecError(`the ${name} header is set by agentdesk or not allowed`, `action.headers.${name}`);
+      if (FORBIDDEN_HEADERS.has(name.toLowerCase())) throw new JobSpecError(`the ${name} header is set by Desky or not allowed`, `action.headers.${name}`);
       tpl(value, "header", `action.headers.${name}`);
       for (const s of secretRefs(value)) {
         if (!JOB_SECRET_NAME_RE.test(s)) throw new JobSpecError(`"${s}" is not a secret name (A-Z, 0-9, _)`, `action.headers.${name}`);

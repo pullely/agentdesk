@@ -1,11 +1,11 @@
-# AGENTS.md — agentdesk
+# AGENTS.md — Desky
 
 How to work in `pullely/agentdesk`, for coding agents and
 the people running them.
 
 ## What this is
 
-agentdesk is a multi-tenant SaaS on Cloudflare alone.
+Desky is a multi-tenant SaaS on Cloudflare alone.
 `apps/api-edge` is the only public Worker; it reaches twelve bounded-context
 Workers (`apps/*-worker`: identity, membership, projects, policy, events,
 config, metering, billing, notifications, webhooks, integrations, admin)

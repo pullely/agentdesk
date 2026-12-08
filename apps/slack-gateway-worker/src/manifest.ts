@@ -6,18 +6,18 @@ import type { Env } from "./env.js";
 // (A per-bot BYO manifest generator follows in AD3.)
 export function manifest(env: Env, host: string) {
   const base = `https://${env.PUBLIC_HOST ?? host}`;
-  const name = env.ENVIRONMENT === "prod" ? "agentdesk" : `agentdesk (${env.ENVIRONMENT})`;
+  const name = env.ENVIRONMENT === "prod" ? "Desky" : `Desky (${env.ENVIRONMENT})`;
   return {
     display_information: {
       name,
-      description: "AI agents for your team, built in agentdesk.",
+      description: "AI agents for your team, built in Desky.",
       background_color: "#1f2937",
     },
     features: {
       app_home: { home_tab_enabled: false, messages_tab_enabled: true, messages_tab_read_only_enabled: false },
-      bot_user: { display_name: "agentdesk", always_online: true },
+      bot_user: { display_name: "Desky", always_online: true },
       slash_commands: [
-        { command: "/agent", url: `${base}/slack/commands`, description: "Ask one of your agentdesk bots", usage_hint: "<bot> <question> | link", should_escape: false },
+        { command: "/agent", url: `${base}/slack/commands`, description: "Ask one of your Desky bots", usage_hint: "<bot> <question> | link", should_escape: false },
       ],
     },
     oauth_config: {

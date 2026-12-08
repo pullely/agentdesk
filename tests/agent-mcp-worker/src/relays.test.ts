@@ -310,7 +310,7 @@ describe("SR-5: relays", () => {
         expect(await waitForRelays(t.sqlx, ORG, client, {}, opts)).not.toHaveProperty("handover");
         clock += 60_000;
         const handed = await waitForRelays(t.sqlx, ORG, client, {}, opts);
-        expect(handed).toMatchObject({ open: true, handover: expect.stringMatching(/Stop polling.*every 10 minutes/), loop_prompt: `check agentdesk relay ${started.value.relay} with wait, act on any answer, and continue the task` });
+        expect(handed).toMatchObject({ open: true, handover: expect.stringMatching(/Stop polling.*every 10 minutes/), loop_prompt: `check Desky relay ${started.value.relay} with wait, act on any answer, and continue the task` });
         // A check one minute later is too soon, and does not hold.
         clock += 60_000;
         const before = clock;
@@ -333,7 +333,7 @@ describe("SR-5: relays", () => {
         const key = await t.connect("Claude");
         const init = await t.rpc(key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "1" } });
         expect(init.result.capabilities.prompts).toBeDefined();
-        expect(init.result.instructions).toMatch(/use the agentdesk relay/);
+        expect(init.result.instructions).toMatch(/use the Desky relay/);
         expect((await t.rpc(key, "prompts/list")).result.prompts).toEqual([expect.objectContaining({ name: "relay" })]);
         const got = (await t.rpc(key, "prompts/get", { name: "relay", arguments: { agent: "Ops bot", channel: "C1" } })).result;
         const textOut = got.messages[0].content.text as string;

@@ -214,7 +214,7 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
   if (!v.ok) return v.response;
   const form = new URLSearchParams(raw);
   const inst = v.inst;
-  if (!inst || inst.status !== "active" || !inst.botTokenSecretId) return Response.json({ response_type: "ephemeral", text: "agentdesk is not connected to this workspace." });
+  if (!inst || inst.status !== "active" || !inst.botTokenSecretId) return Response.json({ response_type: "ephemeral", text: "Desky is not connected to this workspace." });
   const [slug, ...rest] = (form.get("text") ?? "").trim().split(/\s+/);
   // SR-2: `/agent link` links this Slack account to an agentdesk person.
   if (slug?.toLowerCase() === "link" && rest.length === 0 && form.get("user_id")) return handleLinkCommand(env, inst, form.get("user_id")!);

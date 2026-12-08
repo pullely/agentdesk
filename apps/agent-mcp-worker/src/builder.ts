@@ -41,7 +41,7 @@ export const BUILDER_TOOLS: BuilderToolDef[] = [
     name: "builder_agent_create",
     askFirst: false,
     description:
-      "Create a new agent as a draft: no tools and no channels. Optionally give it instructions, a description and a model. It does not answer anywhere until a person publishes it in the agentdesk console.",
+      "Create a new agent as a draft: no tools and no channels. Optionally give it instructions, a description and a model. It does not answer anywhere until a person publishes it in the Desky console.",
     inputSchema: schema(
       {
         name: { type: "string", maxLength: 80 },
@@ -87,7 +87,7 @@ export const BUILDER_TOOLS: BuilderToolDef[] = [
     name: "builder_tools_set",
     askFirst: true,
     description:
-      "Replace an agent's tool grants. Always asks first: the person who connected this client sees the exact change and approves it in agentdesk; check with approval_status. Takes effect in the draft (and the playground); Slack gets it when a person publishes.",
+      "Replace an agent's tool grants. Always asks first: the person who connected this client sees the exact change and approves it in Desky; check with approval_status. Takes effect in the draft (and the playground); Slack gets it when a person publishes.",
     inputSchema: schema(
       {
         ...agentArg,
@@ -172,7 +172,7 @@ async function asPerson(env: Env, ctx: Ctx, target: "bots" | "slack", method: st
   if (res.status === 404) throw new ToolError("Not found, or you cannot edit that agent.");
   if (!res.ok) {
     const details = out?.error?.details && typeof out.error.details === "object" && Object.keys(out.error.details).length ? ` ${JSON.stringify(out.error.details)}` : "";
-    throw new ToolError(`${out?.error?.message ?? `agentdesk answered ${res.status}`}${details}`);
+    throw new ToolError(`${out?.error?.message ?? `Desky answered ${res.status}`}${details}`);
   }
   return out?.data;
 }
@@ -293,7 +293,7 @@ export async function runBuilderTool(env: Env, ctx: Ctx, tool: string, args: Rec
       if (description !== undefined) await asPerson(env, ctx, "bots", "PUT", `${path}/bot`, { displayName: name, description });
       // Always written over MCP, so the draft is marked as such.
       const draft = await asPerson(env, ctx, "bots", "PUT", `${path}/bot/draft`, { ...(systemPrompt !== undefined ? { systemPrompt } : {}), ...(modelRef !== undefined ? { modelRef } : {}) });
-      return { id: created.id, name, status: "draft", draftVersion: draft?.version ?? null, next: "Grant tools with builder_tools_set and pick channels with builder_channels_set (both ask first); a person publishes it in the agentdesk console." };
+      return { id: created.id, name, status: "draft", draftVersion: draft?.version ?? null, next: "Grant tools with builder_tools_set and pick channels with builder_channels_set (both ask first); a person publishes it in the Desky console." };
     }
 
     case "builder_draft_update": {
@@ -323,7 +323,7 @@ export async function runBuilderTool(env: Env, ctx: Ctx, tool: string, args: Rec
         ...(Object.keys(params).length ? { params } : {}),
       });
       out.draft = { version: draft.version, systemPrompt: draft.systemPrompt, modelRef: draft.modelRef, params: draft.params };
-      out.note = "Saved to the draft. A person publishes it in the agentdesk console.";
+      out.note = "Saved to the draft. A person publishes it in the Desky console.";
       return out;
     }
 

@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: sdk
-  description: Runtime-agnostic TypeScript SDK for the agentdesk control plane API
+  description: Runtime-agnostic TypeScript SDK for the Desky control plane API
 spec:
   type: turbo-package
   lifecycle: production

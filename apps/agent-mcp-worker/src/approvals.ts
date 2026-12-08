@@ -162,10 +162,10 @@ export function cardBlocks(env: Env, a: Pick<McpApproval, "id" | "orgId" | "proj
       elements: [
         { type: "button", action_id: CARD_APPROVE, text: { type: "plain_text", text: "Approve" }, style: "primary", value },
         { type: "button", action_id: CARD_DENY, text: { type: "plain_text", text: "Deny" }, style: "danger", value },
-        ...(review ? [{ type: "button", action_id: "agentdesk_mcp_review", text: { type: "plain_text", text: "Review in agentdesk" }, url: review }] : []),
+        ...(review ? [{ type: "button", action_id: "agentdesk_mcp_review", text: { type: "plain_text", text: "Review in Desky" }, url: review }] : []),
       ],
     },
-    { type: "context", elements: [{ type: "mrkdwn", text: "Only the person who connected this client, or an agentdesk admin with a linked Slack account, can decide." }] },
+    { type: "context", elements: [{ type: "mrkdwn", text: "Only the person who connected this client, or a Desky admin with a linked Slack account, can decide." }] },
   ];
 }
 
@@ -193,7 +193,7 @@ async function updateApprovalCard(env: Env, db: SqlExecutor, approval: McpApprov
     const voice = await managementVoice(env, db, approval.orgId);
     if (!voice) return;
     const slackUser = await db.execute(`SELECT slack_user_id FROM slack_person_links WHERE org_id = $1 AND person_id = $2 LIMIT 1`, [approval.orgId, personSubject]);
-    const who = slackUser.rows[0] ? `<@${String(slackUser.rows[0].slack_user_id)}>` : "someone in agentdesk";
+    const who = slackUser.rows[0] ? `<@${String(slackUser.rows[0].slack_user_id)}>` : "someone in Desky";
     const failed = result && typeof result === "object" && "error" in (result as object) ? ` · it failed: ${String((result as { error: unknown }).error)}` : "";
     const outcome = approval.status === "approved" ? `✅ Approved by ${who}${failed}` : `❌ Denied by ${who}`;
     const lines = requestLines(approval);

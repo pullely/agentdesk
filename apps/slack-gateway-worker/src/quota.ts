@@ -73,5 +73,5 @@ export async function checkQuota(env: Env, repo: AgentsRepository, orgId: string
 
 export function overQuotaText(v: Extract<QuotaVerdict, { ok: false }>): string {
   const what = v.key === RUNS_KEY ? `${v.limit.toLocaleString("en-US")} agent runs` : `${v.limit.toLocaleString("en-US")} AI tokens`;
-  return `Your agentdesk plan's ${what} for this month are used up, so agents in this workspace won't answer until next month or until an admin upgrades the plan in agentdesk (Settings → Billing). You'll only see this note once this month.`;
+  return `Your Desky plan's ${what} for this month are used up, so agents in this workspace won't answer until next month or until an admin upgrades the plan in Desky (Settings → Billing). You'll only see this note once this month.`;
 }

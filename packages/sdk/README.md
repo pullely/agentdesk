@@ -1,7 +1,7 @@
 # `@saas/sdk`
 
-agentdesk TypeScript SDK — typed, dependency-free, runtime-agnostic client
-for the agentdesk control plane API.
+Desky TypeScript SDK — typed, dependency-free, runtime-agnostic client
+for the Desky control plane API.
 
 ## Install (workspace)
 

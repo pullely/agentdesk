@@ -1,8 +1,8 @@
 # agent-mcp-worker
 
-agentdesk's second door to an agent: every agent is also an MCP server. MCP clients (Claude Code, Cursor, scripts, other agents) connect to the public Streamable HTTP endpoint `POST /mcp` with an agent API key (OAuth 2.1 arrives with AD-21) and act as the agents their person granted them, only where each agent is present in Slack and only with what each agent's MCP tab allows. Authenticated routes (through api-edge) serve the MCP tab: capabilities, keys, connected clients and ask-first approvals.
+Desky's second door to an agent: every agent is also an MCP server. MCP clients (Claude Code, Cursor, scripts, other agents) connect to the public Streamable HTTP endpoint `POST /mcp` with an agent API key (OAuth 2.1 arrives with AD-21) and act as the agents their person granted them, only where each agent is present in Slack and only with what each agent's MCP tab allows. Authenticated routes (through api-edge) serve the MCP tab: capabilities, keys, connected clients and ask-first approvals.
 
-Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots, design §7).
+Part of the Desky runtime (specs/epics/agentdesk-agent-bots, design §7).
 
 ## Depends on
 

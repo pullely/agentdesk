@@ -26,7 +26,7 @@ export async function voiceFor(env: Env, repo: AgentsRepository, orgId: string, 
   const [profile, project] = await Promise.all([repo.getProfile(orgId, projectId), repo.projectInOrg(orgId, projectId)]);
   // Its avatar, else the generated one (AD-48).
   const icon = effectiveAvatarUrl(profile?.avatarUrl, env.PUBLIC_API_ORIGIN, toPublicId("prj", projectId));
-  return { token, identity: { username: profile?.displayName ?? project?.name ?? "agentdesk", ...(icon ? { icon_url: icon } : {}) } };
+  return { token, identity: { username: profile?.displayName ?? project?.name ?? "Desky", ...(icon ? { icon_url: icon } : {}) } };
 }
 
 export async function slackCall(env: Env, token: string, method: string, body: Record<string, unknown>, form = false): Promise<Record<string, unknown> & { ok: boolean; error?: string }> {

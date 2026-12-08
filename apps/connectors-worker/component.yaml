@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: connectors-worker
-  description: "agentdesk connectors: the org's remote MCP servers (URL + none/bearer), tool discovery and cache, and granted tool calls through an McpSession Durable Object"
+  description: "Desky connectors: the org's remote MCP servers (URL + none/bearer), tool discovery and cache, and granted tool calls through an McpSession Durable Object"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production

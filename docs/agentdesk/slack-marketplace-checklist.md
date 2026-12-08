@@ -1,12 +1,12 @@
-# agentdesk — Slack Marketplace submission checklist (shared app)
+# Desky — Slack Marketplace submission checklist (shared app)
 
-What the shared **agentdesk** app needs before it is submitted to the Slack
+What the shared **Desky** app needs before it is submitted to the Slack
 Marketplace, and where each item stands.
 - ✅ done.
 - 🟡 exists, needs a person's review.
 - ⬜ to do.
 
-This list was written from what agentdesk ships. Before submitting, check it against Slack's current Marketplace guidelines and review checklist: they change.
+This list was written from what Desky ships. Before submitting, check it against Slack's current Marketplace guidelines and review checklist: they change.
 
 ## The app
 
@@ -44,10 +44,10 @@ Slack reviewers ask for this table.
 
 ## Policies and pages
 
-- 🟡 **Privacy policy:** https://orunbase.com/privacy/ (Sourceplane Technologies Private Limited). It needs an agentdesk section covering Slack data, retention and deletion.
+- 🟡 **Privacy policy:** https://orunbase.com/privacy/ (Sourceplane Technologies Private Limited). It needs a Desky section covering Slack data, retention and deletion.
 - 🟡 **Terms of service:** https://orunbase.com/terms/.
 - ⬜ **Support page and support email** listed in the app.
-- ⬜ **A landing page** for agentdesk, with install instructions and screenshots.
+- ⬜ **A landing page** for Desky, with install instructions and screenshots.
 
 ## Review
 

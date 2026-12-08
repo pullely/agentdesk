@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: agent-mcp-worker
-  description: "agentdesk agents over MCP: every agent is also an MCP server — a public Streamable HTTP endpoint where clients (agent API keys, OAuth 2.1) act as the agents they were granted, and the MCP tab's capabilities, clients and approvals"
+  description: "Desky agents over MCP: every agent is also an MCP server — a public Streamable HTTP endpoint where clients (agent API keys, OAuth 2.1) act as the agents they were granted, and the MCP tab's capabilities, clients and approvals"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production

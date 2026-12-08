@@ -112,7 +112,7 @@ describe("failures, notices and the auto-pause (JB-8)", () => {
       // The first failure posted its line; the next three were in the same hour.
       expect(h.notices()).toHaveLength(1);
       expect(h.notices()[0]).toMatchObject({ channel: "GADMIN1" });
-      expect(h.notices()[0].text).toMatch(/^⚠️ \*Standup bot\* \/ `standup` failed: .*500.* · <https:\/\/console\.example\/orgs\/org_[0-9a-f]{32}\/agents\/prj_[0-9a-f]{32}\/jobs\/job_[0-9a-f]{32}\?fire=jf_[0-9a-f]{32}\|open in agentdesk>$/);
+      expect(h.notices()[0].text).toMatch(/^⚠️ \*Standup bot\* \/ `standup` failed: .*500.* · <https:\/\/console\.example\/orgs\/org_[0-9a-f]{32}\/agents\/prj_[0-9a-f]{32}\/jobs\/job_[0-9a-f]{32}\?fire=jf_[0-9a-f]{32}\|open in Desky>$/);
       expect(h.catalog().paused_reason).toBeNull();
 
       await slots(h, 1, 25);

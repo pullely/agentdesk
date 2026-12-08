@@ -10,7 +10,7 @@
 export const CLI_BIN = "agentdesk";
 
 /** Product/brand name used in human-facing CLI copy. */
-export const PRODUCT_NAME = "agentdesk";
+export const PRODUCT_NAME = "Desky";
 
 /** Default API base URL when `--api-url` is not supplied. */
 export const DEFAULT_API_URL = "https://agentdesk-api-edge-prod.openproduct.workers.dev";

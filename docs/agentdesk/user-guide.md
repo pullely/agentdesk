@@ -1,12 +1,12 @@
-# agentdesk — user guide
+# Desky — user guide
 
-agentdesk lets your team build AI agents and use them in Slack, and from any
+Desky lets your team build AI agents and use them in Slack, and from any
 MCP client. Each agent has its own instructions, model and tools. It answers
 only where you put it, and it does only what you allow.
 
 ## 1. Connect Slack (once per organization)
 
-**Connections → Slack → Add to Slack** installs the shared **agentdesk** app
+**Connections → Slack → Add to Slack** installs the shared **Desky** app
 in your workspace. Every agent in the organization can then answer through
 it, each with its own name and icon.
 
@@ -54,7 +54,7 @@ A tool set to **Ask first** pauses the agent and posts **Approve / Deny**, showi
 **Connections → Connectors** adds a remote MCP server by URL. Pick its sign-in:
 - **No sign-in**, or a **bearer token**.
 - **OAuth: one org account.** You sign in to the provider once. Every agent granted its tools acts with that authorization.
-- **OAuth: each person's account.** You sign in once so agentdesk can list the tools. In Slack, each person connects their own account the first time an agent needs it: they get a private link. The agent then acts as them.
+- **OAuth: each person's account.** You sign in once so Desky can list the tools. In Slack, each person connects their own account the first time an agent needs it: they get a private link. The agent then acts as them.
 
 If a tool's description changes, it stops being offered until you grant it again. This protects against tool poisoning.
 
@@ -63,7 +63,7 @@ If a tool's description changes, it stops being offered until you grant it again
 Every agent is also an MCP server, at `https://<your agentdesk MCP host>/mcp`.
 
 **How to connect**
-- **OAuth (recommended):** add the endpoint in your client. Your browser opens agentdesk. Pick the organization and the agents the client may act as. "All agents I can access" is off unless you turn it on.
+- **OAuth (recommended):** add the endpoint in your client. Your browser opens Desky. Pick the organization and the agents the client may act as. "All agents I can access" is off unless you turn it on.
 - **API key (headless):** the agent's **MCP → Create API key**. The key is shown once, with a ready `claude mcp add …` line.
 
 **What a client can do**, per agent, each set to **Off / Allow / Ask first**:
@@ -88,8 +88,8 @@ Every agent is also an MCP server, at `https://<your agentdesk MCP host>/mcp`.
 
 | Step | What happens |
 |---|---|
-| 1. The manifest | agentdesk generates it for this agent. |
-| 2. Create the app | Either paste a Slack **app configuration token** (agentdesk uses it once and does not keep it), or open Slack with the manifest prefilled and paste the app's credentials. |
+| 1. The manifest | Desky generates it for this agent. |
+| 2. Create the app | Either paste a Slack **app configuration token** (Desky uses it once and does not keep it), or open Slack with the manifest prefilled and paste the app's credentials. |
 | 3. Install it | Slack asks you to allow it in your workspace. |
 
 **Remove** returns the agent to the shared app.
@@ -167,7 +167,7 @@ An agent also writes at most 20 times a second, in bursts of up to 100. A write 
 
 ## 10. Jobs: when an agent acts on its own
 
-A **job** tells an agent when to act and what to do, with no system outside agentdesk keeping the clock. Use one instead of a CI cron that calls an API, a session that polls for a click, or a laptop that has to stay awake.
+A **job** tells an agent when to act and what to do, with no system outside Desky keeping the clock. Use one instead of a CI cron that calls an API, a session that polls for a click, or a laptop that has to stay awake.
 
 **The model**
 - A job belongs to one agent. It has a name (lowercase, unique per agent), a timezone, one or more **triggers**, exactly one **action**, a **policy**, and optional **params** (a JSON object its templates read as `{{params.x}}`).
@@ -188,7 +188,7 @@ A **job** tells an agent when to act and what to do, with no system outside agen
 Button and datastore triggers collect the events that arrive within `debounce_seconds` (0–300; 10 for datastore by default) and fire **once** with all of them in `fire.events`. A fire carries the facts (which key, which choice, who), never the values: the action reads the item if it needs it. A write made by the job's own agent run doesn't fire the same job again, unless the policy's `max_chain` allows it.
 
 **Actions**
-- **Call a URL** (`http`): any `https://` endpoint, with a templated body and headers. Headers can use the job's secrets as `{{secret.NAME}}`. agentdesk refuses private and internal addresses and follows no redirects. An org admin can restrict jobs to a list of hosts (the organization setting `jobs.http_allowed_hosts`). The history keeps the status, the time taken, the first 4 KB of the response with secrets removed, and up to 5 **captured** values (`$.session_url`). A captured `https://` value shows as a link.
+- **Call a URL** (`http`): any `https://` endpoint, with a templated body and headers. Headers can use the job's secrets as `{{secret.NAME}}`. Desky refuses private and internal addresses and follows no redirects. An org admin can restrict jobs to a list of hosts (the organization setting `jobs.http_allowed_hosts`). The history keeps the status, the time taken, the first 4 KB of the response with secrets removed, and up to 5 **captured** values (`$.session_url`). A captured `https://` value shows as a link.
 - **Wake a relay** (`relay`): a Claude session waiting in `wait` on its Slack thread returns at once with the job's event. If the relay has ended, the fire is recorded as **Relay closed**.
 - **Run the agent** (`agent`): the agent answers the job's prompt unattended, with its published config, tools, grants and approvals. See below.
 

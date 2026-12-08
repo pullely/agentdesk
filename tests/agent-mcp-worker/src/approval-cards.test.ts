@@ -110,7 +110,7 @@ describe("SR-3: approval cards", () => {
       expect(t.db.prepare("SELECT status FROM agent_mcp_approvals").get()).toEqual({ status: "pending" });
       expect(await t.approvals.decide({ orgId: ORG, approvalId: t.approvalId(), approved: false, personSubject: subject(CONNECTOR) })).toMatchObject({ ok: true, status: "denied" });
       // A denial edits the card too, and posts nothing.
-      expect(JSON.stringify(t.slack.find((s) => s.method === "chat.update")!.body.blocks)).toContain("❌ Denied by someone in agentdesk");
+      expect(JSON.stringify(t.slack.find((s) => s.method === "chat.update")!.body.blocks)).toContain("❌ Denied by someone in Desky");
       expect(t.slack.some((s) => s.method === "chat.postMessage" && s.body.channel === "C1")).toBe(false);
     } finally {
       t.restore();

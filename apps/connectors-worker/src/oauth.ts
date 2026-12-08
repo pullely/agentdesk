@@ -133,7 +133,7 @@ export async function register(meta: AuthServerMetadata, redirectUri: string): P
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      client_name: "agentdesk",
+      client_name: "Desky",
       redirect_uris: [redirectUri],
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],

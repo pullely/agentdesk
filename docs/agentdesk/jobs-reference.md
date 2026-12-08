@@ -1,4 +1,4 @@
-# agentdesk — jobs reference
+# Desky — jobs reference
 
 The REST API, the SDK and the MCP tools for an agent's jobs. What jobs are
 and how to use them is in the [user guide](user-guide.md#10-jobs-when-an-agent-acts-on-its-own).
@@ -36,7 +36,7 @@ Ids are public ids:
 | `store` | `store`, `prefix?`, `ops` (any of `put`, `update`, `delete`, `expire`), `where?` (≤ 3 `{path, op, value}`, the datastore's filter grammar; never matches a delete or an expiry), `debounce_seconds?` (default 10) |
 | `webhook` | none. The URL and secret come back once from the save |
 
-agentdesk gives each trigger an id (`jt_…`) on save. Send it back on update
+Desky gives each trigger an id (`jt_…`) on save. Send it back on update
 to keep the trigger; a webhook trigger keeps its secret only with its id.
 
 ### Actions
@@ -47,7 +47,7 @@ to keep the trigger; a webhook trigger keeps its secret only with its id.
 |---|---|
 | `method` | `POST` (default), `PUT`, `PATCH`, `GET`, `DELETE` |
 | `url` | `https://` only; a template may fill path and query, never the host |
-| `headers` | name → template; `{{secret.NAME}}` only here; `Host`, `Content-Length`, hop-by-hop, `User-Agent`, `Idempotency-Key` and the `X-Agentdesk-` headers agentdesk sets are refused |
+| `headers` | name → template; `{{secret.NAME}}` only here; `Host`, `Content-Length`, hop-by-hop, `User-Agent`, `Idempotency-Key` and the `X-Agentdesk-` headers Desky sets are refused |
 | `body`, `content_type` | a template; `application/json` (default) or `text/plain` |
 | `timeout_seconds` | 1–30, default 15 |
 | `success` | codes or classes, default `["2xx"]` |

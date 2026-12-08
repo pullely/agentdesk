@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: worker-kit
-  description: "Request plumbing shared by agentdesk's new Workers: envelopes, actor headers, public ids, and one fail-closed membership + policy authorize()"
+  description: "Request plumbing shared by Desky's new Workers: envelopes, actor headers, public ids, and one fail-closed membership + policy authorize()"
 spec:
   type: turbo-package
   lifecycle: production

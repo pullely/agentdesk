@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: jobs-worker
-  description: "agentdesk agent jobs: the AgentJobs Durable Object per agent (schedule, slots, leases), the internal sync, run and event doors, and the minute sweeper"
+  description: "Desky agent jobs: the AgentJobs Durable Object per agent (schedule, slots, leases), the internal sync, run and event doors, and the minute sweeper"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production

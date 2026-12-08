@@ -277,7 +277,7 @@ async function oauthCallback(request: Request, env: Env, repo: ReturnType<typeof
   const q = new URL(request.url).searchParams;
   const state = q.get("state");
   const pending = state ? await repo.takeOAuthPending(state) : null;
-  if (!pending || pending.expiresAt < Date.now()) return page("Link expired", "This authorization link has expired or was already used. Start again from agentdesk or Slack.", 400);
+  if (!pending || pending.expiresAt < Date.now()) return page("Link expired", "This authorization link has expired or was already used. Start again from Desky or Slack.", 400);
   if (q.get("error")) return page("Not connected", `The provider said: ${escapeHtml(q.get("error_description") ?? q.get("error") ?? "denied")}.`, 400);
   const code = q.get("code");
   if (!code) return page("Not connected", "The provider sent no authorization code.", 400);
@@ -312,5 +312,5 @@ async function oauthCallback(request: Request, env: Env, repo: ReturnType<typeof
   }
   await recordAudit(db, { actor, requestId, orgId: pending.orgId, type: "connector.authorized", source: "connectors-worker", subjectKind: "connector", subjectId: server.id, payload: { name: server.name } });
   if (pending.returnTo) return Response.redirect(pending.returnTo, 302);
-  return page("Connected", `${escapeHtml(server.name)} is connected to agentdesk. You can close this tab.`);
+  return page("Connected", `${escapeHtml(server.name)} is connected to Desky. You can close this tab.`);
 }

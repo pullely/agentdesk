@@ -42,7 +42,7 @@ export default {
  */
 export class McpApprovals extends WorkerEntrypoint<Env> {
   async decide(input: { orgId: string; approvalId: string; approved: boolean; personSubject: string }): Promise<Decision> {
-    if (!this.env.PLATFORM_DB) return { ok: false, code: "conflict", message: "agentdesk is not available right now." };
+    if (!this.env.PLATFORM_DB) return { ok: false, code: "conflict", message: "Desky is not available right now." };
     return decideMcpApproval(this.env, createSqlExecutor(this.env.PLATFORM_DB), { ...input, via: "slack", requestId: crypto.randomUUID() });
   }
 }
