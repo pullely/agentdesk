@@ -158,6 +158,8 @@ export type JobWriteRefusal = "not_found" | "version" | "name_taken";
 
 /** The metering metric a fire that ran is counted under (design §8). */
 export const JOB_FIRES_METRIC = "job_fires";
+/** Seconds the http action spent waiting on its targets (design §8, JB-8). */
+export const JOB_HTTP_SECONDS_METRIC = "job_http_seconds";
 
 const isUnique = (e: unknown) => /UNIQUE constraint/i.test(String((e as { message?: unknown } | null)?.message ?? ""));
 
