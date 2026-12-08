@@ -8,7 +8,8 @@ Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots, design §7).
 
 - cloudflare-d1 (agent_mcp_clients, agent_mcp_client_agents, agent_mcp_capabilities, agent_inbox, agent_mcp_approvals, agent_runs, slack_installations, slack_bindings, vault_*)
 - membership-worker, policy-worker (agent.mcp.manage; the person's access re-checked per call)
-- VAULT_KEK_V1 (runtime secret: the agent's Slack token)
+- bots-worker (builder and job tools, as the connecting person; JB-7)
+- VAULT_KEK_V1 (runtime secret: the agent's Slack token; a job secret sealed while its approval waits)
 
 ## Depended on by
 

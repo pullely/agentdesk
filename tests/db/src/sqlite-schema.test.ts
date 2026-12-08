@@ -526,6 +526,39 @@ describe("400_mcp_store_capabilities (DS-5)", () => {
   });
 });
 
+describe("450_mcp_job_capabilities (JB-7)", () => {
+  const apply = (db: DatabaseSync, dir: string) => {
+    for (const statement of splitStatements(readFileSync(join(MIGRATIONS_ROOT, dir, "up.sql"), "utf8"))) db.exec(statement);
+  };
+
+  it("keeps every existing capability row and accepts jobs.read, jobs.write and jobs.run", () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec("PRAGMA foreign_keys = ON");
+    const dirs = migrationDirs();
+    const at = dirs.indexOf("450_mcp_job_capabilities");
+    expect(at).toBeGreaterThan(0);
+    for (const dir of dirs.slice(0, at)) apply(db, dir);
+
+    const ins = db.prepare("INSERT INTO agent_mcp_capabilities (org_id, project_id, capability, mode, updated_at) VALUES (?, ?, ?, ?, ?)");
+    const rows = [
+      ["o1", "p1", "slack.post", "approve", "2026-01-02T00:00:00.000Z"],
+      ["o1", "p1", "store.write", "allow", "2026-01-03T00:00:00.000Z"],
+      ["o2", "p2", "tools.use", "off", "2026-01-04T00:00:00.000Z"],
+    ];
+    for (const r of rows) ins.run(...r);
+    expect(() => ins.run("o1", "p1", "jobs.read", "allow", "x")).toThrow(/CHECK/);
+
+    apply(db, "450_mcp_job_capabilities");
+    const after = db.prepare("SELECT org_id, project_id, capability, mode, updated_at FROM agent_mcp_capabilities ORDER BY updated_at").all();
+    expect(after.map((r: any) => [r.org_id, r.project_id, r.capability, r.mode, r.updated_at])).toEqual(rows);
+    for (const cap of ["jobs.read", "jobs.write", "jobs.run"]) ins.run("o1", "p1", cap, "off", "2026-02-01T00:00:00.000Z");
+    expect(() => ins.run("o1", "p1", "jobs.admin", "allow", "x")).toThrow(/CHECK/);
+    expect(() => ins.run("o1", "p1", "jobs.run", "sometimes", "x")).toThrow(/CHECK/);
+    expect(() => ins.run("o1", "p1", "slack.post", "allow", "x")).toThrow(/UNIQUE|PRIMARY/);
+    db.close();
+  });
+});
+
 describe("sharing a store with another agent (DS-7)", () => {
   const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
   const OTHER = "bbbbbbbb-0000-4000-8000-000000000002";

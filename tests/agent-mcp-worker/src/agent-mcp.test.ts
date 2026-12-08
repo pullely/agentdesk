@@ -107,9 +107,9 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "agentdesk" } });
     expect(init.headers.get("mcp-session-id")).toBeTruthy();
     const tools = (await rpc(env, created.key, "tools/list")).json.result.tools.map((t: any) => t.name);
-    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "prompt_status", "prompt_cancel", "approval_status", "store_list_stores", "store_get", "store_list", "store_put", "store_update", "store_delete", "store_watch", "store_unwatch", "relay_start", "relay_update", "relay_ask", "relay_end", "wait"]);
+    expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "prompt_status", "prompt_cancel", "approval_status", "store_list_stores", "store_get", "store_list", "store_put", "store_update", "store_delete", "store_watch", "store_unwatch", "job_list", "job_get", "job_fires", "job_create", "job_update", "job_delete", "job_pause", "job_resume", "job_secret_set", "job_run", "relay_start", "relay_update", "relay_ask", "relay_end", "wait"]);
     const listed = await call(env, created.key, "agent_list");
-    expect(listed.value).toEqual([{ id: AGENT, name: "Ops bot", slug: "ops", capabilities: { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow", "store.read": "allow", "store.write": "approve" } }]);
+    expect(listed.value).toEqual([{ id: AGENT, name: "Ops bot", slug: "ops", capabilities: { "slack.read": "allow", "slack.post": "approve", "agent.ask": "allow", "tools.use": "allow", "store.read": "allow", "store.write": "approve", "jobs.read": "allow", "jobs.write": "approve", "jobs.run": "approve" } }]);
     const tab = ((await (await worker.fetch(admin("GET", base), env)).json()) as any).data;
     expect(tab.clients).toEqual([expect.objectContaining({ name: "Claude Code", kind: "key", agents: [AGENT] })]);
   });

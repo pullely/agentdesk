@@ -7,6 +7,7 @@ import type { Env } from "./env.js";
 import { slackCall, voiceFor } from "./slack.js";
 import { isMcpStoreTool, runStoreTool } from "./store.js";
 import { isWatchTool, runWatchTool } from "./watches.js";
+import { isJobTool, runJobTool } from "./jobs.js";
 
 // The tools an MCP client gets, each acting as one agent and only where the
 // agent is present (design §7): its mentions, DMs and threads; the channels
@@ -260,6 +261,8 @@ export async function runTool(
         if (!env.PLATFORM_DB) throw new ToolError("The datastore is not reachable in this environment.");
         return runWatchTool(env, createSqlExecutor(env.PLATFORM_DB), orgId, client, agent.projectId, tool, args);
       }
+      // The agent's jobs (JB-7), as the connecting person: jobs.* was checked by the caller.
+      if (isJobTool(tool)) return runJobTool(env, { orgId, client }, agent, tool, args);
       // One of the agent's granted tools, through its own policy.
       const data = await runtime(env, "/internal/mcp/tool", { orgId, projectId: agent.projectId, tool, arguments: args, approved: opts.approved === true, client: client.name });
       if (data.decision === "deny") throw new ToolError(String(data.reason ?? "The agent's policy does not allow this call."));

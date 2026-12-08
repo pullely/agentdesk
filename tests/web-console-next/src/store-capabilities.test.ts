@@ -10,7 +10,7 @@ describe("the datastore over MCP in the console (DS-6)", () => {
     expect(read.label).toBe("Read the datastore");
     expect(write.label).toBe("Change the datastore");
     expect(write.hint).toMatch(/bookkeeping relay .* needs Allow/i);
-    expect(MCP_CAPS.map((c) => c.key)).toEqual(["slack.read", "slack.post", "agent.ask", "tools.use", "store.read", "store.write"]);
+    expect(MCP_CAPS.map((c) => c.key)).toEqual(["slack.read", "slack.post", "agent.ask", "tools.use", "store.read", "store.write", "jobs.read", "jobs.write", "jobs.run"]);
     // An agent saved before DS-5 has no rows: the toggles show the defaults.
     expect(capabilityMode({ "slack.read": "off" }, "store.read")).toBe("allow");
     expect(capabilityMode({}, "store.write")).toBe("approve");

@@ -408,5 +408,14 @@ export const manifest: MigrationManifest = {
       description:
         "An agent's jobs, their write-only secrets, fires and inbound webhooks (JB-3)",
     },
+    {
+      id: "450_mcp_job_capabilities",
+      context: "agents",
+      path: "450_mcp_job_capabilities/up.sql",
+      checksum:
+        "db2c0a53b137083a141cc8545a98d55c3095a09d20b72026253fb1e84f5039ad",
+      description:
+        "MCP capabilities jobs.read, jobs.write and jobs.run (JB-7)",
+    },
   ],
 };
