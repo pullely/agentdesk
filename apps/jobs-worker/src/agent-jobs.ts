@@ -1,8 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
-import { planNext, slotsBetween, type FireSummary, type JobState, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
-import { createJobsRepository, type JobsRepository } from "@saas/db/agents";
+import { planNext, slotsBetween, type FireSummary, type JobState, type JobsLimits, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
+import { createJobsRepository, JOB_FIRES_METRIC, type JobsRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
+import { createMeteringRepository } from "@saas/db/metering";
 import { runAction, type ActionResult, type FireContext } from "./actions.js";
 import type { Env } from "./env.js";
 
@@ -17,7 +18,14 @@ import type { Env } from "./env.js";
 //   inflight fire_id → job_id, lease_until    overlap and interrupted runs
 //   waiting  job_id → a fire queued behind a running one (overlap: queue)
 //   inbox    events accepted before event triggers are wired  (JB-9)
-//   meta     k → v
+//   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
+//
+// Quota (JB-4): a fire that would run is refused as skipped_quota when the
+// org has used limit.job_fires_monthly. The limits come from bots-worker on
+// every sync and run; the count is the org's job_fires in metering this UTC
+// month (read at most once a minute) plus what this DO has not flushed yet.
+// The DO flushes its count from the alarm with one idempotency key per
+// flush, as the datastore does.
 //
 // "Exactly one fire per slot": before acting, the DO inserts (job_id, slot);
 // a conflict means it already fired, so a second alarm, a restart or a
@@ -34,6 +42,8 @@ const CATCH_UP_ALL_MAX = 3;
 /** A run's lease: the action's timeout plus this. */
 const LEASE_SLACK_MS = 30_000;
 const INBOX_KEEP = 100;
+/** The org's metered fires are read again after this. */
+const USAGE_CACHE_MS = 60_000;
 
 interface JobRowDo {
   job_id: string;
@@ -80,6 +90,8 @@ export class AgentJobs extends DurableObject<Env> {
   /** The clock; tests move it. */
   clock: () => number = () => Date.now();
   private repoCache: JobsRepository | null | undefined;
+  /** The org's metered fires this month, as last read: { month, n, at }. */
+  private usage: { month: string; n: number; at: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -119,6 +131,7 @@ export class AgentJobs extends DurableObject<Env> {
   async call(req: JobsRequest & { tenant?: JobsTenant }): Promise<unknown> {
     if (!req || typeof req !== "object") throw new JobsError("invalid", "A request is an object with an op.");
     this.noteTenant(req.tenant);
+    if ("limits" in req && req.limits) this.noteLimits(req.limits);
     switch (req.op) {
       case "sync": {
         const state = this.sync(req.job);
@@ -142,6 +155,7 @@ export class AgentJobs extends DurableObject<Env> {
         }, fireId);
         await this.arm();
         await this.copyBack();
+        await this.flushFires();
         return { fire };
       }
       case "event": {
@@ -258,6 +272,7 @@ export class AgentJobs extends DurableObject<Env> {
     this.sql.exec(`DELETE FROM slots WHERE at < ?`, now - SLOTS_KEEP_MS);
     await this.arm();
     await this.copyBack();
+    await this.flushFires();
     return fired;
   }
 
@@ -315,6 +330,8 @@ export class AgentJobs extends DurableObject<Env> {
       }
       return this.record(job, fireId, f, "skipped_overlap", now, "a run of this job is still in flight");
     }
+    const over = await this.overQuota(f.dryRun);
+    if (over !== null) return this.record(job, fireId, f, "skipped_quota", now, `the organization has used its ${over} job fires this month (limit.job_fires_monthly)`);
     return this.execute(job, spec, fireId, f);
   }
 
@@ -324,6 +341,8 @@ export class AgentJobs extends DurableObject<Env> {
     this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, 1, ?)`, fireId, job.job_id, started, started + timeout + LEASE_SLACK_MS);
     const repo = this.repo();
     const tenant = this.tenant();
+    // A fire that runs is metered (job_fires); a dry run calls nothing and is not.
+    if (!f.dryRun) this.sql.exec(`INSERT INTO meta (k, v) VALUES ('unflushed_fires', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)`);
     if (repo && tenant) {
       await repo.insertFire({
         id: fireId,
@@ -448,6 +467,85 @@ export class AgentJobs extends DurableObject<Env> {
       } catch (e) {
         console.error("agent-jobs: copy back failed", e instanceof Error ? e.message : "error");
       }
+    }
+  }
+
+  // ── quota and metering (design §8) ──────────────────────
+
+  private meta(k: string): string | null {
+    const v = this.sql.exec(`SELECT v FROM meta WHERE k = ?`, k).toArray()[0]?.v;
+    return typeof v === "string" ? v : null;
+  }
+
+  private noteLimits(l: JobsLimits): void {
+    if (typeof l !== "object" || l === null) return;
+    const firesMonthly = typeof l.firesMonthly === "number" && l.firesMonthly >= 0 ? Math.floor(l.firesMonthly) : null;
+    this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('limits', ?)`, JSON.stringify({ firesMonthly }));
+  }
+
+  private limits(): JobsLimits {
+    const v = this.meta("limits");
+    return v ? (JSON.parse(v) as JobsLimits) : { firesMonthly: null };
+  }
+
+  /** The limit if this fire would go over it, else null. Dry runs are never refused. */
+  private async overQuota(dryRun: boolean): Promise<number | null> {
+    const limit = this.limits().firesMonthly;
+    if (dryRun || limit === null) return null;
+    const used = (await this.meteredThisMonth()) + Number(this.meta("unflushed_fires") ?? 0);
+    return used >= limit ? limit : null;
+  }
+
+  /** The org's job_fires in metering this UTC month, read at most once a minute. */
+  private async meteredThisMonth(): Promise<number> {
+    const now = this.clock();
+    const month = new Date(now).toISOString().slice(0, 7);
+    if (this.usage && this.usage.month === month && now - this.usage.at < USAGE_CACHE_MS) return this.usage.n;
+    const repo = this.repo();
+    const tenant = this.tenant();
+    if (!repo || !tenant) return 0;
+    try {
+      const n = await repo.firesSince(tenant.orgId, `${month}-01T00:00:00.000Z`);
+      this.usage = { month, n, at: now };
+      return n;
+    } catch (e) {
+      console.error("agent-jobs: reading the fire count failed", e instanceof Error ? e.message : "error");
+      return this.usage?.month === month ? this.usage.n : 0;
+    }
+  }
+
+  /**
+   * Write the counted fires to metering_usage_records with one idempotency
+   * key per flush (a retried flush records nothing twice). On failure the
+   * count stays for the next alarm.
+   */
+  async flushFires(): Promise<void> {
+    const fires = Number(this.meta("unflushed_fires") ?? 0);
+    const tenant = this.tenant();
+    if (!fires || !tenant || !this.env.PLATFORM_DB) return;
+    const seq = Number(this.meta("flush_seq") ?? 0) + 1;
+    try {
+      const out = await createMeteringRepository(createSqlExecutor(this.env.PLATFORM_DB)).ingestUsageBatch([
+        {
+          id: crypto.randomUUID(),
+          orgId: tenant.orgId,
+          projectId: null,
+          resourceId: tenant.projectId,
+          metric: JOB_FIRES_METRIC,
+          quantity: fires,
+          idempotencyKey: `jobs:${tenant.projectId}:${seq}`,
+          recordedAt: new Date(this.clock()),
+          metadata: { source: "jobs" },
+        },
+      ]);
+      const failed = out.ok ? out.value.results.some((r) => !r.ok && r.error.kind !== "conflict") : true;
+      if (failed) throw new Error("metering ingest failed");
+      // Subtract what was flushed: fires counted during the await stay counted.
+      this.sql.exec(`UPDATE meta SET v = CAST(MAX(CAST(v AS INTEGER) - ?, 0) AS TEXT) WHERE k = 'unflushed_fires'`, fires);
+      this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('flush_seq', ?)`, String(seq));
+      if (this.usage) this.usage.n += fires;
+    } catch (e) {
+      console.error("agent-jobs: metering flush failed", e instanceof Error ? e.message : "error");
     }
   }
 

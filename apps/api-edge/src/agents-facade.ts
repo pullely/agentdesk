@@ -22,6 +22,8 @@ const ROUTES: [RegExp, Target][] = [
   [/^\/v1\/organizations\/[^/]+\/runs(\/[^/]+)?$/, "BOTS_WORKER"],
   // DS-3: an agent's datastore — stores, items, export; DS-7: changes and shares.
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/datastore(\/[^/]+(\/(items(\/[^/]+)?|export|changes|shares(\/[^/]+)?))?)?$/, "BOTS_WORKER"],
+  // JB-4: an agent's jobs — list, create, preview; a job, its run/pause/resume/preview, secrets and fires.
+  [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/jobs(:preview|\/[^/:]+(:(run|pause|resume|preview)|\/fires|\/secrets\/[^/]+)?)?$/, "BOTS_WORKER"],
   // slack-gateway-worker (AD-5): installations, the install URL, bindings.
   [/^\/v1\/organizations\/[^/]+\/slack\/(installations(\/[^/]+)?|install-url)$/, "SLACK_GATEWAY_WORKER"],
   [/^\/v1\/organizations\/[^/]+\/projects\/[^/]+\/slack\/bindings$/, "SLACK_GATEWAY_WORKER"],

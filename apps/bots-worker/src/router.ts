@@ -20,6 +20,7 @@ import {
 } from "@saas/worker-kit";
 import { agentRoutes } from "./agents.js";
 import { datastoreRoutes } from "./datastore.js";
+import { jobsRoutes } from "./jobs.js";
 import { AVATAR_PATH, avatarRoutes, isUploadedAvatarFor, servePublicAvatar } from "./avatar.js";
 import type { Env } from "./env.js";
 import { publicGrant, publicProfile, publicRun, publicVersion } from "./mappers.js";
@@ -97,6 +98,7 @@ export async function route(request: Request, env: Env, ctx?: Pick<ExecutionCont
       ...agentRoutes(env, repo, db, actor, requestId, request),
       ...avatarRoutes(env, repo, request, requestId, gate, audit),
       ...datastoreRoutes(env, db, actor, request, requestId, gate, audit),
+      ...jobsRoutes(env, db, actor, request, requestId, gate, audit),
       [
         // Every agent's runs the actor may read (AD-16): run.read is asked per agent.
         "GET",

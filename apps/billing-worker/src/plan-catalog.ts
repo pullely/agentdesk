@@ -94,6 +94,11 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 10_000 },
       { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 10 },
       { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 100_000 },
+      // agentdesk-agent-jobs (JB-4): jobs per agent, the shortest schedule gap, fires per org a month, agent runs (design §8).
+      { entitlementKey: "limit.jobs_per_agent", valueType: "quantity", enabled: true, limitValue: 3 },
+      { entitlementKey: "limit.job_min_interval_minutes", valueType: "quantity", enabled: true, limitValue: 60 },
+      { entitlementKey: "limit.job_fires_monthly", valueType: "quantity", enabled: true, limitValue: 1_000 },
+      { entitlementKey: "limit.job_agent_runs", valueType: "boolean", enabled: false, limitValue: null },
     ],
   },
   {
@@ -120,6 +125,11 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 100_000 },
       { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 50 },
       { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 2_000_000 },
+      // agentdesk-agent-jobs (JB-4): jobs per agent, the shortest schedule gap, fires per org a month, agent runs (design §8).
+      { entitlementKey: "limit.jobs_per_agent", valueType: "quantity", enabled: true, limitValue: 20 },
+      { entitlementKey: "limit.job_min_interval_minutes", valueType: "quantity", enabled: true, limitValue: 5 },
+      { entitlementKey: "limit.job_fires_monthly", valueType: "quantity", enabled: true, limitValue: 50_000 },
+      { entitlementKey: "limit.job_agent_runs", valueType: "boolean", enabled: true, limitValue: null },
     ],
   },
   {
@@ -146,6 +156,11 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: 1_000_000 },
       { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: 200 },
       { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: 20_000_000 },
+      // agentdesk-agent-jobs (JB-4): jobs per agent, the shortest schedule gap, fires per org a month, agent runs (design §8).
+      { entitlementKey: "limit.jobs_per_agent", valueType: "quantity", enabled: true, limitValue: 100 },
+      { entitlementKey: "limit.job_min_interval_minutes", valueType: "quantity", enabled: true, limitValue: 1 },
+      { entitlementKey: "limit.job_fires_monthly", valueType: "quantity", enabled: true, limitValue: 500_000 },
+      { entitlementKey: "limit.job_agent_runs", valueType: "boolean", enabled: true, limitValue: null },
     ],
   },
   {
@@ -172,6 +187,11 @@ export const PLAN_CATALOG: PlanDefinition[] = [
       { entitlementKey: "limit.datastore_agent_items", valueType: "quantity", enabled: true, limitValue: null },
       { entitlementKey: "limit.datastore_stores", valueType: "quantity", enabled: true, limitValue: null },
       { entitlementKey: "limit.datastore_writes_monthly", valueType: "quantity", enabled: true, limitValue: null },
+      // agentdesk-agent-jobs (JB-4): jobs per agent, the shortest schedule gap, fires per org a month, agent runs (design §8).
+      { entitlementKey: "limit.jobs_per_agent", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.job_min_interval_minutes", valueType: "quantity", enabled: true, limitValue: 1 },
+      { entitlementKey: "limit.job_fires_monthly", valueType: "quantity", enabled: true, limitValue: null },
+      { entitlementKey: "limit.job_agent_runs", valueType: "boolean", enabled: true, limitValue: null },
     ],
   },
 ];

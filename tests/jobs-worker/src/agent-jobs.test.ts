@@ -234,6 +234,40 @@ describe("AgentJobs: versions, tombstones, Run now", () => {
   });
 });
 
+describe("AgentJobs: the monthly fire limit and metering (JB-4)", () => {
+  it("a scheduled fire over limit.job_fires_monthly records skipped_quota; fires are flushed to metering once per alarm", async () => {
+    const { call, at, jobs, fires, d1 } = setup("2026-12-08T10:02:30Z");
+    await call({ op: "sync", job: job("q", [{ kind: "cron", expr: "* * * * *" }]), limits: { firesMonthly: 2 } });
+    for (const t of ["10:03:01", "10:04:01", "10:05:01"]) {
+      at(`2026-12-08T${t}Z`);
+      await jobs.alarm();
+      await jobs.alarm(); // a second alarm in the same minute flushes nothing twice
+    }
+    expect(fires().map((f: Any) => f.outcome)).toEqual(["succeeded", "succeeded", "skipped_quota"]);
+    expect(fires()[2].error).toMatch(/limit\.job_fires_monthly/);
+    const metered = d1.prepare(`SELECT org_id, resource_id, metric, quantity, idempotency_key FROM metering_usage_records ORDER BY idempotency_key`).all() as Any[];
+    expect(metered).toEqual([
+      { org_id: ORG, resource_id: PRJ, metric: "job_fires", quantity: 1, idempotency_key: `jobs:${PRJ}:1` },
+      { org_id: ORG, resource_id: PRJ, metric: "job_fires", quantity: 1, idempotency_key: `jobs:${PRJ}:2` },
+    ]);
+    // A bigger plan (the next sync carries it) lets the next minute fire.
+    await call({ op: "sync", job: job("q", [{ kind: "cron", expr: "* * * * *" }]), limits: { firesMonthly: null } });
+    at("2026-12-08T10:06:01Z");
+    await jobs.alarm();
+    expect(fires().map((f: Any) => f.outcome).pop()).toBe("succeeded");
+  });
+
+  it("the limit is the org's: fires metered by its other agents count", async () => {
+    const { call, d1 } = setup();
+    d1.prepare(`INSERT INTO metering_usage_records (id, org_id, resource_id, metric, quantity, idempotency_key, recorded_at) VALUES ('m1', ?, 'prj-other', 'job_fires', 5, 'jobs:prj-other:1', '2026-12-03T00:00:00.000Z')`).run(ORG);
+    await call({ op: "sync", job: job("r", [{ kind: "cron", expr: "@daily" }]), limits: { firesMonthly: 5 } });
+    expect((await call({ op: "run", jobId: "r", by: "user:u" })).body.data.fire.outcome).toBe("skipped_quota");
+    // A dry run calls nothing and is never refused or counted.
+    expect((await call({ op: "run", jobId: "r", by: "user:u", dryRun: true })).body.data.fire.outcome).toBe("dry_run");
+    expect(d1.prepare(`SELECT COUNT(*) AS n FROM metering_usage_records`).get()).toEqual({ n: 1 });
+  });
+});
+
 describe("jobs-worker: doors and the sweeper", () => {
   function fleet(start: string) {
     const d1 = migratedDatabase();
@@ -271,6 +305,25 @@ describe("jobs-worker: doors and the sweeper", () => {
     expect((await f.post("/internal/jobs/run", { orgId: ORG, projectId: PRJ, jobId: "j", by: "user:u" })).body.data.fire.outcome).toBe("succeeded");
     expect((await f.post("/internal/jobs/sync", { projectId: PRJ })).status).toBe(422);
     expect((await f.post("/internal/jobs/nope", { orgId: ORG, projectId: PRJ })).status).toBe(404);
+  });
+
+  it("the secret door checks its input, needs the vault key, and knows only live jobs of the agent", async () => {
+    const f = fleet("2026-12-08T10:02:00Z");
+    const body = { orgId: ORG, projectId: PRJ, jobId: "j", name: "API_TOKEN", value: "v", by: "user:u" };
+    expect((await f.post("/internal/jobs/secret", { ...body, name: "lower" })).status).toBe(422);
+    expect((await f.post("/internal/jobs/secret", { ...body, value: "" })).status).toBe(422);
+    expect((await f.post("/internal/jobs/secret", { ...body, value: "x".repeat(4097) })).status).toBe(422);
+    insertCatalogRow(f.d1, "j");
+    expect((await f.post("/internal/jobs/secret", body)).status).toBe(503); // no VAULT_KEK_V1
+    (f.env as Any).VAULT_KEK_V1 = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
+    expect((await f.post("/internal/jobs/secret", { ...body, projectId: "prj-2" })).status).toBe(404);
+    const set = await f.post("/internal/jobs/secret", body);
+    expect(set.body.data).toMatchObject({ name: "API_TOKEN", setBy: "user:u" });
+    expect(JSON.stringify(set.body)).not.toContain('"v"');
+    for (let i = 0; i < 9; i++) expect((await f.post("/internal/jobs/secret", { ...body, name: `S${i}` })).status).toBe(200);
+    expect((await f.post("/internal/jobs/secret", { ...body, name: "ELEVENTH" })).status).toBe(409);
+    expect((await f.post("/internal/jobs/secret", { ...body, value: "replaced" })).status).toBe(200); // a replace is not a new one
+    expect((await f.post("/internal/jobs/secret", { ...body, value: null })).body.data).toEqual({ name: "API_TOKEN", deleted: true });
   });
 
   it("the sweeper nudges an agent whose alarm looks lost, and fires nothing itself", async () => {

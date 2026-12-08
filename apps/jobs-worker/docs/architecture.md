@@ -36,3 +36,7 @@ new `spec_version`. The DO writes fires to `agent_job_fires` and copies
 
 - `AGENT_JOBS` (Durable Object, migration `v1`), `PLATFORM_DB` (D1, stage
   and prod), the minute cron.
+- Runtime secret `VAULT_KEK_V1` (optional; JB-4): job secrets are sealed and
+  opened here, and nowhere else for jobs.
+- Called by bots-worker (`JOBS_WORKER`), which runs the access checks and
+  the plan's count and interval limits before it writes D1 and syncs.

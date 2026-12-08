@@ -54,6 +54,11 @@ spec:
     WIRING_CLOUDFLARE_D1_STAGE: "secret://ws_THJCCFJH/agentdesk/stage/WIRING_CLOUDFLARE_D1"
     WIRING_CLOUDFLARE_D1_PROD: "secret://ws_THJCCFJH/agentdesk/prod/WIRING_CLOUDFLARE_D1"
 
+  # JB-4: the vault key job secrets are sealed with; secrets-live sets it as a
+  # Worker secret. Optional: without it the secret door answers 503.
+  optionalSecretEnv:
+    VAULT_KEK_V1: "secret://ws_THJCCFJH/agentdesk/{{ .environment }}/VAULT_KEK_V1"
+
   subscribe:
     environments:
       - name: dev
@@ -86,6 +91,7 @@ spec:
     owner: sourceplane
     repo: agentdesk
 
+    runtimeSecrets: "VAULT_KEK_V1"
     turboFilter: "@saas/jobs-worker"
     wranglerConfig: wrangler.jsonc
     wranglerTemplate: wrangler.template.jsonc

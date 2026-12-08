@@ -38,6 +38,7 @@
       "^@saas/contracts/(.*)$": "<rootDir>/../../packages/contracts/src/$1.ts",
       "^@bots-worker/(.*)$": "<rootDir>/../../apps/bots-worker/src/$1.ts",
       "^@agent-runtime-worker/(.*)$": "<rootDir>/../../apps/agent-runtime-worker/src/$1.ts",
+      "^@jobs-worker/(.*)$": "<rootDir>/../../apps/jobs-worker/src/$1.ts",
       "^cloudflare:workers$": "<rootDir>/src/cf-workers-stub.ts",
       "^@saas/worker-kit$": "<rootDir>/../../packages/worker-kit/src/index.ts",
       "^@saas/agent-core/(.*)$": "<rootDir>/../../packages/agent-core/src/$1.ts",

@@ -24,5 +24,12 @@ runs this component's lane (stage, then prod). The deploy log lists
   never run twice.
 - **A job fired late with reason `catch_up`.** The platform was down at the
   slot; `catch_up` on the job's policy decides what happens to missed slots.
+- **Fires are recorded `skipped_quota`.** The org used its plan's
+  `limit.job_fires_monthly` this UTC month (metering, metric `job_fires`).
+  The DO reads the count at most once a minute and takes a new limit with
+  the next sync or Run now.
+- **Setting a secret answers 503.** `VAULT_KEK_V1` is not set on this
+  Worker: it is an optional runtime secret of the component, set by
+  `secrets-live` from the workspace's secret of that name.
 - **The console shows a job the DO does not know.** The sweeper re-syncs an
   overdue agent from D1; editing the job (a new `spec_version`) syncs it too.

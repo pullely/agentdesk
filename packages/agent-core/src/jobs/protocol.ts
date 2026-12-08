@@ -22,6 +22,12 @@ export interface SyncedJob {
   deleted?: boolean;
 }
 
+/** The plan's limits the DO applies itself (design §8); null = no limit. */
+export interface JobsLimits {
+  /** limit.job_fires_monthly, per org: a fire over it records skipped_quota. */
+  firesMonthly: number | null;
+}
+
 export interface RunJobCall {
   jobId: string;
   params?: Record<string, unknown>;
@@ -39,10 +45,10 @@ export interface JobEventCall {
 }
 
 export type JobsRequest =
-  | ({ op: "sync" } & { job: SyncedJob })
-  | ({ op: "run" } & RunJobCall)
+  | ({ op: "sync" } & { job: SyncedJob; limits?: JobsLimits })
+  | ({ op: "run" } & RunJobCall & { limits?: JobsLimits })
   | ({ op: "event" } & JobEventCall)
-  | { op: "nudge"; jobs?: SyncedJob[] }
+  | { op: "nudge"; jobs?: SyncedJob[]; limits?: JobsLimits }
   | { op: "state" };
 
 export interface FireSummary {
