@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
-import { planNext, slotsBetween, type FireSummary, type JobState, type JobsLimits, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
+import { maxAttempts, planNext, retryDelayMs, slotsBetween, type Fetcher, type FireSummary, type JobState, type JobsLimits, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
 import { createJobsRepository, JOB_FIRES_METRIC, type JobsRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
@@ -17,6 +17,7 @@ import type { Env } from "./env.js";
 //   pending  (job_id) → open debounce windows                 (JB-9)
 //   inflight fire_id → job_id, lease_until    overlap and interrupted runs
 //   waiting  job_id → a fire queued behind a running one (overlap: queue)
+//   retries  fire_id → the next attempt of a fire and when (retry, JB-5)
 //   inbox    events accepted before event triggers are wired  (JB-9)
 //   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
 //
@@ -26,6 +27,11 @@ import type { Env } from "./env.js";
 // month (read at most once a minute) plus what this DO has not flushed yet.
 // The DO flushes its count from the alarm with one idempotency key per
 // flush, as the datastore does.
+//
+// Retries (JB-5): an attempt that failed in a way the policy covers (network
+// error, timeout, 429, 5xx) waits in `retries` and the alarm runs it after
+// the backoff, with the same fire id and so the same Idempotency-Key. While
+// it waits the fire is still in flight for the overlap policy.
 //
 // "Exactly one fire per slot": before acting, the DO inserts (job_id, slot);
 // a conflict means it already fired, so a second alarm, a restart or a
@@ -89,6 +95,9 @@ export class AgentJobs extends DurableObject<Env> {
   private sql: SqlStorage;
   /** The clock; tests move it. */
   clock: () => number = () => Date.now();
+  /** The outbound fetch and DNS of the http action; tests replace them. */
+  fetcher: Fetcher = (input, init) => fetch(input, init);
+  resolver: ((host: string) => Promise<string[]>) | undefined = undefined;
   private repoCache: JobsRepository | null | undefined;
   /** The org's metered fires this month, as last read: { month, n, at }. */
   private usage: { month: string; n: number; at: number } | null = null;
@@ -105,6 +114,7 @@ export class AgentJobs extends DurableObject<Env> {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS pending (job_id TEXT PRIMARY KEY, opened_at INTEGER NOT NULL, events TEXT NOT NULL, labels TEXT NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS inflight (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, started_at INTEGER NOT NULL, attempt INTEGER NOT NULL, lease_until INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS waiting (job_id TEXT PRIMARY KEY, fire TEXT NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS retries (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, fire TEXT NOT NULL, attempt INTEGER NOT NULL, due_at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, facts TEXT NOT NULL, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
     });
@@ -258,6 +268,7 @@ export class AgentJobs extends DurableObject<Env> {
     const now = this.clock();
     const fired: FireSummary[] = [];
     await this.expireLeases(now);
+    await this.runRetries(now);
     const due = this.sql
       .exec(`SELECT * FROM jobs WHERE enabled = 1 AND deleted = 0 AND next_at IS NOT NULL AND next_at <= ? ORDER BY next_at`, now)
       .toArray() as unknown as JobRowDo[];
@@ -321,7 +332,10 @@ export class AgentJobs extends DurableObject<Env> {
 
     if (job.paused_reason && f.reason !== "manual") return this.record(job, fireId, f, "skipped_paused", now, "the job is paused");
 
-    const inflight = this.sql.exec(`SELECT fire_id FROM inflight WHERE job_id = ? AND lease_until > ?`, job.job_id, now).toArray();
+    const inflight = [
+      ...this.sql.exec(`SELECT fire_id FROM inflight WHERE job_id = ? AND lease_until > ?`, job.job_id, now).toArray(),
+      ...this.sql.exec(`SELECT fire_id FROM retries WHERE job_id = ?`, job.job_id).toArray(),
+    ];
     const overlap = spec.policy?.overlap ?? "skip";
     if (inflight.length && overlap !== "allow") {
       if (overlap === "queue" && !this.sql.exec(`SELECT job_id FROM waiting WHERE job_id = ?`, job.job_id).toArray().length) {
@@ -335,15 +349,15 @@ export class AgentJobs extends DurableObject<Env> {
     return this.execute(job, spec, fireId, f);
   }
 
-  private async execute(job: JobRowDo, spec: JobSpec, fireId: string, f: PlannedFire): Promise<FireSummary> {
+  private async execute(job: JobRowDo, spec: JobSpec, fireId: string, f: PlannedFire, attempt = 1): Promise<FireSummary> {
     const started = this.clock();
     const timeout = spec.action.kind === "http" ? spec.action.timeout_seconds * 1000 : 30_000;
-    this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, 1, ?)`, fireId, job.job_id, started, started + timeout + LEASE_SLACK_MS);
+    this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, ?, ?)`, fireId, job.job_id, started, attempt, started + timeout + LEASE_SLACK_MS);
     const repo = this.repo();
     const tenant = this.tenant();
-    // A fire that runs is metered (job_fires); a dry run calls nothing and is not.
-    if (!f.dryRun) this.sql.exec(`INSERT INTO meta (k, v) VALUES ('unflushed_fires', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)`);
-    if (repo && tenant) {
+    // A fire that runs is metered (job_fires) once, whatever its retries; a dry run calls nothing and is not.
+    if (!f.dryRun && attempt === 1) this.sql.exec(`INSERT INTO meta (k, v) VALUES ('unflushed_fires', '1') ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT)`);
+    if (repo && tenant && attempt === 1) {
       await repo.insertFire({
         id: fireId,
         orgId: tenant.orgId,
@@ -361,13 +375,30 @@ export class AgentJobs extends DurableObject<Env> {
     }
     let result: ActionResult;
     try {
-      const ctx: FireContext = { env: this.env, tenant, job: { id: job.job_id, name: job.name, tz: job.tz, spec }, fire: { id: fireId, ...f }, now: this.clock };
+      const ctx: FireContext = {
+        env: this.env,
+        tenant,
+        job: { id: job.job_id, name: job.name, tz: job.tz, spec },
+        fire: { id: fireId, ...f },
+        attempt,
+        now: this.clock,
+        fetch: this.fetcher,
+        ...(this.resolver ? { resolve: this.resolver } : {}),
+      };
       result = await runAction(ctx);
     } catch (e) {
       result = { outcome: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "the action failed" };
     }
     const ended = this.clock();
     this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, fireId);
+    const retry = spec.policy?.retry ?? "none";
+    if (result.retryable && retry !== "none" && attempt < maxAttempts(retry)) {
+      // Not finished: the next attempt waits for the alarm (design §5).
+      const due = ended + retryDelayMs(retry, attempt + 1, result.retryAfterMs ?? null);
+      this.sql.exec(`INSERT OR REPLACE INTO retries (fire_id, job_id, fire, attempt, due_at) VALUES (?, ?, ?, ?, ?)`, fireId, job.job_id, JSON.stringify(f), attempt + 1, due);
+      await repo?.noteAttempt(fireId, attempt, { httpStatus: result.httpStatus ?? null, error: result.error ?? null });
+      return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome: "running", error: result.error ?? null };
+    }
     this.noteOutcome(job.job_id, result.outcome, ended);
     if (repo) {
       await repo.finishFire(fireId, {
@@ -379,7 +410,7 @@ export class AgentJobs extends DurableObject<Env> {
         captured: result.captured ?? null,
         runId: result.runId ?? null,
         error: result.error ?? null,
-        ...(result.attempt ? { attempt: result.attempt } : {}),
+        attempt,
       });
     }
     // A fire queued behind this one (overlap: queue) runs now.
@@ -441,11 +472,30 @@ export class AgentJobs extends DurableObject<Env> {
     }
   }
 
-  /** One alarm, at the earliest next_at or lease expiry. */
+  /** Run the retries whose backoff is over (JB-5). A deleted or disabled job's retry ends the fire as failed. */
+  private async runRetries(now: number): Promise<void> {
+    const due = this.sql.exec(`SELECT * FROM retries WHERE due_at <= ? ORDER BY due_at`, now).toArray();
+    for (const r of due) {
+      const fireId = String(r.fire_id);
+      this.sql.exec(`DELETE FROM retries WHERE fire_id = ?`, fireId);
+      const job = this.job(String(r.job_id));
+      const f = JSON.parse(String(r.fire)) as PlannedFire;
+      if (!job || job.deleted || !job.enabled || (job.paused_reason && f.reason !== "manual")) {
+        const why = !job || job.deleted ? "the job was deleted" : !job.enabled ? "the job was disabled" : "the job was paused";
+        if (job) this.noteOutcome(job.job_id, "failed", now);
+        await this.repo()?.finishFire(fireId, { outcome: "failed", endedAt: iso(now)!, error: `${why} before the retry`, attempt: Number(r.attempt) - 1 });
+        continue;
+      }
+      await this.execute(job, JSON.parse(job.spec) as JobSpec, fireId, f, Number(r.attempt));
+    }
+  }
+
+  /** One alarm, at the earliest next_at, lease expiry or retry. */
   private async arm(): Promise<void> {
     const next = this.sql.exec(`SELECT MIN(next_at) AS t FROM jobs WHERE enabled = 1 AND deleted = 0`).toArray()[0]?.t as number | null | undefined;
     const lease = this.sql.exec(`SELECT MIN(lease_until) AS t FROM inflight`).toArray()[0]?.t as number | null | undefined;
-    const times = [next, lease].filter((t): t is number => typeof t === "number");
+    const retry = this.sql.exec(`SELECT MIN(due_at) AS t FROM retries`).toArray()[0]?.t as number | null | undefined;
+    const times = [next, lease, retry].filter((t): t is number => typeof t === "number");
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
   }

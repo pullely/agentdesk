@@ -31,5 +31,12 @@ runs this component's lane (stage, then prod). The deploy log lists
 - **Setting a secret answers 503.** `VAULT_KEK_V1` is not set on this
   Worker: it is an optional runtime secret of the component, set by
   `secrets-live` from the workspace's secret of that name.
+- **A fire failed before sending.** Its `error` says why: the URL, the
+  allow-list (`jobs.http_allowed_hosts`), a private address the host
+  resolves to, a secret that is not set, or `SIGNING_SECRET` missing with
+  `sign: true`. No request was made.
+- **A fire shows `running` for minutes.** It is waiting for a retry
+  (`attempt` and `http_status` show the last try); the alarm runs it after
+  the backoff.
 - **The console shows a job the DO does not know.** The sweeper re-syncs an
   overdue agent from D1; editing the job (a new `spec_version`) syncs it too.

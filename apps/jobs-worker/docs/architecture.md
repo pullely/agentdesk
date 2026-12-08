@@ -38,5 +38,9 @@ new `spec_version`. The DO writes fires to `agent_job_fires` and copies
   and prod), the minute cron.
 - Runtime secret `VAULT_KEK_V1` (optional; JB-4): job secrets are sealed and
   opened here, and nowhere else for jobs.
+- Outbound (JB-5): the http action's targets, and `cloudflare-dns.com`
+  (DNS-over-HTTPS) to check the addresses a target resolves to. It reads
+  the org's allow-list from `config_settings` and the agent's name from
+  `projects_projects` in D1.
 - Called by bots-worker (`JOBS_WORKER`), which runs the access checks and
   the plan's count and interval limits before it writes D1 and syncs.

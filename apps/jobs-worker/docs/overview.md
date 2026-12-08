@@ -24,6 +24,35 @@ is recorded `skipped_quota`. Fires that ran are metered as `job_fires`,
 flushed from the alarm with one idempotency key per flush.
 - `GET /health` — reports `jobs: true` when the DO is bound.
 
+## The http action (JB-5)
+
+A fire renders the job's request (`@saas/agent-core/jobs`, `sendHttp`)
+with its secrets from the vault and sends it with `User-Agent:
+agentdesk-jobs/1`, `X-Agentdesk-Job`, `X-Agentdesk-Fire` and
+`Idempotency-Key: <fire id>`. Before connecting it refuses:
+
+- a URL that is not `https` on port 443, or names an IP literal or an
+  internal name;
+- a host outside the org's allow-list, when the org has one: the
+  organization-scope config setting `jobs.http_allowed_hosts`, a JSON array
+  of hosts (`api.example.com`, `*.example.com`);
+- a host that resolves (DNS-over-HTTPS) to any private, loopback,
+  link-local, CGNAT, multicast, reserved or metadata address, IPv4 or IPv6.
+
+Redirects are not followed: a 3xx that is not a success code fails. With
+`sign: true` the body is signed as outgoing webhooks are
+(`X-Agentdesk-Timestamp`, `X-Agentdesk-Signature: sha256=HMAC(ts.body)`)
+with the job secret `SIGNING_SECRET`. The fire keeps the status, the time,
+the first 4 KB of the body and the captured values, with every secret value
+replaced by `‹secret NAME›`.
+
+`retry: {attempts, backoff_seconds}` allows `attempts` more tries after the
+first, on network errors, timeouts, `429` and `5xx`, after
+`backoff_seconds` doubled each time (at least the server's `Retry-After`,
+at most an hour). The alarm runs them with the same fire id, so the same
+`Idempotency-Key`; while one waits the fire is in flight for `overlap`. A
+fire is metered once whatever its attempts.
+
 The minute cron is the **sweeper**: it reads enabled jobs whose `next_at`
 is more than two minutes old from D1 and nudges their agent's DO with the
 D1 rows. It never fires anything itself.
