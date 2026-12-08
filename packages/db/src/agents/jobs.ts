@@ -402,6 +402,29 @@ export function createJobsRepository(db: SqlExecutor) {
       return Number(rows[0]?.n ?? 0);
     },
 
+    /** The agent's (project's) name, for {{agent.name}} (JB-5). */
+    async agentName(orgId: string, projectId: string): Promise<string | null> {
+      const { rows } = await db.execute(`SELECT name FROM projects_projects WHERE id = $1 AND org_id = $2`, [projectId, orgId]);
+      return rows[0] ? String(rows[0].name) : null;
+    },
+
+    /**
+     * An organization-scope setting's raw value (config_settings), such as
+     * the jobs host allow-list (JB-5). Null when unset.
+     */
+    async orgSetting(orgId: string, key: string): Promise<string | null> {
+      const { rows } = await db.execute(
+        `SELECT value FROM config_settings WHERE org_id = $1 AND scope_kind = 'organization' AND key = $2 LIMIT 1`,
+        [orgId, key],
+      );
+      return rows[0] ? String(rows[0].value) : null;
+    },
+
+    /** A fire that will be retried: its attempt so far and the last error, still running (JB-5). */
+    async noteAttempt(fireId: string, attempt: number, v: { httpStatus?: number | null; error?: string | null }): Promise<void> {
+      await db.execute(`UPDATE agent_job_fires SET attempt = $2, http_status = $3, error = $4 WHERE id = $1`, [fireId, attempt, v.httpStatus ?? null, v.error ?? null]);
+    },
+
     /** History retention for one job: older than 30 days, or past the newest 1,000. */
     async pruneFires(jobId: string, now = Date.now()): Promise<void> {
       await db.execute(`DELETE FROM agent_job_fires WHERE job_id = $1 AND started_at < $2`, [jobId, new Date(now - FIRES_KEEP_MS).toISOString()]);

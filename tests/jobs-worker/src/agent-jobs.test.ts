@@ -29,6 +29,13 @@ function setup(start = "2026-12-08T10:02:00Z") {
   const jobs = new AgentJobs(fake.state as never, env);
   let now = T(start);
   jobs.clock = () => now;
+  // The http action's target (JB-5): a public address answering 200.
+  const outbound: Array<{ url: string; init: RequestInit }> = [];
+  jobs.fetcher = async (url, init) => {
+    outbound.push({ url, init: init ?? {} });
+    return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+  };
+  jobs.resolver = async () => ["93.184.216.34"];
   const call = async (req: Record<string, unknown>) => {
     const res = await jobs.fetch(new Request("https://agent-jobs/call", { method: "POST", body: JSON.stringify({ ...req, tenant }) }));
     return { status: res.status, body: (await res.json()) as Any };
@@ -37,7 +44,7 @@ function setup(start = "2026-12-08T10:02:00Z") {
     now = T(s);
   };
   const fires = () => d1.prepare(`SELECT * FROM agent_job_fires ORDER BY started_at, id`).all() as Any[];
-  return { d1, env, jobs, fake, call, at, fires };
+  return { d1, env, jobs, fake, call, at, fires, outbound };
 }
 
 function job(id: string, triggers: unknown[], extra: { policy?: unknown; tz?: string; version?: number; pausedReason?: string | null; enabled?: boolean } = {}): SyncedJob {
@@ -282,6 +289,8 @@ describe("jobs-worker: doors and the sweeper", () => {
           if (!inst) {
             inst = new AgentJobs(fakeState().state as never, env);
             inst.clock = () => now;
+            inst.fetcher = async () => new Response("{}", { status: 200 });
+            inst.resolver = async () => ["93.184.216.34"];
             instances.set(id, inst);
           }
           return inst.fetch(new Request(url, init));

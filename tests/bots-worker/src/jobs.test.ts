@@ -49,7 +49,16 @@ function setup(opts: { allow?: (action: string) => boolean; entitlements?: Entit
     idFromName: (n: string) => n,
     get: (name: string) => ({
       fetch: (url: string, init?: RequestInit) => {
-        if (!objects.has(name)) objects.set(name, new AgentJobs(fakeState().state as never, jobsEnv));
+        if (!objects.has(name)) {
+          const o = new AgentJobs(fakeState().state as never, jobsEnv);
+          // The http action's target (JB-5): a public address answering 200.
+          o.fetcher = async (url, init) => {
+            outbound.push({ url, init: init ?? {} });
+            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+          };
+          o.resolver = async () => ["93.184.216.34"];
+          objects.set(name, o);
+        }
         return objects.get(name)!.fetch(new Request(url, init));
       },
     }),
@@ -96,6 +105,9 @@ const audits = (db: DatabaseSync) =>
     type: r.type,
     payload: JSON.parse(r.payload),
   }));
+
+/** Requests the http action sent (JB-5). */
+const outbound: Array<{ url: string; init: RequestInit }> = [];
 
 const httpAction = {
   kind: "http",
@@ -289,9 +301,17 @@ describe("jobs catalog and API (JB-4)", () => {
 
     const dry = await run({ dry_run: true });
     expect(dry.json.data.fire).toMatchObject({ outcome: "dry_run", dryRun: true });
+    expect((await call(env, "PUT", `${base}/${job.id}/secrets/API_TOKEN`, { value: "tok-quota-1234" })).status).toBe(200);
+    outbound.length = 0;
     const first = await run({ params: { greeting: "hi" } });
     expect(first.status).toBe(200);
     expect(first.json.data.fire).toMatchObject({ outcome: "succeeded", reason: "manual" });
+    // JB-5: the request went out with the secret from the vault and the fire's id as its Idempotency-Key.
+    expect(outbound).toHaveLength(1);
+    const sent = outbound[0]!.init.headers as Record<string, string>;
+    expect(sent.authorization).toBe("Bearer tok-quota-1234");
+    expect(sent["idempotency-key"]).toBe(first.json.data.fire.id);
+    expect(JSON.parse(String(outbound[0]!.init.body)).text).toMatch(/^hi — \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     expect(first.json.data.fire.id).toMatch(/^jf_[0-9a-f]{32}$/);
     // The DO flushed the fire to metering, once.
     expect(db.prepare("SELECT metric, quantity FROM metering_usage_records WHERE metric = 'job_fires'").all()).toEqual([{ metric: "job_fires", quantity: 1 }]);
