@@ -114,6 +114,10 @@
         {
           "binding": "INTEGRATIONS_WORKER",
           "service": "agentdesk-integrations-worker-stage"
+        },
+        {
+          "binding": "JOBS_WORKER",
+          "service": "agentdesk-jobs-worker-stage"
         }
       ],
       "durable_objects": {
@@ -200,6 +204,10 @@
         {
           "binding": "INTEGRATIONS_WORKER",
           "service": "agentdesk-integrations-worker-prod"
+        },
+        {
+          "binding": "JOBS_WORKER",
+          "service": "agentdesk-jobs-worker-prod"
         }
       ],
       "durable_objects": {

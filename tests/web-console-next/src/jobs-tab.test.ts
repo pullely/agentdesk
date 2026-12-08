@@ -330,3 +330,40 @@ describe("the Jobs tab (JB-6): the pieces", () => {
     expect(localTime(null, IST)).toBe("—");
   });
 });
+
+describe("the Jobs tab keeps what it does not edit (JB-10)", () => {
+  it("a job with a webhook or store trigger and a relay action is saved with them unchanged", () => {
+    const job = savedJob({
+      spec: {
+        triggers: [
+          { id: "jt_a", kind: "cron", expr: "0 9 * * *", label: "digest" },
+          { id: "jt_hook0001", kind: "webhook" },
+          { id: "jt_store001", kind: "store", store: "orders", ops: ["put"] },
+        ],
+        action: { kind: "relay", relay: "latest", text: "Fired: {{fire.reason}}" },
+        policy,
+        params: {},
+      },
+    } as Partial<Job>);
+    const form = formFromJob(job);
+    expect(form.keptTriggers).toEqual([
+      { id: "jt_hook0001", kind: "webhook" },
+      { id: "jt_store001", kind: "store", store: "orders", ops: ["put"] },
+    ]);
+    // A schedule change only: the webhook (and its secret) and the relay action stay.
+    const req = requestFromForm({ ...form, schedule: [{ id: "jt_a", expr: "0 10 * * *", label: "digest" }] });
+    if (!req.ok) throw new Error(req.message);
+    expect(req.request.triggers).toEqual([
+      { id: "jt_a", kind: "cron", expr: "0 10 * * *", label: "digest" },
+      { id: "jt_hook0001", kind: "webhook" },
+      { id: "jt_store001", kind: "store", store: "orders", ops: ["put"] },
+    ]);
+    expect(req.request.action).toEqual({ kind: "relay", relay: "latest", text: "Fired: {{fire.reason}}" });
+  });
+
+  it("an http job with cron only is unchanged", () => {
+    const form = formFromJob(savedJob());
+    expect(form.keptTriggers).toEqual([]);
+    expect(form.keptAction).toBeUndefined();
+  });
+});

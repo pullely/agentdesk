@@ -6,6 +6,7 @@ import type { Env } from "@bots-worker/env";
 import jobsWorker from "@jobs-worker/index";
 import { AgentJobs } from "@jobs-worker/agent-jobs";
 import type { Env as JobsEnv } from "@jobs-worker/env";
+import { signWebhook } from "@jobs-worker/hooks";
 import { d1Over, migratedDatabase } from "./sqlite-d1";
 import { fakeState } from "./fake-do";
 
@@ -78,7 +79,7 @@ function setup(opts: { allow?: (action: string) => boolean; entitlements?: Entit
     BILLING_WORKER: billing,
     JOBS_WORKER: jobs,
   };
-  return { env, db, objects, doorCalls };
+  return { env, db, objects, doorCalls, jobsEnv };
 }
 
 async function call(env: Env, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
@@ -335,3 +336,56 @@ async function jobsState(env: Env): Promise<any[]> {
   const res = await env.JOBS_WORKER!.fetch("https://jobs.internal/internal/jobs/state", { method: "POST", body: JSON.stringify({ orgId: ORG, projectId: PRJ }) });
   return ((await res.json()) as { data: { jobs: any[] } }).data.jobs;
 }
+
+describe("webhook triggers through the API (JB-10)", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it("a saved webhook trigger's URL and secret come back once; a signed request fires the job; :rotate gives a new secret; deleting the job forgets them", async () => {
+    const { env, db, jobsEnv } = setup();
+    const created = await call(env, "POST", base, { name: "on-deploy", triggers: [{ kind: "webhook" }], action: { kind: "http", url: "https://hooks.example.com/deployed" } });
+    expect(created.status).toBe(201);
+    const job = created.json.data;
+    const trigger = job.spec.triggers[0].id as string;
+    expect(trigger).toMatch(/^jt_/);
+    expect(created.json.data.webhooks).toEqual([{ trigger, url: expect.stringContaining(`/v1/hooks/jobs/${job.id}/${trigger}`), secret: expect.stringMatching(/^whsec_/) }]);
+    const secret = created.json.data.webhooks[0].secret as string;
+    // Never again: not on a read, not on a save that keeps the trigger.
+    const read = await call(env, "GET", `${base}/${job.id}`);
+    expect(read.text).not.toContain(secret);
+    const renamed = await call(env, "PATCH", `${base}/${job.id}`, { description: "after a deploy" }, { "if-match": String(read.json.data.specVersion) });
+    expect(renamed.text).not.toContain("whsec_");
+
+    // A request signed with it fires the job (through jobs-worker's hook door, as api-edge forwards it).
+    const ts = String(Math.floor(Date.now() / 1000));
+    const body = '{"sha":"abc123"}';
+    const hit = await jobsWorker.fetch(
+      new Request(`https://jobs.internal/internal/jobs/hook/${job.id}/${trigger}`, { method: "POST", headers: { "x-agentdesk-timestamp": ts, "x-agentdesk-signature": await signWebhook(secret, ts, body) }, body }),
+      jobsEnv,
+    );
+    expect(hit.status).toBe(202);
+    expect(db.prepare("SELECT reason, outcome FROM agent_job_fires").all()).toEqual([{ reason: "webhook", outcome: "succeeded" }]);
+
+    const rotated = await call(env, "POST", `${base}/${job.id}/triggers/${trigger}:rotate`);
+    expect(rotated.status).toBe(200);
+    expect(rotated.json.data).toMatchObject({ trigger, secret: expect.stringMatching(/^whsec_/), previousValidUntil: expect.any(String) });
+    expect(rotated.json.data.secret).not.toBe(secret);
+    expect((await call(env, "POST", `${base}/${job.id}/triggers/jt_unknown1:rotate`)).status).toBe(404);
+    expect(audits(db).map((a) => a.type)).toContain("job.webhook_rotated");
+
+    const current = await call(env, "GET", `${base}/${job.id}`);
+    expect((await call(env, "DELETE", `${base}/${job.id}`, undefined, { "if-match": String(current.json.data.specVersion) })).status).toBe(200);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM agent_job_webhooks").get()).toEqual({ n: 0 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM vault_secrets").get()).toEqual({ n: 0 });
+  });
+
+  it("a viewer cannot rotate", async () => {
+    let viewer = false;
+    const { env } = setup({ allow: (a) => !(viewer && a === "bot.config.write") });
+    const created = await call(env, "POST", base, { name: "hooked", triggers: [{ kind: "webhook" }], action: { kind: "http", url: "https://hooks.example.com/x" } });
+    const rotate = `${base}/${created.json.data.id}/triggers/${created.json.data.spec.triggers[0].id}:rotate`;
+    viewer = true;
+    expect((await call(env, "POST", rotate)).status).toBe(404);
+    viewer = false;
+    expect((await call(env, "POST", rotate)).status).toBe(200);
+  });
+});

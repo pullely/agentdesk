@@ -5,7 +5,7 @@ import type { SqlExecutor, SqlRow } from "../d1/executor.js";
 // questions are events, read in order (by `seq`) with `wait` (design §6–7).
 
 export type RelayStatus = "open" | "paused" | "stopped" | "ended";
-export type RelayEventKind = "reply" | "answer" | "control" | "reminder" | "expired" | "store";
+export type RelayEventKind = "reply" | "answer" | "control" | "reminder" | "expired" | "store" | "job";
 
 export interface Relay {
   id: string;
@@ -86,6 +86,19 @@ export function createRelaysRepository(db: SqlExecutor) {
     /** A relay of this client: never another's. */
     async getRelay(orgId: string, clientId: string, id: string): Promise<Relay | null> {
       const { rows } = await db.execute(`SELECT * FROM agent_relays WHERE org_id = $1 AND client_id = $2 AND id = $3`, [orgId, clientId, id]);
+      return rows[0] ? mapRelay(rows[0]) : null;
+    },
+    /**
+     * The most recently opened relay of this agent by a client the person
+     * granted, whatever its status (a job's `relay: "latest"`, JB-10).
+     */
+    async latestRelayOf(orgId: string, projectId: string, grantedBy: string): Promise<Relay | null> {
+      const { rows } = await db.execute(
+        `SELECT r.* FROM agent_relays r JOIN agent_mcp_clients c ON c.id = r.client_id
+         WHERE r.org_id = $1 AND r.project_id = $2 AND c.granted_by = $3 AND c.revoked_at IS NULL
+         ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`,
+        [orgId, projectId, grantedBy],
+      );
       return rows[0] ? mapRelay(rows[0]) : null;
     },
     async getRelayById(id: string): Promise<Relay | null> {

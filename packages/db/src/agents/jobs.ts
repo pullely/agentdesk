@@ -193,6 +193,24 @@ export interface FireResult {
   attempt?: number;
 }
 
+export interface JobWebhookRow {
+  triggerId: string;
+  jobId: string;
+  secretRef: string;
+  previousRef: string | null;
+  rotatedAt: string | null;
+  createdAt: string;
+}
+
+const mapWebhook = (r: SqlRow): JobWebhookRow => ({
+  triggerId: String(r.trigger_id),
+  jobId: String(r.job_id),
+  secretRef: String(r.secret_vault_ref),
+  previousRef: r.previous_ref == null ? null : String(r.previous_ref),
+  rotatedAt: r.rotated_at == null ? null : String(r.rotated_at),
+  createdAt: String(r.created_at),
+});
+
 export function createJobsRepository(db: SqlExecutor) {
   return {
     async getJob(orgId: string, jobId: string): Promise<JobRow | null> {
@@ -384,6 +402,48 @@ export function createJobsRepository(db: SqlExecutor) {
     async countJobs(orgId: string, projectId: string): Promise<number> {
       const { rows } = await db.execute(`SELECT COUNT(*) AS n FROM agent_jobs WHERE org_id = $1 AND project_id = $2 AND deleted_at IS NULL`, [orgId, projectId]);
       return Number(rows[0]?.n ?? 0);
+    },
+
+    // ── inbound webhooks (JB-10, design §2.3) ──────────────────────
+
+    /** A webhook trigger's signing secrets: the vault entries, never the values. */
+    async getWebhook(triggerId: string): Promise<JobWebhookRow | null> {
+      const { rows } = await db.execute(`SELECT * FROM agent_job_webhooks WHERE trigger_id = $1`, [triggerId]);
+      return rows[0] ? mapWebhook(rows[0]) : null;
+    },
+
+    async listWebhooks(jobId: string): Promise<JobWebhookRow[]> {
+      const { rows } = await db.execute(`SELECT * FROM agent_job_webhooks WHERE job_id = $1 ORDER BY created_at`, [jobId]);
+      return rows.map(mapWebhook);
+    },
+
+    /** A new webhook trigger's secret; false if the trigger already has one. */
+    async createWebhook(jobId: string, triggerId: string, vaultRef: string): Promise<boolean> {
+      const { rows } = await db.execute(
+        `INSERT INTO agent_job_webhooks (trigger_id, job_id, secret_vault_ref) VALUES ($1, $2, $3) ON CONFLICT (trigger_id) DO NOTHING RETURNING trigger_id`,
+        [triggerId, jobId, vaultRef],
+      );
+      return rows.length > 0;
+    },
+
+    /**
+     * Rotate: the new secret becomes current and the current one keeps
+     * working for 24 hours (previous_ref, rotated_at). Returns the entry the
+     * rotation retires (an older previous one), to remove from the vault.
+     */
+    async rotateWebhook(triggerId: string, vaultRef: string, at: string): Promise<{ retiredRef: string | null } | null> {
+      const cur = await this.getWebhook(triggerId);
+      if (!cur) return null;
+      await db.execute(`UPDATE agent_job_webhooks SET previous_ref = secret_vault_ref, secret_vault_ref = $2, rotated_at = $3 WHERE trigger_id = $1`, [triggerId, vaultRef, at]);
+      return { retiredRef: cur.previousRef };
+    },
+
+    /** Forget a webhook trigger; returns its vault entries, to remove. */
+    async deleteWebhook(triggerId: string): Promise<string[]> {
+      const cur = await this.getWebhook(triggerId);
+      if (!cur) return [];
+      await db.execute(`DELETE FROM agent_job_webhooks WHERE trigger_id = $1`, [triggerId]);
+      return [cur.secretRef, ...(cur.previousRef ? [cur.previousRef] : [])];
     },
 
     /** A job's secrets: names and who set them; the values stay in the vault. */

@@ -197,6 +197,28 @@ export interface JobFire {
   by: string | null;
 }
 
+/**
+ * A webhook trigger's URL and signing secret (JB-10, design §2.3). `secret`
+ * is set only in the answer of the save that made the trigger, or of a
+ * rotation; it is never returned again.
+ */
+export interface JobWebhookSecret {
+  /** jt_… */
+  trigger: string;
+  /** https://<api-edge>/v1/hooks/jobs/<job_…>/<jt_…> */
+  url: string;
+  secret: string | null;
+}
+
+/** POST …/jobs/{job}/triggers/{jt}:rotate — the old secret works until previousValidUntil. */
+export interface JobWebhookRotation extends JobWebhookSecret {
+  secret: string;
+  previousValidUntil: string | null;
+}
+
+/** A create or change answer: the job, and the secrets of the webhook triggers it made. */
+export type JobSaved = Job & { webhooks?: JobWebhookSecret[]; webhooksError?: string };
+
 export interface CreateJobRequest {
   name: string;
   description?: string;

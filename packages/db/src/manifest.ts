@@ -417,5 +417,14 @@ export const manifest: MigrationManifest = {
       description:
         "MCP capabilities jobs.read, jobs.write and jobs.run (JB-7)",
     },
+    {
+      id: "460_relay_job_events",
+      context: "agents",
+      path: "460_relay_job_events/up.sql",
+      checksum:
+        "c69b6d6791695a3e12bb04d0d75a7256023b761c030990b9baa7539e2ffac3e7",
+      description:
+        "Relay events of kind job: a job's relay action wakes a waiting session (JB-10)",
+    },
   ],
 };

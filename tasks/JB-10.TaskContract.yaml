@@ -9,6 +9,8 @@ spec:
     - "apps/api-edge/**"
     - "apps/jobs-worker/**"
     - "apps/agent-mcp-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
     - "packages/db/**"
     - "packages/contracts/**"
     - "tests/**"

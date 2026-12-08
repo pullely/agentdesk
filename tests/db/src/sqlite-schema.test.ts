@@ -559,6 +559,36 @@ describe("450_mcp_job_capabilities (JB-7)", () => {
   });
 });
 
+describe("460_relay_job_events (JB-10)", () => {
+  const apply = (db: DatabaseSync, dir: string) => {
+    for (const statement of splitStatements(readFileSync(join(MIGRATIONS_ROOT, dir, "up.sql"), "utf8"))) db.exec(statement);
+  };
+
+  it("keeps every relay event with its seq and collapse key, and accepts kind job", () => {
+    const db = new DatabaseSync(":memory:");
+    const dirs = migrationDirs();
+    const at = dirs.indexOf("460_relay_job_events");
+    expect(at).toBeGreaterThan(0);
+    for (const dir of dirs.slice(0, at)) apply(db, dir);
+
+    const ins = db.prepare("INSERT INTO agent_relay_events (seq, relay_id, kind, text, ts, created_at, collapse_key) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    ins.run(7, "r1", "reply", "hi", "1.1", "2026-01-01T00:00:00.000Z", null);
+    ins.run(9, "r1", "store", "{}", "e9", "2026-01-01T00:00:01.000Z", "drafts/k");
+    expect(() => ins.run(10, "r1", "job", "{}", "e10", "x", null)).toThrow(/CHECK/);
+
+    apply(db, "460_relay_job_events");
+    expect(db.prepare("SELECT seq, relay_id, kind, text, ts, collapse_key FROM agent_relay_events ORDER BY seq").all().map((r: any) => [r.seq, r.kind, r.collapse_key])).toEqual([
+      [7, "reply", null],
+      [9, "store", "drafts/k"],
+    ]);
+    db.prepare("INSERT INTO agent_relay_events (relay_id, kind, text, ts) VALUES ('r1', 'job', '{}', 'job:f1')").run();
+    expect((db.prepare("SELECT seq FROM agent_relay_events WHERE kind = 'job'").get() as any).seq).toBe(10);
+    expect(() => db.prepare("INSERT INTO agent_relay_events (relay_id, kind, ts) VALUES ('r1', 'other', 'x')").run()).toThrow(/CHECK/);
+    expect(() => db.prepare("INSERT INTO agent_relay_events (relay_id, kind, text, ts) VALUES ('r1', 'job', '{}', 'job:f1')").run()).toThrow(/UNIQUE/);
+    db.close();
+  });
+});
+
 describe("sharing a store with another agent (DS-7)", () => {
   const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
   const OTHER = "bbbbbbbb-0000-4000-8000-000000000002";

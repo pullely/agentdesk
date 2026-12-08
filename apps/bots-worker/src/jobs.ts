@@ -29,6 +29,11 @@ import type { Env } from "./env.js";
 // and setting secrets is bot.config.write. A viewer sees jobs and history
 // without request bodies, header values or responses. Secrets are write-only
 // and go to jobs-worker, which seals them in the vault.
+//
+// JB-10: a webhook trigger's signing secret is minted by jobs-worker when
+// the job is saved with it, and returned once, in that save's answer
+// (`webhooks: [{trigger, url, secret}]`); `…/triggers/{jt}:rotate` returns a
+// new one, the old one working 24 hours more.
 
 const P = "^/v1/organizations/([^/]+)/projects/([^/]+)/jobs";
 const JOBS = new RegExp(`${P}$`);
@@ -37,6 +42,7 @@ const JOB = new RegExp(`${P}/([^/:]+)$`);
 const JOB_OP = new RegExp(`${P}/([^/:]+):(run|pause|resume|preview)$`);
 const SECRET = new RegExp(`${P}/([^/:]+)/secrets/([^/]+)$`);
 const FIRES = new RegExp(`${P}/([^/:]+)/fires$`);
+const ROTATE = new RegExp(`${P}/([^/:]+)/triggers/(jt_[A-Za-z0-9]{6,32}):rotate$`);
 
 type Gate = (m: RegExpMatchArray, action: string) => Promise<{ orgId: string; projectId: string; project: { name: string } } | null>;
 type Audit = (orgId: string, type: string, projectId: string, payload: Record<string, unknown>) => Promise<unknown>;
@@ -235,6 +241,22 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
   };
   const doLimits = (l: JobLimits): JobsLimits => ({ firesMonthly: l.firesMonthly });
 
+  /**
+   * A job's webhook secrets in line with its triggers (JB-10): new triggers'
+   * secrets come back this once. A failure leaves the job saved: the next
+   * save, or a rotate, mints what is missing.
+   */
+  const syncWebhooks = async (row: JobRow): Promise<Array<{ trigger: string; url: string; secret: string | null }> | { error: string }> => {
+    const r = await jobsCall("webhooks", { orgId: row.orgId, projectId: row.projectId, jobId: row.id });
+    if (r instanceof Response) {
+      const e = (await r.json().catch(() => null)) as { error?: { message?: string } } | null;
+      return { error: e?.error?.message ?? "the webhook secrets could not be made; save the job again or rotate the trigger" };
+    }
+    return (r.data as { webhooks?: Array<{ trigger: string; url: string; secret: string | null }> }).webhooks ?? [];
+  };
+  const withWebhooks = (body: Record<string, unknown>, hooks: Awaited<ReturnType<typeof syncWebhooks>> | null) =>
+    hooks === null ? body : "error" in hooks ? { ...body, webhooksError: hooks.error } : hooks.length ? { ...body, webhooks: hooks } : body;
+
   /** A job route's gate and live job, or null (answered 404). */
   const target = async (m: RegExpMatchArray, action: string) => {
     const jobId = parsePublicId(m[3], "job");
@@ -367,9 +389,10 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
         });
         if (row === "name_taken") return refused(row);
         await sync(row, limits);
+        const hooks = has(spec, "webhook") ? await syncWebhooks(row) : null;
         await audit(g.orgId, "job.created", g.projectId, { job: jobPublicId(row.id), name, action: spec.action.kind, triggers: spec.triggers.map((t) => t.kind) });
         const fresh = (await repo.getJob(g.orgId, row.id)) ?? row;
-        return withEtag(ok(publicJob(fresh, [], true), requestId, 201), fresh.specVersion);
+        return withEtag(ok(withWebhooks(publicJob(fresh, [], true), hooks), requestId, 201), fresh.specVersion);
       },
     ],
     [
@@ -444,9 +467,10 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
         );
         if (typeof row === "string") return refused(row, t.row.specVersion);
         await sync(row, limits);
+        const hooks = specChanged && (has(cur, "webhook") || has(spec, "webhook")) ? await syncWebhooks(row) : null;
         await audit(t.g.orgId, "job.updated", t.g.projectId, { job: jobPublicId(row.id), fields: Object.keys(body).sort(), specVersion: row.specVersion });
         const fresh = (await repo.getJob(t.g.orgId, row.id)) ?? row;
-        return withEtag(ok(publicJob(fresh, await repo.listSecrets(row.id), true), requestId), fresh.specVersion);
+        return withEtag(ok(withWebhooks(publicJob(fresh, await repo.listSecrets(row.id), true), hooks), requestId), fresh.specVersion);
       },
     ],
     [
@@ -464,6 +488,8 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
         for (const s of await repo.listSecrets(row.id)) {
           await jobsCall("secret", { orgId: t.g.orgId, projectId: t.g.projectId, jobId: row.id, name: s.name, value: null, by });
         }
+        // And its webhook secrets (JB-10).
+        if (has(JSON.parse(t.row.spec) as JobSpec, "webhook")) await syncWebhooks(row);
         await audit(t.g.orgId, "job.deleted", t.g.projectId, { job: jobPublicId(row.id), name: row.name });
         return ok({ id: jobPublicId(row.id), deleted: true }, requestId);
       },
@@ -545,6 +571,20 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
         const r = await jobsCall("secret", { orgId: t.g.orgId, projectId: t.g.projectId, jobId: t.row.id, name, value: null, by });
         if (r instanceof Response) return r;
         await audit(t.g.orgId, "job.secret_set", t.g.projectId, { job: jobPublicId(t.row.id), name, removed: true });
+        return ok(r.data, requestId);
+      },
+    ],
+    [
+      "POST",
+      ROTATE,
+      async (m) => {
+        const t = await target(m, "bot.config.write");
+        if (!t) return notFound(requestId, "Job not found");
+        const triggerId = m[4]!;
+        if (!(JSON.parse(t.row.spec) as JobSpec).triggers.some((x) => x.kind === "webhook" && x.id === triggerId)) return notFound(requestId, "No such webhook trigger");
+        const r = await jobsCall("webhooks/rotate", { orgId: t.g.orgId, projectId: t.g.projectId, jobId: t.row.id, triggerId });
+        if (r instanceof Response) return r;
+        await audit(t.g.orgId, "job.webhook_rotated", t.g.projectId, { job: jobPublicId(t.row.id), trigger: triggerId });
         return ok(r.data, requestId);
       },
     ],
