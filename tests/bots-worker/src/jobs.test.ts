@@ -183,6 +183,7 @@ describe("jobs catalog and API (JB-4)", () => {
   it("a viewer reads jobs and fires without bodies, header values or responses, and cannot change them", async () => {
     const owner = setup();
     const job = (await call(owner.env, "POST", base, standup())).json.data;
+    await call(owner.env, "PUT", `${base}/${job.id}/secrets/API_TOKEN`, { value: "tok-viewer-check" });
     await call(owner.env, "POST", `${base}/${job.id}:run`, { dry_run: true });
     // The same data, read by a viewer: run.read only.
     const viewerEnv = { ...owner.env, POLICY_WORKER: { fetch: async (_u: string, init?: RequestInit) => Response.json({ data: { allow: JSON.parse(String(init?.body)).action === "run.read" } }) } as unknown as Fetcher };
@@ -192,6 +193,9 @@ describe("jobs catalog and API (JB-4)", () => {
     expect(seen.spec.action.body).toBeUndefined();
     expect(seen.spec.action.headers).toEqual({ authorization: "‹hidden›" });
     expect(seen.spec.action.url).toBe("https://hooks.example.com/standup");
+    // Secret names only: not who set one or when (JB-6).
+    expect(seen.secrets).toEqual([{ name: "API_TOKEN" }]);
+    expect(JSON.stringify(listed.json)).not.toContain("tok-viewer-check");
     const fires = await call(viewerEnv, "GET", `${base}/${job.id}/fires`);
     expect(fires.json.data).toHaveLength(1);
     expect(fires.json.data[0]).toMatchObject({ outcome: "dry_run", responseExcerpt: null, captured: null });

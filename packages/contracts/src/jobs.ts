@@ -161,8 +161,8 @@ export interface Job {
   tz: string;
   spec: JobSpec;
   specVersion: number;
-  /** Secret names only, never values. */
-  secrets: Array<{ name: string; setBy: string; setAt: string }>;
+  /** Secret names only, never values; who set one and when is shown to editors only. */
+  secrets: Array<{ name: string; setBy?: string; setAt?: string }>;
   nextAt: string | null;
   lastFireAt: string | null;
   lastOutcome: JobFireOutcome | null;

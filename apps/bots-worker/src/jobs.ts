@@ -120,7 +120,8 @@ export function publicJob(r: JobRow, secrets: JobSecretRow[], canWrite: boolean)
     tz: r.tz,
     spec: canWrite ? spec : viewerSpec(spec),
     specVersion: r.specVersion,
-    secrets: secrets.map((s) => ({ name: s.name, setBy: s.setBy, setAt: s.setAt })),
+    // A viewer sees which secrets exist, not who set them or when (JB-6).
+    secrets: secrets.map((s) => (canWrite ? { name: s.name, setBy: s.setBy, setAt: s.setAt } : { name: s.name })),
     nextAt: r.nextAt,
     lastFireAt: r.lastFireAt,
     lastOutcome: r.lastOutcome,

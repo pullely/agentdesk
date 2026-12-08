@@ -21,7 +21,8 @@ export function useOrgBySlug(slug: string) {
   );
   const org: PublicOrganization | null = React.useMemo(() => {
     if (!state.data) return null;
-    return state.data.find((o) => o.slug === slug) ?? null;
+    // A link may name the org by its id (org_…), as a job fire's console link does.
+    return state.data.find((o) => o.slug === slug) ?? state.data.find((o) => o.id === slug) ?? null;
   }, [state.data, slug]);
   return { org, loading: state.loading, error: state.error, reload: state.reload };
 }
