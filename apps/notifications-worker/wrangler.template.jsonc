@@ -32,8 +32,8 @@
         "ENVIRONMENT": "stage",
         "NOTIFICATIONS_PROVIDER": "cloudflare-email",
         "DEBUG_DELIVERY": "true",
-        "EMAIL_FROM_ADDRESS": "no-reply@mail.agentdesk.example.com",
-        "EMAIL_FROM_NAME": "agentdesk"
+        "EMAIL_FROM_ADDRESS": "no-reply@mail.desky.work",
+        "EMAIL_FROM_NAME": "Desky"
       },
       "send_email": [
         {
@@ -60,8 +60,8 @@
         "ENVIRONMENT": "prod",
         "NOTIFICATIONS_PROVIDER": "cloudflare-email",
         "DEBUG_DELIVERY": "false",
-        "EMAIL_FROM_ADDRESS": "no-reply@mail.agentdesk.example.com",
-        "EMAIL_FROM_NAME": "agentdesk"
+        "EMAIL_FROM_ADDRESS": "no-reply@mail.desky.work",
+        "EMAIL_FROM_NAME": "Desky"
       },
       "send_email": [
         {

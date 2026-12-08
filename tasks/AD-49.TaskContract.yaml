@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-49
+  title: "The product lives on desky.work"
+spec:
+  goal: "The placeholder domain agentdesk.example.com is replaced by desky.work everywhere, and infra/terraform/cloudflare-domain is live: it looks up the desky.work zone in the openproduct Cloudflare account and attaches the console (stage.desky.work, app.desky.work) and the API (api-stage.desky.work, api.desky.work) as Workers custom domains, the way orun-cloud does. Login mail is sent from no-reply@mail.desky.work as Desky."
+  affects:
+    - "intent.yaml"
+    - "infra/terraform/cloudflare-domain/**"
+    - "apps/api-edge/wrangler.template.jsonc"
+    - "apps/billing-worker/wrangler.template.jsonc"
+    - "apps/connectors-worker/wrangler.template.jsonc"
+    - "apps/identity-worker/wrangler.template.jsonc"
+    - "apps/notifications-worker/wrangler.template.jsonc"
+    - "tests/api-edge/**"
+    - ".rebrand/values.json"
+    - "ai/context/operations.md"
+    - "WAITING.md"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "git grep agentdesk.example.com finds only the operations guide's description of the placeholder"
+    - "terraform validate passes for infra/terraform/cloudflare-domain and the PR's stage and prod plans show the console and API custom domains to add"
+    - "after merge and apply, https://stage.desky.work and https://api-stage.desky.work/health answer from the stage Workers, and app.desky.work / api.desky.work from prod"
+    - "the api-edge CORS tests pass with the desky.work console origins"
+  gates: []

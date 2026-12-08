@@ -28,7 +28,7 @@
       "vars": {
         "ENVIRONMENT": "stage",
         "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.agentdesk.example.com,https://agentdesk-web-console-next-stage.openproduct.workers.dev"
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://stage.desky.work,https://agentdesk-web-console-next-stage.openproduct.workers.dev"
       },
       "d1_databases": [
         {
@@ -51,7 +51,7 @@
       "vars": {
         "ENVIRONMENT": "prod",
         "OAUTH_REDIRECT_BASE_URL": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
-        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://prod.agentdesk.example.com,https://agentdesk-web-console-next-prod.openproduct.workers.dev"
+        "OAUTH_ALLOWED_CONSOLE_ORIGINS": "https://app.desky.work,https://agentdesk-web-console-next-prod.openproduct.workers.dev"
       },
       "d1_databases": [
         {

@@ -42,7 +42,7 @@
     "stage": {
       "vars": {
         "ENVIRONMENT": "stage",
-        "CONSOLE_CUSTOM_DOMAIN": "stage.agentdesk.example.com",
+        "CONSOLE_CUSTOM_DOMAIN": "stage.desky.work",
         "SOLO_MODE": "false"
       },
       "d1_databases": [
@@ -132,7 +132,7 @@
     "prod": {
       "vars": {
         "ENVIRONMENT": "prod",
-        "CONSOLE_CUSTOM_DOMAIN": "prod.agentdesk.example.com",
+        "CONSOLE_CUSTOM_DOMAIN": "app.desky.work",
         "SOLO_MODE": "false"
       },
       "d1_databases": [

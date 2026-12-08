@@ -219,6 +219,23 @@ API set, so slack-gateway's own-app paths are unchanged. `agent_list` over
 MCP does not expose the avatar (it reads no profile today; not worth a read
 per agent).
 
+## AD-49 — the domain is desky.work
+
+- The zone `desky.work` is in the openproduct Cloudflare account (added
+  2026-12-08 with no DNS imported; registrar Namecheap points at Cloudflare's
+  nameservers). Email Routing forwards every `@desky.work` address to the
+  owner's inbox.
+- `agentdesk.example.com` is replaced everywhere: console `stage.desky.work` /
+  `app.desky.work` (prod is `app.`, not `prod.`, as in orun-cloud), API
+  `api-stage.desky.work` / `api.desky.work`, mail from
+  `no-reply@mail.desky.work` named "Desky".
+- `infra/terraform/cloudflare-domain` is live: the baseline's 0085a
+  `removed {}` fence is dropped (the parked component never wrote state) and
+  `cloudflare_workers_domain` attaches the console and, new here, the API
+  (`API_CUSTOM_DOMAIN`, as orun-cloud does). workers.dev hostnames keep
+  serving, so Slack event URLs, OAuth callbacks and `PUBLIC_API_ORIGIN` are
+  unchanged; moving them to `api.desky.work` is a later step.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The

@@ -17,8 +17,8 @@ declarations:
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `BASE_DOMAIN` | Root domain for the zone | `agentdesk.example.com` |
-| `CONSOLE_CUSTOM_DOMAIN` | Custom domain for the console Worker | `stage.agentdesk.example.com` |
+| `BASE_DOMAIN` | Root domain for the zone | `desky.work` |
+| `CONSOLE_CUSTOM_DOMAIN` | Custom domain for the console Worker | `stage.desky.work` |
 
 These are exported as `TF_VAR_*` by the Orun job template and consumed by
 Terraform. The same variables are available to Workers (via `wrangler.jsonc`
@@ -45,7 +45,7 @@ vars) for runtime CORS decisions.
 
 | Parameter | Required | Description |
 |-----------|----------|-------------|
-| `baseDomain` | yes | Root domain (e.g. `agentdesk.example.com`) |
+| `baseDomain` | yes | Root domain (e.g. `desky.work`) |
 | `zoneMode` | yes | `existing` or `managed` |
 | `workerNamePrefix` | yes | Worker name prefix (e.g. `agentdesk-web-console-next`); fully-qualified service name is `{workerNamePrefix}-{environment}` |
 | `stackName` | yes | Terraform stack identifier |
@@ -84,8 +84,8 @@ After merge to main, verify:
 1. `terraform apply` succeeds in CI (`github-push-main` trigger).
 2. Workers custom domains show `active` status in Cloudflare (Workers → the
    `agentdesk-web-console-next-{env}` Worker → Triggers → Custom Domains).
-3. `https://stage.agentdesk.example.com/` serves the stage console (web-console-next).
-4. `https://prod.agentdesk.example.com/` serves the prod console (web-console-next).
+3. `https://stage.desky.work/` serves the stage console (web-console-next).
+4. `https://app.desky.work/` serves the prod console (web-console-next).
 5. SSL certificates are provisioned (automatic via Cloudflare).
 
 ## Outputs

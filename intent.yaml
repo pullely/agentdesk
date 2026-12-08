@@ -129,10 +129,11 @@ environments:
         owner: sourceplane
         repo: agentdesk
         CONSOLE_CUSTOM_DOMAIN: ""
+        API_CUSTOM_DOMAIN: ""
     policies:
       requireApproval: "false"
     env:
-      BASE_DOMAIN: agentdesk.example.com
+      BASE_DOMAIN: desky.work
 
   stage:
     description: The fleet, the API edge and the console, deployed on every merge to main before prod.
@@ -151,11 +152,12 @@ environments:
         namespacePrefix: stg-
         owner: sourceplane
         repo: agentdesk
-        CONSOLE_CUSTOM_DOMAIN: stage.agentdesk.example.com
+        CONSOLE_CUSTOM_DOMAIN: stage.desky.work
+        API_CUSTOM_DOMAIN: api-stage.desky.work
     policies:
       requireApproval: "false"
     env:
-      BASE_DOMAIN: agentdesk.example.com
+      BASE_DOMAIN: desky.work
 
   prod:
     description: Where customers are. Deploys after stage converges on the same commit.
@@ -177,11 +179,12 @@ environments:
         namespacePrefix: prod-
         owner: sourceplane
         repo: agentdesk
-        CONSOLE_CUSTOM_DOMAIN: prod.agentdesk.example.com
+        CONSOLE_CUSTOM_DOMAIN: app.desky.work
+        API_CUSTOM_DOMAIN: api.desky.work
     policies:
       requireApproval: "false"
     env:
-      BASE_DOMAIN: agentdesk.example.com
+      BASE_DOMAIN: desky.work
 
 # Repo-level catalog entity: front page + role-tagged docs (rendered in
 # the workspace Docs library, pinned to the commit by `orun plan`).
