@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-53
+  title: "desky.work serves the landing page"
+spec:
+  goal: "infra/terraform/cloudflare-domain attaches the landing Worker (AD-52) as Workers custom domains: desky.work and www.desky.work in prod, www-stage.desky.work in stage, from a per-environment LANDING_CUSTOM_DOMAINS list."
+  affects:
+    - "intent.yaml"
+    - "infra/terraform/cloudflare-domain/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "terraform validate passes and the PR plans add the landing custom domains"
+    - "after apply, https://desky.work and https://www.desky.work serve the landing page and https://www-stage.desky.work the stage copy"
+  gates: []

@@ -161,6 +161,20 @@ variable "slackWorkerNamePrefix" {
   description = "Worker name prefix for slack-gateway-worker; the environment is appended."
 }
 
+# The landing page (apps/landing, AD-52): comma-separated hostnames, e.g.
+# "desky.work,www.desky.work" in prod. Empty attaches nothing (AD-53).
+variable "LANDING_CUSTOM_DOMAINS" {
+  type        = string
+  default     = ""
+  description = "Comma-separated custom domains for the landing Worker, from LANDING_CUSTOM_DOMAINS via TF_VAR."
+}
+
+variable "landingWorkerNamePrefix" {
+  type        = string
+  default     = "agentdesk-landing"
+  description = "Worker name prefix for the landing page; the environment is appended."
+}
+
 variable "apiWorkerNamePrefix" {
   type        = string
   default     = "agentdesk-api-edge"
@@ -184,6 +198,9 @@ locals {
   slack_custom_domain     = var.SLACK_CUSTOM_DOMAIN
   slack_worker_name       = "${var.slackWorkerNamePrefix}-${var.environment}"
   has_slack_custom_domain = local.slack_custom_domain != ""
+
+  landing_custom_domains = toset([for h in split(",", var.LANDING_CUSTOM_DOMAINS) : trimspace(h) if trimspace(h) != ""])
+  landing_worker_name    = "${var.landingWorkerNamePrefix}-${var.environment}"
 }
 
 # --- Zone lookup (existing mode) ---
@@ -259,6 +276,16 @@ resource "cloudflare_workers_domain" "slack" {
   environment = "production"
 }
 
+resource "cloudflare_workers_domain" "landing" {
+  for_each = local.landing_custom_domains
+
+  account_id  = var.cloudflare_account_id
+  zone_id     = local.zone_id
+  hostname    = each.value
+  service     = local.landing_worker_name
+  environment = "production"
+}
+
 # --- Outputs (non-secret) ---
 
 output "zone_id" {
@@ -314,4 +341,9 @@ output "mcp_custom_domain" {
 output "slack_custom_domain" {
   description = "slack-gateway-worker custom domain hostname"
   value       = local.slack_custom_domain
+}
+
+output "landing_custom_domains" {
+  description = "Landing page custom domain hostnames"
+  value       = sort(tolist(local.landing_custom_domains))
 }

@@ -301,6 +301,14 @@ treats `desky.work` and its subdomains as Desky's own.
   attached separately in `infra/terraform/cloudflare-domain`. The console
   has no single favicon file to replace, so it keeps its icons.
 
+## AD-53 — desky.work serves the landing page
+
+`cloudflare-domain` attaches the landing Worker per environment from
+`LANDING_CUSTOM_DOMAINS` (comma list, one `cloudflare_workers_domain` each):
+`desky.work` and `www.desky.work` in prod, `www-stage.desky.work` in stage.
+The apex keeps its Email Routing MX/TXT records; a Workers custom domain adds
+only its own address records.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The
