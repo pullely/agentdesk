@@ -9,7 +9,7 @@ As-built ≠ intent. This file records what actually shipped.
 | JB2 — the console and MCP | ✅ Shipped to stage and prod | JB-6 #84, JB-7 #85, JB-8 #86 |
 | JB3 — event triggers | ✅ Shipped to stage and prod | JB-9 #87, JB-10 #88 |
 | JB4 — unattended agent runs | ✅ Shipped to stage and prod | JB-11 #89, JB-12 #90 |
-| JB5 — docs and status | ⚪ Not started | JB-13 |
+| JB5 — docs and status | ✅ Merged | JB-13 #91 |
 
 ## What shipped
 
@@ -42,7 +42,13 @@ As-built ≠ intent. This file records what actually shipped.
 | Task | PR | What | Stage check |
 |---|---|---|---|
 | JB-11 | [#89](https://github.com/pullely/agentdesk/pull/89) | The agent action. jobs-worker renders the prompt (events wrapped as untrusted) and hands the run to agent-runtime-worker's `POST /internal/job-run`. The runtime posts a root message in the channel (or runs silently), runs the agent unattended in the thread's ThreadAgent with the job's step and time limits, posts the reply, writes the output with compare-and-set by fire, and reports `started`, `waiting` and `ended` back to `/internal/jobs/run-report`. An ask-first call posts a card anyone there may decide; unanswered by `approval_timeout_minutes`, it is denied. Migration 470: `agent_runs` gains `source = 'job'`, `status = 'timed_out'` and `job_fire_id`. | The merge (run 47982259107) deployed `agentdesk-jobs-worker-stage` with `env.AGENT_RUNTIME (agentdesk-agent-runtime-worker-stage)` and `agentdesk-agent-runtime-worker-stage`; `db-migrate` applied `470_agent_runs_job` on stage. All stage Verify deploys passed. |
-| JB-12 | [#90](https://github.com/pullely/agentdesk/pull/90) | The agent action in the product. The console's Jobs editor gets "Run the agent": prompt template, channel (or silent), thread mode, output store and key, steps, minutes and the approval wait. The fire history links each fire to its run (`run_…`), which opens the run's trace in the builder's drawer; the run names its fire back (`jobFireId`). Runs show `source: job` and `Timed out`. `limit.job_agent_runs`: a save on free is refused 403 naming the limit; the DO also refuses an agent fire as `skipped_quota` after a downgrade. | The merge deploys bots-worker, jobs-worker and the console on stage. |
+| JB-12 | [#90](https://github.com/pullely/agentdesk/pull/90) | The agent action in the product. The console's Jobs editor gets "Run the agent": prompt template, channel (or silent), thread mode, output store and key, steps, minutes and the approval wait. The fire history links each fire to its run (`run_…`), which opens the run's trace in the builder's drawer; the run names its fire back (`jobFireId`). Runs show `source: job` and `Timed out`. `limit.job_agent_runs`: a save on free is refused 403 naming the limit; the DO also refuses an agent fire as `skipped_quota` after a downgrade. | The merge (run 47983614181) deployed `agentdesk-bots-worker-stage` with `env.JOBS_WORKER (agentdesk-jobs-worker-stage)`, `agentdesk-jobs-worker-stage` with `env.AGENT_RUNTIME (agentdesk-agent-runtime-worker-stage)`, and `agentdesk-web-console-next-stage`. All stage Verify deploys passed; the jobs route on the stage edge answers 401 without credentials. |
+
+### JB5 — docs and status
+
+| Task | PR | What | Stage check |
+|---|---|---|---|
+| JB-13 | [#91](https://github.com/pullely/agentdesk/pull/91) | The user guide's jobs section (§10, with the five recipes from design §11 as built), `docs/agentdesk/jobs-reference.md` (the spec, templates, REST, inbound webhooks, SDK, MCP, events and metering), the operator guide's jobs rows and troubleshooting, and this file. The epic README's status is Shipped. | Docs only: no component deploys. The docs are on main with the merge. |
 
 ### Milestone demo (JB4)
 
@@ -374,3 +380,21 @@ session does not hold. The behaviour each depends on is proven by tests.
   field for the Slack channel id (`C…`); there is no channel picker yet.
 - **The contracts changed in JB-11.** JB-11's task contract gained
   `packages/contracts/**` for `approval_timeout_minutes`.
+- **A job's timezone defaults to UTC.** The design defaults to the org's
+  timezone setting; the API, the console (the browser's zone) and MCP fall
+  back to UTC when none is given.
+- **The SDK has no webhook rotate.** `POST …/triggers/{jt}:rotate` is on the
+  REST API only; `client.jobs` covers the rest of §10.
+
+## Left for a person
+
+Every item under "Demo for a person" above. In short, on stage with a
+Slack workspace and an org admin:
+
+1. The JB1 demo: a two-entry IST schedule calls a request inspector.
+2. The JB2 demo: a Claude session creates a job over MCP, a person approves
+   it in Slack, and a 500 endpoint pauses the job with a notice.
+3. The JB3 demo: Approve on a card fires a job; a signed webhook fires one.
+4. The JB4 demo: the 09:00 IST digest posts its thread and writes
+   `digests/<date>`; an approval is decided by hand in the run's thread; a
+   reply continues the run; a free org is refused the agent action.

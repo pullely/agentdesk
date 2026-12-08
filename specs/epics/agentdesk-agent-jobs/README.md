@@ -24,7 +24,7 @@ Zapier hook or the agent's own model are all just targets.
 
 | Field | Value |
 |-------|-------|
-| Status | Proposed 2026-12-08 |
+| Status | Shipped 2026-12-08 (JB-2–JB-13 merged; stage and prod). User guide: `docs/agentdesk/user-guide.md` §10; reference: `docs/agentdesk/jobs-reference.md` |
 | Cluster | **JB** (JB0–JB5) |
 | Owner(s) | new `apps/jobs-worker`, `apps/agent-runtime-worker`, `apps/bots-worker`, `apps/agent-mcp-worker`, `apps/slack-gateway-worker`, `apps/api-edge`, `packages/agent-core`, `packages/db`, `packages/contracts`, `packages/sdk`, `apps/web-console-next` |
 | Builds on | `agentdesk-agent-bots` (agents, runs, the vault, grants and policy, MCP capabilities, buttons), `agentdesk-slack-relay` (management channel, approvals in Slack, relays and `wait`), `agentdesk-agent-datastore` (stores, watches, change events) |

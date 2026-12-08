@@ -164,3 +164,106 @@ People without edit rights on the agent see everything but cannot change it. The
 | Enterprise | 1 MB | unlimited | unlimited | unlimited | unlimited |
 
 An agent also writes at most 20 times a second, in bursts of up to 100. A write past a limit is refused with the reason, and the agent can tell the person. Reads are not limited by plan.
+
+## 10. Jobs: when an agent acts on its own
+
+A **job** tells an agent when to act and what to do, with no system outside agentdesk keeping the clock. Use one instead of a CI cron that calls an API, a session that polls for a click, or a laptop that has to stay awake.
+
+**The model**
+- A job belongs to one agent. It has a name (lowercase, unique per agent), a timezone, one or more **triggers**, exactly one **action**, a **policy**, and optional **params** (a JSON object its templates read as `{{params.x}}`).
+- Each time a trigger decides to act, that is a **fire**. Every fire is kept in the job's history with its reason, its outcome and what it did, for 30 days.
+- A schedule slot fires **at most once**, even after a restart or an outage. Several schedules of one job that fall due in the same minute fire once, with all their labels in `fire.labels`.
+
+**Triggers**
+
+| Kind | Fires when |
+|---|---|
+| Schedule (`cron`) | the 5-field expression matches in the job's timezone. Give it a `label` to tell schedules apart. Daylight saving: a skipped local time fires at the first valid moment after it; a repeated one fires once. |
+| One time (`once`) | at that moment, once. |
+| Button (`prompt`) | someone answers a button on a message this agent posted, optionally only for some `choices`. |
+| Datastore (`store`) | an item in one of the agent's stores is put, updated, deleted or expires, optionally under a key `prefix` and matching up to 3 `where` conditions. |
+| Webhook (`webhook`) | another system sends a signed `POST` to the job's URL (see the [jobs reference](jobs-reference.md#inbound-webhooks)). |
+| Run now | a person, the API, the SDK or an MCP client asks. Every job has it. |
+
+Button and datastore triggers collect the events that arrive within `debounce_seconds` (0–300; 10 for datastore by default) and fire **once** with all of them in `fire.events`. A fire carries the facts (which key, which choice, who), never the values: the action reads the item if it needs it. A write made by the job's own agent run doesn't fire the same job again, unless the policy's `max_chain` allows it.
+
+**Actions**
+- **Call a URL** (`http`): any `https://` endpoint, with a templated body and headers. Headers can use the job's secrets as `{{secret.NAME}}`. agentdesk refuses private and internal addresses and follows no redirects. An org admin can restrict jobs to a list of hosts (the organization setting `jobs.http_allowed_hosts`). The history keeps the status, the time taken, the first 4 KB of the response with secrets removed, and up to 5 **captured** values (`$.session_url`). A captured `https://` value shows as a link.
+- **Wake a relay** (`relay`): a Claude session waiting in `wait` on its Slack thread returns at once with the job's event. If the relay has ended, the fire is recorded as **Relay closed**.
+- **Run the agent** (`agent`): the agent answers the job's prompt unattended, with its published config, tools, grants and approvals. See below.
+
+**Templates** fill `{{…}}` in the URL path and query, the headers, the body and the agent's prompt:
+- `{{fire.date}}`, `{{fire.local}}`, `{{fire.weekday}}`, `{{fire.labels}}`, `{{fire.first_today}}`;
+- `{{fire.events}}` and `{{event}}` (the first event; `{{event.body}}` for a webhook);
+- `{{params.x}}`, `{{dry_run}}` and `{{console.fire_url}}`;
+- `{{#each …}}…{{/each}}`, `{{#if …}}…{{/if}}` and `{{json …}}`.
+
+There is no other logic. In a JSON body every value is escaped for its place, so no value can change the body's shape.
+
+**Secrets.** A job has up to 10 named secrets (`API_TOKEN`). You set each one on its own; nobody can read it back. The console, the API and MCP show only its name, who set it and when. Secrets go into headers only, and are blanked from responses and errors.
+
+**Policy**
+
+| Setting | What it does | Default |
+|---|---|---|
+| While a run is in flight | skip the new fire, queue one, or run anyway | skip |
+| Retries | 0–5 retries on network errors, timeouts, 429 and 5xx, with doubling backoff. Every try carries the same `Idempotency-Key` (the fire id). Leave this off unless the target honours that key. | off |
+| Missed while down | fire the latest missed slot once (within the catch-up window), skip them, or fire up to three | latest, 60 min |
+| Pause after failures | that many failures in a row pause the job until someone resumes it | 5 |
+| Dry run | the default for `{{dry_run}}`; Run now can override it | off |
+
+A failed fire posts one line to the agent's management channel, at most once an hour per job: `⚠️ <job> failed: <reason>`. An automatic pause posts `⏸️`. Every fire that ran is also a `job.fired` or `job.failed` event, which outgoing webhooks can deliver.
+
+**Unattended agent runs** (the **Run the agent** action)
+- **Where it runs.** With a channel, the run posts `🕘 *<job>* · <reason>` and answers in its thread. Choose a new thread each run, or one thread per job, which starts afresh each month. People can reply in the thread to carry on as a normal conversation. With no channel the run is silent: only its record and its output remain.
+- **Output.** Set an output store and key (`digests` / `{{fire.date}}`), and the final reply is written there as `{text, fire, run, at}`. An HTTP job or a session can pick it up from there.
+- **Approvals.** A tool that asks first posts its approval card to the run's thread (to the management channel for a silent run), and anyone there may decide. If nobody decides within the approval wait (default 60 minutes), it is denied and the run carries on with the refusal. The fire is then recorded as **Denied**.
+- **Limits.** A run takes at most `max_steps` steps (the agent's own limit by default, at most 50) and `max_minutes` minutes (1–30, default 10). At the time limit it stops and is recorded **Timed out**. The run never acts as the person who made the job: it is the agent, with the agent's grants.
+- **The trace.** Each agent fire in the history links to its run (`run_…`). The link opens the run's trace: model, tokens and every step. The Runs page lists these runs as **Job**.
+
+**In the console.** The agent's **Jobs** tab lists its jobs, each with its next fire in local time, its last outcome and an on/off switch. The editor has:
+- the schedule, with presets and the next five times;
+- the action: a URL request, or the agent's prompt, channel, thread, output and limits;
+- the job's secrets, write-only;
+- the policy.
+
+**Test** shows the exact request for a sample fire, with secrets as `‹secret NAME›`, and sends nothing. **Run now** takes params and a dry-run switch. The history shows each fire's outcome, captured links, the response, and the run for agent jobs. People without edit rights see the jobs, outcomes and history, but no bodies, responses or secret details.
+
+**Over MCP** (section 6), three capabilities on the agent's MCP tab:
+
+| Capability | Tools | Default |
+|---|---|---|
+| Read jobs | `job_list`, `job_get`, `job_fires` | allow |
+| Change jobs | `job_create`, `job_update`, `job_delete`, `job_pause`, `job_resume`, `job_secret_set` | **ask first** |
+| Run jobs now | `job_run` | **ask first** |
+
+The approval card for a change shows the next five times and the target host. `job_secret_set` always asks first, and its value is never shown, not even on the card. An agent cannot create jobs for itself from a chat.
+
+**Plans**
+
+| Plan | Jobs per agent | Shortest gap between fires | Fires / month (per org) | Jobs that run the agent |
+|---|---|---|---|---|
+| Free | 3 | 60 min | 1,000 | no |
+| Pro | 20 | 5 min | 50,000 | yes |
+| Business | 100 | 1 min | 500,000 | yes |
+| Enterprise | unlimited | 1 min | unlimited | yes |
+
+A save past a limit is refused with the limit named, such as `limit.job_agent_runs`. A fire past the monthly limit is recorded **Skipped: monthly limit**, and so is an agent fire after a move to a plan without agent jobs. Dry runs are never counted. An agent run started by a job counts as an agent run (section 8).
+
+### Recipes
+
+1. **Start an outside workflow on a schedule.** Two schedules with labels, `0 9 * * *` (`digest`) and `0 9,15 * * 1-5` (`inbox`), and a **Call a URL** action:
+
+   ```json
+   {"text": "labels: {{#each fire.labels}}{{this}} {{/each}}\nfirst_run_of_day: {{fire.first_today}}\ndry_run: {{dry_run}}\nsource: agentdesk {{fire.id}}"}
+   ```
+
+   Set the header `Authorization: Bearer {{secret.API_TOKEN}}`, leave retries off, and capture `session` from `$.session_url`. At 09:00 on a weekday one request carries both labels. The history links the session it started.
+2. **React to an approval at once.** A **Button** trigger with `choices: ["approve"]` and the same action, with the body
+   `{"text": "responses: {{#each fire.events}}{{this.prompt}}={{this.choice}} {{/each}}"}`. No session has to wait for the click.
+3. **Wake a waiting session instead of polling.** A **Datastore** trigger on `drafts` with `ops: ["update"]` and the **Wake a relay** action (`relay: "latest"`). The session in `wait` returns when a draft changes.
+4. **A digest with no outside system.** A schedule `0 9 * * 1-5` in your timezone, and **Run the agent**:
+   - prompt: "Summarise yesterday's threads in this channel for {{fire.date}}";
+   - channel: the agent's channel;
+   - output: store `digests`, key `{{fire.date}}`.
+5. **Let another system kick the agent.** A **Webhook** trigger and **Run the agent**, with the prompt reading `{{event.body}}`. That text reaches the model marked as untrusted. The caller signs its request with the secret shown when the job was saved.
