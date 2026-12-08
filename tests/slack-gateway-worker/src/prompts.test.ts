@@ -155,3 +155,55 @@ describe("prompts: questions with buttons (AD-42)", () => {
     }
   });
 });
+
+describe("an answered prompt is an event for the agent's prompt jobs (agentdesk-agent-jobs JB-9)", () => {
+  const jobsWorker = () => {
+    const sent: any[] = [];
+    return { sent, fetcher: { fetch: jest.fn(async (url: string, init?: RequestInit) => (sent.push({ url, body: JSON.parse(String(init?.body)) }), Response.json({ data: { accepted: true } }))) } as unknown as Fetcher };
+  };
+
+  it("the click goes to jobs-worker with the prompt, choice, user and time, when the agent has a prompt job", async () => {
+    const t = await setup();
+    try {
+      t.db.prepare(`INSERT INTO agent_jobs (id, org_id, project_id, name, spec, has_prompt, created_by, updated_by) VALUES ('j1', ?, ?, 'on-approve', '{}', 1, 'user:u', 'user:u')`).run(ORG, PRJ);
+      const jw = jobsWorker();
+      const env = { ...t.env, JOBS_WORKER: jw.fetcher } as Env;
+      const p = await t.ask({ askedBy: "mcp:dddddddd-0000-4000-8000-00000000000d" });
+      await click(env, p.id, 0, "U7");
+      expect(jw.sent).toHaveLength(1);
+      expect(jw.sent[0].url).toBe("https://jobs-worker.internal/internal/jobs/event");
+      const answered = await t.prompts.getPrompt(p.id);
+      expect(jw.sent[0].body).toEqual({
+        orgId: ORG,
+        projectId: PRJ,
+        kind: "prompt",
+        facts: {
+          kind: "prompt",
+          prompt: `mpr_${p.id.replace(/-/g, "")}`,
+          choice: "approve",
+          by_user: "U7",
+          by_name: null,
+          at: answered!.answeredAt,
+          asked_by: "mcc_dddddddd00004000800000000000000d",
+        },
+      });
+      // A second click is closed: no second event.
+      await click(env, p.id, 1, "U8");
+      expect(jw.sent).toHaveLength(1);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("an agent without a prompt job sends nothing", async () => {
+    const t = await setup();
+    try {
+      const jw = jobsWorker();
+      const p = await t.ask();
+      await click({ ...t.env, JOBS_WORKER: jw.fetcher } as Env, p.id, 0);
+      expect(jw.sent).toEqual([]);
+    } finally {
+      t.restore();
+    }
+  });
+});

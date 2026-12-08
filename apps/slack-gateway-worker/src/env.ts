@@ -13,6 +13,8 @@ export interface Env {
   AGENT_MCP_APPROVALS?: {
     decide(input: { orgId: string; approvalId: string; approved: boolean; personSubject: string }): Promise<{ ok: true; status: "approved" | "denied"; result?: unknown } | { ok: false; code: string; message: string }>;
   };
+  /** jobs-worker: an answered prompt is an event for the agent's jobs (agentdesk-agent-jobs JB-9). */
+  JOBS_WORKER?: Fetcher;
   /** billing-worker: the org's plan limits (AD-19). */
   BILLING_WORKER?: Fetcher;
   /** The shared app (runtime secrets, set once the app exists in Slack). */

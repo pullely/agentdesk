@@ -234,10 +234,10 @@ describe("AgentJobs: versions, tombstones, Run now", () => {
     expect((await call({ op: "bogus" })).status).toBe(400);
   });
 
-  it("an event is accepted and kept (event triggers come in JB-9)", async () => {
+  it("an event no job takes is accepted and fires nothing (JB-9)", async () => {
     const { call } = setup();
-    const r = await call({ op: "event", kind: "prompt", facts: { kind: "prompt", prompt: "mpr_1", choice: "approve" } });
-    expect(r.body.data).toEqual({ accepted: true, fired: [] });
+    const r = await call({ op: "event", kind: "prompt", facts: { kind: "prompt", prompt: "mpr_1", choice: "approve", by_user: "U1", at: "2026-12-08T10:00:00Z" } });
+    expect(r.body.data).toEqual({ accepted: true, fired: [], waiting: [] });
   });
 });
 

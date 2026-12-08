@@ -10,8 +10,12 @@ once, records every fire, and runs the job's action. Internal only
 - `POST /internal/jobs/sync` `{orgId, projectId, job}` — a job changed in D1
   (created, edited, paused, deleted); the DO ignores an older `specVersion`.
 - `POST /internal/jobs/run` `{orgId, projectId, jobId, params?, dryRun?, by}` — Run now.
-- `POST /internal/jobs/event` `{orgId, projectId, kind, facts}` — an answered
-  button, a store change or an inbound webhook (event triggers: JB-9, JB-10).
+- `POST /internal/jobs/event` `{orgId, projectId, kind, facts, value?}` — an
+  answered button (from slack-gateway-worker) or a store change (from
+  agent-runtime-worker's AgentStore), JB-9; inbound webhooks come in JB-10.
+  `value` is a store write's new value, used only by `where` filters and
+  never kept. Both callers ask the catalog first (`has_prompt`/`has_store`
+  on an enabled job), so agents without such jobs send nothing.
 - `POST /internal/jobs/state` — the DO's view of the agent's jobs.
 - `POST /internal/jobs/secret` `{orgId, projectId, jobId, name, value | null, by}`
   — set, replace or remove a job secret (JB-4). The value is sealed in the

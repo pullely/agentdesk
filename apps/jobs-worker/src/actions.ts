@@ -23,6 +23,8 @@ export interface FireContext {
     labels: string[];
     params: Record<string, unknown>;
     events: unknown[];
+    /** Events past the 50 the fire carries (JB-9). */
+    eventsDropped?: number;
     dryRun: boolean;
     by: string | null;
     at: number;
@@ -97,7 +99,7 @@ export async function runAction(ctx: FireContext): Promise<ActionResult> {
     agent: { id: toPublicId("prj", tenant.projectId), name: agentName ?? "" },
     orgId: toPublicId("org", tenant.orgId),
     tz: ctx.job.tz,
-    fire: { id: firePublic, reason: ctx.fire.reason, at: ctx.fire.at, slot: ctx.fire.slot, labels: ctx.fire.labels, events: ctx.fire.events, firstToday: !earlier },
+    fire: { id: firePublic, reason: ctx.fire.reason, at: ctx.fire.at, slot: ctx.fire.slot, labels: ctx.fire.labels, events: ctx.fire.events, eventsDropped: ctx.fire.eventsDropped ?? 0, firstToday: !earlier },
     params: { ...ctx.job.spec.params, ...ctx.fire.params },
     dryRun: false,
     consoleFireUrl: fireUrl(ctx.env, tenant, ctx.job.id, ctx.fire.id),

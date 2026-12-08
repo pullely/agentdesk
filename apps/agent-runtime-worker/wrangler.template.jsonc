@@ -71,7 +71,8 @@
         { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
       ],
       "services": [
-        { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-stage" }
+        { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-stage" },
+        { "binding": "JOBS_WORKER", "service": "agentdesk-jobs-worker-stage" }
       ]
     },
     "prod": {
@@ -100,7 +101,8 @@
         { "tag": "v2", "new_sqlite_classes": ["AgentStore"] }
       ],
       "services": [
-        { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-prod" }
+        { "binding": "CONNECTORS_WORKER", "service": "agentdesk-connectors-worker-prod" },
+        { "binding": "JOBS_WORKER", "service": "agentdesk-jobs-worker-prod" }
       ]
     }
   }

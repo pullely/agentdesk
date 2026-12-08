@@ -10,10 +10,11 @@ One per agent, named `org_id:project_id`, SQLite storage:
 |---|---|
 | `jobs` | each job's spec, `spec_version`, timezone, `next_at`, `cursor_at` (slots up to here are handled), pause reason, failure count |
 | `slots` | `(job_id, slot)` → fire id, 35 days: the "one fire per slot" guard |
-| `pending` | open debounce windows (event triggers, JB-9) |
+| `pending` | each job's open debounce window: its events (newest 50), how many were dropped, chain depth |
+| `chains` | `(run:<id>, job_id)` → depth: the runs a job's fires started, a day (the own-run rule) |
 | `inflight` | running fires and their lease; an expired lease is recorded `failed: interrupted` |
 | `waiting` | at most one fire queued behind a running one (`overlap: queue`) |
-| `inbox` | the last 100 events accepted (before event triggers are wired) |
+| `inbox` | the last 100 webhook events accepted (their triggers land in JB-10) |
 | `meta` | the tenant and what was last copied back to D1 |
 
 **Arming.** After every change the DO recomputes each job's `next_at` from
@@ -44,6 +45,29 @@ new `spec_version`. The DO writes fires to `agent_job_fires` and copies
   `projects_projects` in D1.
 - Called by bots-worker (`JOBS_WORKER`), which runs the access checks and
   the plan's count and interval limits before it writes D1 and syncs.
+
+## Prompt and store triggers (JB-9, design §2.2)
+
+- An event is matched against every enabled, live job: a prompt answer
+  against `choices`, `prompts` (`own` takes every prompt of the agent; the
+  gateway only tells the agent's own DO) and `asked_by` (`mcc_…`, `turn`,
+  `relay`); a store write against `store`, `prefix`, `ops` and `where`. The
+  `where` filters run as the datastore's own compiled SQL over the new
+  value, in the DO's SQLite; a delete or expiry has no value, so a trigger
+  with `where` does not take it.
+- The longest debounce of the matching triggers decides (default 10 s for
+  store, 0 for prompt). With 0 the event fires at once in its own slot
+  (`prompt:<mpr>`, `store:<store>/<key>@<version>:<op>`), so the same event
+  told twice fires once. Otherwise it opens or joins the job's window,
+  which the alarm fires once, `opened_at + debounce` later, with every
+  event in `fire.events` (the newest 50; `fire.events_dropped` counts the
+  rest).
+- Fires carry facts only: `{kind: "prompt", prompt, choice, by_user,
+  by_name, at, asked_by}` or `{kind: "store", store, key, op, version, by}`.
+- The own-run rule: a fire whose action reports a run id records
+  `run:<id>` for its job. A store write whose `by` is that marker fires the
+  same job only while the chain is shorter than `policy.max_chain` (default
+  0: never); other jobs are not affected.
 
 ## Failures, events and the auto-pause (JB-8, design §9)
 

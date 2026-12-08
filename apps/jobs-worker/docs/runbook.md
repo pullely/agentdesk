@@ -44,6 +44,13 @@ runs this component's lane (stage, then prod). The deploy log lists
   `pause_after_failures` times in a row; the management channel has the
   notice and `job.paused` is in the event log. Fix the target, then Resume
   in the console (or `POST …/jobs/{job}:resume`); the count starts again.
+- **A prompt or store job did not fire.** The job must be enabled (the
+  catalog flag `has_prompt`/`has_store` is set from its spec on save), the
+  click must be a button of a prompt this agent posted, and the choice must
+  be in `choices`. A store job waits out its debounce (10 s by default); a
+  write by a run the job itself started does not fire it unless
+  `policy.max_chain` allows. A trigger with `where` never takes a delete
+  or an expiry.
 - **No failure notice in Slack.** The org has no management channel, the
   shared app is not installed in its workspace, or the job already posted
   one in the last hour. The failures are in its history and as `job.failed`.

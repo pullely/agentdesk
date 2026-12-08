@@ -42,6 +42,11 @@ export interface JobEventCall {
   jobId?: string;
   triggerId?: string;
   facts: JobEventFact;
+  /**
+   * A store write's new value, for the triggers' `where` filters only: the
+   * DO tests it and drops it; it never reaches a fire (design §2.2).
+   */
+  value?: unknown;
 }
 
 export type JobsRequest =

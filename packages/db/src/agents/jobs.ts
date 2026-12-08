@@ -220,6 +220,20 @@ export function createJobsRepository(db: SqlExecutor) {
       return rows.map((r) => ({ orgId: String(r.org_id), projectId: String(r.project_id) }));
     },
 
+    /**
+     * The catalog flag (design §4, JB-9): does this agent have an enabled,
+     * live job with a prompt or store trigger? Event sources ask before they
+     * call jobs-worker, so agents without such jobs cost nothing.
+     */
+    async hasEventJobs(orgId: string, projectId: string, kind: "prompt" | "store"): Promise<boolean> {
+      const col = kind === "prompt" ? "has_prompt" : "has_store";
+      const { rows } = await db.execute(
+        `SELECT 1 AS x FROM agent_jobs WHERE org_id = $1 AND project_id = $2 AND ${col} = 1 AND enabled = 1 AND deleted_at IS NULL LIMIT 1`,
+        [orgId, projectId],
+      );
+      return rows.length > 0;
+    },
+
     /** The DO copies its view back for display (design §4). */
     async setSchedule(jobId: string, v: { nextAt: string | null; lastFireAt?: string | null; lastOutcome?: string | null }): Promise<void> {
       const sets = ["next_at = $2"];

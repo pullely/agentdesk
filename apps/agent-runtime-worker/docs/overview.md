@@ -9,6 +9,7 @@ Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots).
 - cloudflare-d1 (PLATFORM_DB: bots_*, connectors_*, vault_*, agent_runs, metering, events)
 - Workers AI (AI) through AI Gateway agentdesk-<env>
 - connectors-worker (CONNECTORS_WORKER: MCP calls, AD-6)
+- jobs-worker (JOBS_WORKER: POST /internal/jobs/event — each committed store write or expiry, for the agent's store jobs, when the catalog says it has one; agentdesk-agent-jobs JB-9)
 - VAULT_KEK_V1 (runtime secret); the AI Gateway URL comes from the AI binding
 
 ## Depended on by
