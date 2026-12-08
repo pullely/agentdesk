@@ -23,7 +23,11 @@ trigger answers with `webhooks: [{trigger, url, secret}]`: the only time the
 secret is shown (jobs-worker mints it in the vault). Reading is
 `run.read` (a viewer sees no bodies, header values or responses); the rest is
 `bot.config.write`. Limits: `limit.jobs_per_agent`,
-`limit.job_min_interval_minutes`, `limit.job_agent_runs`.
+`limit.job_min_interval_minutes`, `limit.job_agent_runs`. An agent action on
+a plan without `limit.job_agent_runs` is refused 403 `quota_exceeded`, the
+limit named (JB-12). A fire of an agent job carries `runId` (`run_…`), and
+`GET /v1/organizations/{org}/runs/{run}` gives that run's trace, with
+`source: "job"` and `jobFireId` (`jf_…`) naming the fire back.
 
 ## Depended on by
 

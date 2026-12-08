@@ -36,6 +36,7 @@ import {
   type SecretField,
   type Tone,
 } from "./jobs-model";
+import { RunDrawer } from "./runs";
 
 // agentdesk-agent-jobs JB-6 — the Jobs tab (design §10): the agent's jobs
 // with their next fire in the job's zone and last outcome; an editor with
@@ -198,6 +199,97 @@ export function JobsListView({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The agent action (JB-12, design §3.3): the prompt template, where the run
+ * posts (a channel, or silent), the thread mode, where the final reply is
+ * written, and the run's limits. The run is unattended: an ask-first tool
+ * posts an approval card that anyone in the channel may decide.
+ */
+function AgentActionFields({
+  form,
+  set,
+  readOnly,
+  canWrite,
+  fieldError,
+}: {
+  form: JobForm;
+  set: <K extends keyof JobForm>(k: K, v: JobForm[K]) => void;
+  readOnly: boolean;
+  canWrite: boolean;
+  fieldError: (f: string) => string | null;
+}) {
+  return (
+    <section className="space-y-2">
+      <h3 className="font-medium">Agent run</h3>
+      {canWrite ? (
+        <label className="block text-xs text-muted-foreground">
+          Prompt. {"{{fire.date}}"}, {"{{fire.weekday}}"}, {"{{params.x}}"}, {"{{fire.events}}"} …
+          <textarea
+            aria-label="Prompt"
+            className={cn(areaClass, "mt-1")}
+            rows={6}
+            value={form.prompt}
+            onChange={(e) => set("prompt", e.target.value)}
+            placeholder="Summarise yesterday's threads in this channel as a short digest."
+          />
+        </label>
+      ) : (
+        <p className="text-xs text-muted-foreground">The prompt is shown to people who can edit this agent.</p>
+      )}
+      <FieldError message={fieldError("prompt") ?? fieldError("action")} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs text-muted-foreground">
+          Channel (empty: a silent run)
+          <Input aria-label="Channel" value={form.channel} disabled={readOnly} onChange={(e) => set("channel", e.target.value)} placeholder="C0123ABCD" />
+        </label>
+        <label className="text-xs text-muted-foreground">
+          Thread
+          <select
+            aria-label="Thread"
+            className={cn(selectClass, "w-full")}
+            value={form.thread}
+            disabled={readOnly || !form.channel.trim()}
+            onChange={(e) => set("thread", e.target.value as JobForm["thread"])}
+          >
+            <option value="new">A new thread each run</option>
+            <option value="per_job">One thread per month</option>
+          </select>
+        </label>
+      </div>
+      <FieldError message={fieldError("channel")} />
+      <div className="grid gap-2 sm:grid-cols-2">
+        <label className="text-xs text-muted-foreground">
+          Write the reply to store (optional)
+          <Input aria-label="Output store" value={form.outputStore} disabled={readOnly} onChange={(e) => set("outputStore", e.target.value)} placeholder="notes" />
+        </label>
+        <label className="text-xs text-muted-foreground">
+          Key
+          <Input aria-label="Output key" value={form.outputKey} disabled={readOnly} onChange={(e) => set("outputKey", e.target.value)} placeholder="digests/{{fire.date}}" />
+        </label>
+      </div>
+      <FieldError message={fieldError("outputStore") ?? fieldError("outputKey")} />
+      <div className="grid gap-2 sm:grid-cols-3">
+        <label className="text-xs text-muted-foreground">
+          Max steps (empty: the agent&apos;s)
+          <Input aria-label="Max steps" value={form.maxSteps} disabled={readOnly} onChange={(e) => set("maxSteps", e.target.value)} />
+        </label>
+        <label className="text-xs text-muted-foreground">
+          Max minutes (1–30)
+          <Input aria-label="Max minutes" value={form.maxMinutes} disabled={readOnly} onChange={(e) => set("maxMinutes", e.target.value)} />
+        </label>
+        <label className="text-xs text-muted-foreground">
+          Approval waits (minutes)
+          <Input aria-label="Approval timeout" value={form.approvalTimeoutMinutes} disabled={readOnly} onChange={(e) => set("approvalTimeoutMinutes", e.target.value)} />
+        </label>
+      </div>
+      <FieldError message={fieldError("maxSteps") ?? fieldError("maxMinutes") ?? fieldError("approvalTimeoutMinutes")} />
+      <p className="text-xs text-muted-foreground">
+        The run is unattended. A tool that asks first posts an approval card that anyone in the channel may decide; unanswered, it is denied.
+      </p>
+    </section>
   );
 }
 
@@ -386,6 +478,17 @@ function JobEditor({
             </p>
           </section>
         ) : (
+        <>
+        <section className="space-y-2">
+          <h3 className="font-medium">Action</h3>
+          <select aria-label="Action" className={selectClass} value={form.actionKind} disabled={readOnly} onChange={(e) => set("actionKind", e.target.value as JobForm["actionKind"])}>
+            <option value="http">Call a URL</option>
+            <option value="agent">Run the agent</option>
+          </select>
+        </section>
+        {form.actionKind === "agent" ? (
+          <AgentActionFields form={form} set={set} readOnly={readOnly} canWrite={canWrite} fieldError={fieldError} />
+        ) : (
         <section className="space-y-2">
           <h3 className="font-medium">Request</h3>
           <div className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)]">
@@ -429,6 +532,8 @@ function JobEditor({
           </div>
           <FieldError message={fieldError("timeoutSeconds") ?? fieldError("success") ?? fieldError("capture")} />
         </section>
+        )}
+        </>
         )}
 
         {job ? (
@@ -662,6 +767,8 @@ function RunNow({ orgId, projectId, job, onDone }: { orgId: string; projectId: s
 function FireHistory({ orgId, projectId, job }: { orgId: string; projectId: string; job: Job }) {
   const { client } = useSession();
   const fires = useApiQuery(["agents", "jobs", "fires", orgId, projectId, job.id], () => wrap(() => client.jobs.fires(orgId, projectId, job.id, { limit: 50 })));
+  const versions = useApiQuery(["agents", "versions", orgId, projectId], () => wrap(() => client.agents.listVersions(orgId, projectId)), { enabled: job.spec.action.kind === "agent" });
+  const [run, setRun] = React.useState<string | null>(null);
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
@@ -673,13 +780,24 @@ function FireHistory({ orgId, projectId, job }: { orgId: string; projectId: stri
           <RefreshCw /> Refresh
         </Button>
       </CardHeader>
-      <CardContent>{fires.data ? <FireHistoryView rows={(fires.data as JobFire[]).map((f) => fireRow(f, job.tz))} /> : <p className="text-sm text-muted-foreground">{fires.error?.message ?? "Loading…"}</p>}</CardContent>
+      <CardContent>
+        {fires.data ? (
+          <FireHistoryView rows={(fires.data as JobFire[]).map((f) => fireRow(f, job.tz))} onOpenRun={setRun} />
+        ) : (
+          <p className="text-sm text-muted-foreground">{fires.error?.message ?? "Loading…"}</p>
+        )}
+      </CardContent>
+      <RunDrawer orgId={orgId} runId={run} versions={versions.data ?? []} onClose={() => setRun(null)} />
     </Card>
   );
 }
 
-/** Each fire: when, why, outcome, HTTP status and time, captured links and values, the excerpt (when the API sends one). */
-export function FireHistoryView({ rows }: { rows: FireRowView[] }) {
+/**
+ * Each fire: when, why, outcome, HTTP status and time, captured links and
+ * values, the excerpt (when the API sends one), and the agent run it
+ * started, which opens the run's trace (JB-12).
+ */
+export function FireHistoryView({ rows, onOpenRun }: { rows: FireRowView[]; onOpenRun?: (runId: string) => void }) {
   if (!rows.length) return <p className="text-sm text-muted-foreground">No fires yet.</p>;
   return (
     <ul className="divide-y text-sm" aria-label="Fires">
@@ -693,8 +811,14 @@ export function FireHistoryView({ rows }: { rows: FireRowView[] }) {
               {r.labels ? ` · ${r.labels}` : ""}
               {r.by ? ` · by ${r.by}` : ""}
             </span>
+            {r.runId ? (
+              <button type="button" onClick={() => onOpenRun?.(r.runId!)} className="font-mono text-xs text-primary hover:underline" aria-label={`Open run ${r.runId}`}>
+                {r.runId}
+              </button>
+            ) : null}
             <span className="ml-auto text-xs text-muted-foreground">
-              HTTP {r.status} · {r.duration}
+              {r.status !== "—" ? `HTTP ${r.status} · ` : ""}
+              {r.duration}
               {r.attempt ? ` · ${r.attempt}` : ""}
             </span>
           </div>

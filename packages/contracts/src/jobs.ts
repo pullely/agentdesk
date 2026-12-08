@@ -193,6 +193,7 @@ export interface JobFire {
   durationMs: number | null;
   responseExcerpt: string | null;
   captured: Record<string, unknown> | null;
+  /** The agent run (run_…) a job that runs the agent started; its trace is GET /v1/organizations/{org}/runs/{run}. */
   runId: string | null;
   error: string | null;
   /** Who asked, for Run now: user:<id>, mcp:… ; null for a schedule. */

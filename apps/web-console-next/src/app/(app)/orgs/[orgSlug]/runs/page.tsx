@@ -25,6 +25,7 @@ const RESULT: Record<string, { label: string; variant: "success" | "destructive"
   failed: { label: "Failed", variant: "destructive" },
   suspended: { label: "Waiting for approval", variant: "warning" },
   running: { label: "Running", variant: "secondary" },
+  timed_out: { label: "Timed out", variant: "destructive" },
 };
 
 function Inner({ orgId }: { orgId: string }) {
@@ -62,7 +63,7 @@ function Inner({ orgId }: { orgId: string }) {
               >
                 <span className="text-[13px] text-muted-foreground">{new Date(r.startedAt).toLocaleString()}</span>
                 <span className="truncate font-bold">{r.agentName}</span>
-                <span className="text-[13px] text-muted-foreground">{r.source === "playground" ? "Test chat" : r.source === "slack" ? "Slack" : r.source}</span>
+                <span className="text-[13px] text-muted-foreground">{r.source === "playground" ? "Test chat" : r.source === "slack" ? "Slack" : r.source === "job" ? "Job" : r.source}</span>
                 <span className="text-[13px] text-muted-foreground">
                   {r.tokensIn}/{r.tokensOut}
                 </span>

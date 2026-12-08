@@ -26,6 +26,8 @@ export interface SyncedJob {
 export interface JobsLimits {
   /** limit.job_fires_monthly, per org: a fire over it records skipped_quota. */
   firesMonthly: number | null;
+  /** limit.job_agent_runs (JB-12): false refuses an agent fire as skipped_quota; absent = allowed. */
+  agentRuns?: boolean;
 }
 
 export interface RunJobCall {

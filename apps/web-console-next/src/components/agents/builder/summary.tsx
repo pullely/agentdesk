@@ -10,6 +10,7 @@ const DOT: Record<AgentRun["status"], string> = {
   failed: "bg-destructive",
   running: "bg-primary",
   suspended: "bg-ask",
+  timed_out: "bg-destructive",
 };
 
 /**

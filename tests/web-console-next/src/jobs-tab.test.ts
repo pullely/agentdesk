@@ -367,3 +367,72 @@ describe("the Jobs tab keeps what it does not edit (JB-10)", () => {
     expect(form.keptAction).toBeUndefined();
   });
 });
+
+describe("the Jobs tab edits the agent action (JB-12)", () => {
+  const digest = {
+    kind: "agent",
+    prompt: "Write the digest for {{fire.date}}.",
+    channel: "C0AGENT1",
+    thread: "per_job",
+    output: { store: "digests", key: "{{fire.date}}" },
+    max_steps: 20,
+    max_minutes: 10,
+    approval_timeout_minutes: 60,
+  } as const;
+  const agentJob = () => savedJob({ name: "digest", secrets: [], spec: { ...savedJob().spec, action: digest } } as Partial<Job>);
+
+  it("an agent job round-trips through the form unchanged, and is not a kept action", () => {
+    const form = formFromJob(agentJob());
+    expect(form).toMatchObject({ actionKind: "agent", prompt: digest.prompt, channel: "C0AGENT1", thread: "per_job", outputStore: "digests", outputKey: "{{fire.date}}", maxSteps: "20", maxMinutes: "10", approvalTimeoutMinutes: "60" });
+    expect(form.keptAction).toBeUndefined();
+    const req = requestFromForm(form);
+    if (!req.ok) throw new Error(req.message);
+    expect(req.request.action).toEqual(digest);
+  });
+
+  it("a new job switched to Run the agent becomes an agent action: a silent run, no output, the agent's own step limit", () => {
+    const req = requestFromForm({ ...emptyForm(IST), name: "think", actionKind: "agent", prompt: "  Check the queue.  " });
+    if (!req.ok) throw new Error(req.message);
+    expect(req.request.action).toEqual({ kind: "agent", prompt: "Check the queue.", thread: "new", max_minutes: 10, approval_timeout_minutes: 60 });
+  });
+
+  it("refuses the agent fields by name, with the spec's bounds", () => {
+    const base: JobForm = { ...formFromJob(agentJob()) };
+    const field = (over: Partial<JobForm>) => {
+      const r = requestFromForm({ ...base, ...over });
+      return r.ok ? null : r.field;
+    };
+    expect(field({ prompt: " " })).toBe("prompt");
+    expect(field({ channel: "general" })).toBe("channel");
+    expect(field({ outputStore: "Digests" })).toBe("outputStore");
+    expect(field({ outputKey: "" })).toBe("outputKey");
+    expect(field({ maxSteps: "51" })).toBe("maxSteps");
+    expect(field({ maxMinutes: "31" })).toBe("maxMinutes");
+    expect(field({ approvalTimeoutMinutes: "0" })).toBe("approvalTimeoutMinutes");
+    // The http fields are not checked for an agent job.
+    expect(field({ url: "https://" })).toBeNull();
+  });
+
+  it("the history links a fire to its run trace", () => {
+    const row = fireRow(fire({ httpStatus: null, captured: null, responseExcerpt: null, runId: "run_00000000000040008000000000000042" }), IST);
+    expect(row.runId).toBe("run_00000000000040008000000000000042");
+    const opened: string[] = [];
+    const el = FireHistoryView({ rows: [row], onOpenRun: (id) => opened.push(id) });
+    const markup = html(el);
+    expect(markup).toContain("run_00000000000040008000000000000042");
+    expect(markup).toContain('aria-label="Open run run_00000000000040008000000000000042"');
+    expect(markup).not.toContain("HTTP —");
+    // The link calls back with the run id (the tab opens the trace drawer with it).
+    const find = (n: React.ReactNode): React.ReactElement<{ onClick?: () => void; "aria-label"?: string }> | null => {
+      if (!n || typeof n !== "object") return null;
+      if (Array.isArray(n)) return n.map(find).find(Boolean) ?? null;
+      const e = n as React.ReactElement<{ children?: React.ReactNode; onClick?: () => void; "aria-label"?: string }>;
+      if (e.props?.["aria-label"]?.startsWith("Open run")) return e;
+      return find(e.props?.children);
+    };
+    find(el)!.props.onClick!();
+    expect(opened).toEqual(["run_00000000000040008000000000000042"]);
+    // An http fire has no run link.
+    expect(fireRow(fire(), IST).runId).toBeNull();
+  });
+});

@@ -430,6 +430,10 @@ export class AgentJobs extends DurableObject<Env> {
     }
     const over = await this.overQuota(f.dryRun);
     if (over !== null) return this.record(job, fireId, f, "skipped_quota", now, `the organization has used its ${over} job fires this month (limit.job_fires_monthly)`);
+    // A plan without agent runs (a downgrade after the job was saved) stops its agent fires (JB-12).
+    if (spec.action.kind === "agent" && !f.dryRun && this.limits().agentRuns === false) {
+      return this.record(job, fireId, f, "skipped_quota", now, "this plan does not include jobs that run the agent (limit.job_agent_runs)");
+    }
     return this.execute(job, spec, fireId, f);
   }
 
@@ -913,7 +917,8 @@ export class AgentJobs extends DurableObject<Env> {
   private noteLimits(l: JobsLimits): void {
     if (typeof l !== "object" || l === null) return;
     const firesMonthly = typeof l.firesMonthly === "number" && l.firesMonthly >= 0 ? Math.floor(l.firesMonthly) : null;
-    this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('limits', ?)`, JSON.stringify({ firesMonthly }));
+    const agentRuns = typeof l.agentRuns === "boolean" ? l.agentRuns : undefined;
+    this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('limits', ?)`, JSON.stringify({ firesMonthly, ...(agentRuns !== undefined ? { agentRuns } : {}) }));
   }
 
   private limits(): JobsLimits {

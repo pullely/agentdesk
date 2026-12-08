@@ -98,17 +98,21 @@ export interface AgentRun {
   projectId: string;
   configVersionId: string | null;
   env: string;
-  source: "slack" | "playground" | "api";
+  /** job: an unattended run a job started (JB-11). */
+  source: "slack" | "playground" | "api" | "job";
   channelId: string | null;
   threadTs: string | null;
   model: string | null;
-  status: "running" | "completed" | "failed" | "suspended";
+  /** timed_out: a job run stopped at its time limit (JB-11). */
+  status: "running" | "completed" | "failed" | "suspended" | "timed_out";
   tokensIn: number;
   tokensOut: number;
   latencyMs: number | null;
   error: string | null;
   startedAt: string;
   finishedAt: string | null;
+  /** The job fire (jf_…) that started this run; null unless source is job. */
+  jobFireId?: string | null;
   steps?: RunStep[];
 }
 

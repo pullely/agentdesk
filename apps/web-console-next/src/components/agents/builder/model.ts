@@ -257,6 +257,7 @@ type RunLike = Pick<AgentRun, "source" | "channelId" | "latencyMs" | "startedAt"
 export function runWhere(r: Pick<AgentRun, "source" | "channelId">): string {
   if (r.source === "playground") return "Test pane";
   if (r.source === "api") return "API";
+  if (r.source === "job") return r.channelId ? `Job · ${r.channelId}` : "Job · silent";
   return `Slack · ${r.channelId ? r.channelId : "DM"}`;
 }
 
@@ -278,6 +279,7 @@ export const RUN_STATUS_LABELS: Record<AgentRun["status"], string> = {
   completed: "Completed",
   failed: "Failed",
   suspended: "Waiting for approval",
+  timed_out: "Timed out",
 };
 
 /** The version number a run used, from the agent's versions; null when unknown. */

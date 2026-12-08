@@ -132,6 +132,8 @@ describe("runs (CR-6)", () => {
     expect(runWhere(run({ channelId: null }))).toBe("Slack · DM");
     expect(runWhere(run({ source: "playground" }))).toBe("Test pane");
     expect(runWhere(run({ source: "api" }))).toBe("API");
+    expect(runWhere(run({ source: "job", channelId: "C0AGENT1" }))).toBe("Job · C0AGENT1");
+    expect(runWhere(run({ source: "job", channelId: null }))).toBe("Job · silent");
   });
   it("takes the recorded latency, else finish minus start", () => {
     expect(runDurationMs(run({ latencyMs: 900 }))).toBe(900);
