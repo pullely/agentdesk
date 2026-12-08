@@ -7,7 +7,7 @@ As-built ≠ intent. This file records what actually shipped.
 | JB0 — the spec | ✅ Merged | JB-1 |
 | JB1 — schedules that call a URL | ✅ Shipped to stage and prod | JB-2 #80, JB-3 #81, JB-4 #82, JB-5 #83 |
 | JB2 — the console and MCP | ✅ Shipped to stage and prod | JB-6 #84, JB-7 #85, JB-8 #86 |
-| JB3 — event triggers | ⚪ Not started | JB-9, JB-10 |
+| JB3 — event triggers | ✅ Shipped to stage and prod | JB-9 #87, JB-10 #88 |
 | JB4 — unattended agent runs | ⚪ Not started | JB-11, JB-12 |
 | JB5 — docs and status | ⚪ Not started | JB-13 |
 
@@ -29,6 +29,49 @@ As-built ≠ intent. This file records what actually shipped.
 | JB-6 | [#84](https://github.com/pullely/agentdesk/pull/84) | The console's Jobs tab: the job list with next fire and last outcome; the editor with cron presets, a live preview of the next five times and the request; write-only secrets; Run now with params and dry run; fire history with captured links; a deep link `/orgs/{org}/agents/{prj}/jobs/{job}?fire={jf}` (the `console.fire_url` target). A viewer sees secret names only. | The merge deployed `agentdesk-web-console-next-stage` and bots-worker on stage (still bound to `agentdesk-jobs-worker-stage`). The console and the deep-link path answer 200. |
 | JB-7 | [#85](https://github.com/pullely/agentdesk/pull/85) | Migration 450: `jobs.read` (allow), `jobs.write` and `jobs.run` (ask first). Ten `job_*` MCP tools that call bots-worker as the connecting person. A request is checked before its card is posted. The card shows the next five times and the target host. `job_secret_set` always asks, and its value is sealed before the approval exists. The MCP tab gets three radios. | `db-migrate` applied `450_mcp_job_capabilities` on stage (and prod). `agentdesk-agent-mcp-worker-stage` deployed with `env.BOTS_WORKER`. `POST /mcp` on stage answers 401 without a key. |
 | JB-8 | [#86](https://github.com/pullely/agentdesk/pull/86) | `job.fired` and `job.failed` for every fire that ran, in the event log, where outgoing webhooks pick them up. A failure line to the management channel, at most hourly per job. The auto-pause after `pause_after_failures` failures in a row, with `job.paused` and one notice; resuming clears the count. `job_http_seconds` metering. | The jobs-worker stage Verify deploy for this merge. The 500-endpoint pause is proven by `tests/jobs-worker` ("five failing fires pause the job…") and listed below for a person. |
+
+### JB3 — event triggers
+
+| Task | PR | What | Stage check |
+|---|---|---|---|
+| JB-9 | [#87](https://github.com/pullely/agentdesk/pull/87) | Prompt and store triggers. slack-gateway-worker reports an answered prompt, and the AgentStore each committed write and expiry, to `/internal/jobs/event`, only when the catalog says the agent has such a job. The DO matches `choices`, `prompts`, `asked_by`, `store`, `prefix`, `ops` and `where` (the datastore's SQL over the new value). It fires at once or after a debounce window, with up to 50 events. A write by the job's own run fires it again only within `max_chain`. | The merge deployed jobs-worker, `agentdesk-agent-runtime-worker-stage` and `agentdesk-slack-gateway-worker-stage`, both with `env.JOBS_WORKER (agentdesk-jobs-worker-stage)`. All three stage Verify deploys passed. |
+| JB-10 | [#88](https://github.com/pullely/agentdesk/pull/88) | Inbound webhooks: `POST /v1/hooks/jobs/<job>/<jt>` on api-edge, verified in jobs-worker. The HMAC covers `"<ts>.<body>"`, the timestamp must be within ±5 min, and a 10-minute replay guard sits in the DO. The secret is shown once on save, and `:rotate` keeps the old one working 24 h. The relay action puts a `job` event on the relay (migration 460), and `wait` returns it marked untrusted. The console keeps triggers and actions it doesn't edit. | The merge deploys api-edge with `env.JOBS_WORKER`, jobs-worker, bots-worker, agent-mcp-worker and the console. `db-migrate` applies `460_relay_job_events`. On the stage edge, an unsigned `POST /v1/hooks/jobs/…` answers 401 or 404, never 2xx. |
+
+### Milestone demo (JB3)
+
+On stage, as an org admin with an API key in `$AGENTDESK_API_KEY` (never
+pasted anywhere) and Claude Code connected to the agent over MCP:
+
+1. **Approve on a card fires a job.** Create a job with
+   `{"kind": "prompt", "choices": ["approve"]}` and an http action pointed
+   at a request inspector, its body `{{json fire.events}}`. In a thread, ask
+   the agent to "ask me to approve the refund with buttons". Click Approve:
+   within seconds the inspector receives
+   `[{"kind":"prompt","prompt":"mpr_…","choice":"approve","by_user":"U…",…}]`.
+   Clicking Decline on another question fires nothing.
+2. **Three writes, one fire.** Create a job with
+   `{"kind": "store", "store": "orders", "ops": ["put"]}` (10 s debounce).
+   Ask the agent to put three items into `orders` quickly: the inspector
+   receives one request with three events. A write by the job's own agent
+   run would not fire it (JB4).
+3. **A signed webhook.** Create a job with `{"kind": "webhook"}`. The answer
+   holds `webhooks: [{url, secret}]`, the only time the secret is shown.
+   Then:
+
+   ```bash
+   TS=$(date +%s); BODY='{"order":42}'
+   SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -hex | sed 's/.* //')
+   curl -s -X POST "$URL" -H "x-agentdesk-timestamp: $TS" -H "x-agentdesk-signature: v1=$SIG" -H 'content-type: application/json' -d "$BODY"
+   ```
+
+   This answers `202 {fire}`. Sending the same command again answers 401
+   (a replay). Changing one byte of the body answers 401.
+   `POST …/jobs/<job>/triggers/<jt>:rotate` returns a new secret, and the
+   old one keeps working for 24 hours.
+4. **Wake a waiting session.** In Claude Code, start a relay and `wait`.
+   Point a job's action at `{"kind": "relay", "relay": "latest"}` and fire
+   it (Run now, or the webhook above). `wait` returns at once with a `job`
+   event. After `relay_end`, the next fire is recorded `relay_closed`.
 
 ### Milestone demo (JB2)
 
@@ -114,6 +157,18 @@ session does not hold. The behaviour each depends on is proven by tests.
   Step 3 of the JB2 demo. Covered by `tests/jobs-worker`
   (`failures.test.ts`), including the delivery to a `job.failed` webhook.
 
+- **JB-9:** clicking Approve on a card fires the job within seconds, and
+  the request inspector shows the click. Step 1 of the JB3 demo. Covered by
+  `tests/slack-gateway-worker` (`prompts.test.ts`, the click to
+  jobs-worker) and `tests/jobs-worker` (`events.test.ts`, the fire with its
+  facts).
+- **JB-10:** a session in `wait` returns with the job event, and a closed
+  relay records `relay_closed`. Step 4 of the JB3 demo. A signed webhook
+  fires and a replay is refused (step 3). Covered by `tests/jobs-worker`
+  (`webhooks.test.ts`), `tests/agent-mcp-worker` (`relays.test.ts`, "a job
+  event"), `tests/bots-worker` ("webhook triggers through the API") and
+  `tests/api-edge` (`job-hooks-facade.test.ts`).
+
 ## Departures from design.md
 
 - **The spec schema lives in agent-core.** The zod spec is in
@@ -124,7 +179,7 @@ session does not hold. The behaviour each depends on is proven by tests.
   `packages/agent-core/**`.
 - **Two more DO tables.** Besides design §4's tables, the DO keeps:
   - `waiting`: the one fire `overlap: queue` holds;
-  - `inbox`: events kept until JB-9;
+  - `inbox`: events kept until JB-9. JB-10 dropped it;
   - `retries` (JB-5): attempts waiting for their backoff.
 - **The on-time grace is 90 s.** A slot handled more than 90 s after its
   time counts as missed and goes to `catch_up`. The design names no number.
@@ -189,3 +244,48 @@ session does not hold. The behaviour each depends on is proven by tests.
   The auto-pause's `job.paused` is audited, like a person's pause.
 - **`job_http_seconds` landed with JB-8.** It is metered in whole seconds,
   and the remainder waits for the next flush. Dry runs are not metered.
+- **"own" prompts are every prompt of the agent.** The gateway tells only
+  the agent's own DO about a click, so `prompts: "own"` matches any answered
+  prompt the agent posted, whether a turn, a relay or an MCP client asked
+  it. `asked_by` is `mcc_…` for an MCP client, or `turn` or `relay`.
+- **The longest debounce wins.** When several of a job's triggers match one
+  event, the longest `debounce_seconds` decides. A window is fixed from its
+  first event; later events don't extend it.
+- **`where` never matches a delete or an expiry.** Neither has a new value
+  to filter.
+- **The own-run rule covers agent runs only.** The DO records `run:<id>`
+  for a fire whose action reports a run id, and that arrives with JB-11.
+  Writes from an HTTP action's callback aren't tied to the job: the design's
+  "the job's MCP client" has no record yet.
+- **Expiries are events.** The AgentStore reports an expired item as
+  `op: "expire"` with `by: "system:expiry"`.
+- **The JB-10 contract gained two paths.** It added `apps/bots-worker/**`
+  (a save mints the webhook secret, and the `:rotate` route) and
+  `apps/web-console-next/**`, for the next item.
+- **The console keeps what it doesn't edit.** The Jobs editor edits cron
+  triggers and the http action only. It used to rebuild every trigger and
+  the action from its form on save, which would have dropped a webhook,
+  prompt or store trigger (and the webhook's secret) and changed a relay
+  action. It now keeps them and says so. The console doesn't show a webhook
+  URL or secret: those come from the API and MCP.
+- **Webhook secrets are minted by jobs-worker.** jobs-worker holds
+  `VAULT_KEK_V1`, so bots-worker asks it (the `webhooks` door) after every
+  save that adds or removes a webhook trigger. A secret is `whsec_` and
+  64 hex digits, and the HMAC key is that string as UTF-8. If the vault
+  can't be reached, the job is still saved, the answer carries
+  `webhooksError`, and the next save or a `:rotate` mints the secret.
+- **The replay guard lives in the DO.** It keeps accepted signatures for 10
+  minutes in its own SQLite (`nonces`), not in KV. The guard runs after the
+  signature check, so an unsigned request can't fill it.
+- **`202` follows the action.** The DO fires a webhook inline, as it does
+  Run now, so the answer comes once an http action has its response (at
+  most its timeout) and carries the fire's outcome.
+- **api-edge checks the size first.** It refuses a `content-length` over
+  64 KB before forwarding. jobs-worker enforces the design's 32 KB.
+- **"latest" relay.** No job records a client that created it, so `latest`
+  is the most recently opened relay of this agent by any MCP client the
+  job's creator granted. A stopped relay counts as closed, like an ended
+  one: the people in the thread stopped it.
+- **Relay events are marked untrusted.** `wait` wraps a job event's
+  `events`, and its `text` when there are events, in `<untrusted>`, since a
+  webhook body or a Slack name can be quoted there.

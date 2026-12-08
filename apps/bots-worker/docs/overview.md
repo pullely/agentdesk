@@ -17,7 +17,10 @@ Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots). Reached only t
 `/v1/organizations/{org}/projects/{prj}/jobs` — list and create;
 `…/jobs:preview` for an unsaved spec; `…/jobs/{job}` get, `PATCH` and
 `DELETE` with `If-Match: <specVersion>`; `…/jobs/{job}:run|:pause|:resume|:preview`;
-`PUT|DELETE …/jobs/{job}/secrets/{NAME}`; `GET …/jobs/{job}/fires`. Reading is
+`PUT|DELETE …/jobs/{job}/secrets/{NAME}`; `GET …/jobs/{job}/fires`;
+`POST …/jobs/{job}/triggers/{jt}:rotate` (JB-10). A save that adds a webhook
+trigger answers with `webhooks: [{trigger, url, secret}]`: the only time the
+secret is shown (jobs-worker mints it in the vault). Reading is
 `run.read` (a viewer sees no bodies, header values or responses); the rest is
 `bot.config.write`. Limits: `limit.jobs_per_agent`,
 `limit.job_min_interval_minutes`, `limit.job_agent_runs`.

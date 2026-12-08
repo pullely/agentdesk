@@ -14,6 +14,15 @@ from `apps/api-edge`, deployed per environment by its CI lane.
   ISO-8601 text, JSON is text, booleans are 0/1, and there is no
   interactive transaction (see `packages/db/src/d1`).
 
+## Public routes without a session
+
+- `POST /v1/billing/webhooks/polar` → billing-worker, which verifies.
+- `POST /v1/hooks/jobs/<job_…>/<jt_…>` → jobs-worker (`JOBS_WORKER`), an
+  agent job's inbound webhook (agentdesk-agent-jobs JB-10). The edge passes
+  the raw body and the `X-Agentdesk-Timestamp` / `X-Agentdesk-Signature`
+  headers only, refuses a body over 64 KB by its length, and never sees the
+  secret: jobs-worker verifies and refuses replays.
+
 ## Boundaries
 
 This Worker owns its bounded context: its data, its invariants, its

@@ -368,9 +368,24 @@ function JobEditor({
               </select>
             </div>
           ) : null}
+          {form.keptTriggers?.length ? (
+            <p className="text-xs text-muted-foreground">
+              Also fires on {[...new Set(form.keptTriggers.map((t) => t.kind))].join(", ")}, set through the API or MCP. Saving here keeps{" "}
+              {form.keptTriggers.length === 1 ? "it as it is" : "them as they are"}.
+            </p>
+          ) : null}
           <PreviewPanel preview={preview} error={previewError} />
         </section>
 
+        {form.keptAction ? (
+          <section className="space-y-2">
+            <h3 className="font-medium">Action</h3>
+            <p className="text-sm text-muted-foreground">
+              This job&apos;s action is <code>{form.keptAction.kind}</code>, set through the API or MCP. This editor changes the schedule and the policy; saving keeps
+              the action as it is.
+            </p>
+          </section>
+        ) : (
         <section className="space-y-2">
           <h3 className="font-medium">Request</h3>
           <div className="grid gap-2 sm:grid-cols-[110px_minmax(0,1fr)]">
@@ -414,6 +429,7 @@ function JobEditor({
           </div>
           <FieldError message={fieldError("timeoutSeconds") ?? fieldError("success") ?? fieldError("capture")} />
         </section>
+        )}
 
         {job ? (
           <section className="space-y-2">

@@ -14,6 +14,8 @@ export interface Env {
   WEBHOOKS_WORKER?: Fetcher;
   METERING_WORKER?: Fetcher;
   BILLING_WORKER?: Fetcher;
+  /** jobs-worker: inbound webhooks of agent jobs (agentdesk-agent-jobs JB-10). */
+  JOBS_WORKER?: Fetcher;
   NOTIFICATIONS_WORKER?: Fetcher;
   INTEGRATIONS_WORKER?: Fetcher;
   // Optional KV binding backing the Stripe-style idempotency replay store

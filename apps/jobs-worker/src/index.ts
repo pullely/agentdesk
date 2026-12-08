@@ -2,8 +2,9 @@ import { agentJobsName, type JobsTenant, type SyncedJob } from "@saas/agent-core
 import { JOB_MAX_SECRETS, JOB_SECRET_NAME_RE, type JobSpec } from "@saas/contracts/jobs";
 import { createAgentsRepository, createJobsRepository, createVault, kekRingFromEnv, type JobRow } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
-import { fail, invalid, ok, readJson, requestIdOf } from "@saas/worker-kit";
+import { fail, invalid, ok, readJson, requestIdOf, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { rotateWebhook, syncWebhooks, verifyHook } from "./hooks.js";
 
 export { AgentJobs } from "./agent-jobs.js";
 
@@ -18,6 +19,12 @@ export { AgentJobs } from "./agent-jobs.js";
 // the one worker that holds VAULT_KEK_V1 for jobs (JB-5 reads them to send
 // headers). bots-worker has checked who may set them; a value is never
 // returned or logged.
+//
+// JB-10 adds inbound webhooks: the webhooks door mints and forgets a job's
+// webhook secrets as its triggers change (a new secret is returned once),
+// the rotate door replaces one, and the hook door is what api-edge's public
+// /v1/hooks/jobs/<job>/<trigger> route forwards to: it checks the signature
+// and hands the request to the agent's DO, which refuses a replay.
 
 const TENANT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const isTenantId = (v: unknown): v is string => typeof v === "string" && TENANT_ID_RE.test(v);
@@ -143,6 +150,19 @@ export default {
         if (!call) return invalid(requestId, { body: [`orgId, projectId, jobId, name (A-Z, 0-9, _) and value (1–${SECRET_MAX_CHARS} characters, or null) are required`] });
         return setSecret(env, call, requestId);
       }
+      if (request.method === "POST" && (pathname === "/internal/jobs/webhooks" || pathname === "/internal/jobs/webhooks/rotate")) {
+        const b = await readJson<Record<string, unknown>>(request);
+        if (!b || !isTenantId(b.orgId) || !isTenantId(b.projectId) || !isTenantId(b.jobId)) return invalid(requestId, { body: ["orgId, projectId and jobId are required"] });
+        const at = { orgId: b.orgId, projectId: b.projectId, jobId: b.jobId };
+        if (pathname === "/internal/jobs/webhooks") return syncWebhooks(env, at, requestId);
+        if (typeof b.triggerId !== "string") return invalid(requestId, { body: ["triggerId is required"] });
+        return rotateWebhook(env, { ...at, triggerId: b.triggerId }, requestId);
+      }
+      const hook = /^\/internal\/jobs\/hook\/([^/]+)\/([^/]+)$/.exec(pathname);
+      if (hook) {
+        if (request.method !== "POST") return fail("method_not_allowed", "POST only.", 405, requestId);
+        return handleHook(env, request, hook[1]!, hook[2]!, requestId);
+      }
       const op = DOORS[pathname];
       if (request.method === "POST" && op) {
         if (!env.AGENT_JOBS) return fail("internal_error", "AgentJobs not bound", 503, requestId);
@@ -165,3 +185,24 @@ export default {
     ctx.waitUntil(sweep(env));
   },
 } satisfies ExportedHandler<Env>;
+
+/** An inbound webhook (design §2.3): verified here, fired by the agent's DO. Answers 202 {fire}. */
+export async function handleHook(env: Env, request: Request, jobPublicId: string, triggerId: string, requestId: string, now = Date.now()): Promise<Response> {
+  if (!env.AGENT_JOBS) return fail("internal_error", "AgentJobs not bound", 503, requestId);
+  const raw = await request.text();
+  const v = await verifyHook(env, jobPublicId, triggerId, request.headers, raw, now);
+  if (!v.ok) return fail(v.code, v.message, v.status, requestId);
+  const res = await callJobs(
+    env,
+    { orgId: v.job.orgId, projectId: v.job.projectId },
+    { op: "event", kind: "webhook", jobId: v.job.id, triggerId, nonce: v.signature, facts: { kind: "webhook", trigger: triggerId, at: v.at, body: v.body } },
+  );
+  const out = (await res.json().catch(() => null)) as { data?: { replay?: boolean; fired?: Array<{ id: string; outcome: string }> } } | null;
+  if (!res.ok || !out?.data) return fail("internal_error", "The job could not take the request.", 500, requestId);
+  if (out.data.replay) return fail("unauthenticated", "This request was already received (replay).", 401, requestId);
+  const fire = out.data.fired?.[0];
+  return new Response(JSON.stringify({ data: { fire: fire ? { id: toPublicId("jf", fire.id), outcome: fire.outcome } : null }, meta: { requestId } }), {
+    status: 202,
+    headers: { "content-type": "application/json", "x-request-id": requestId },
+  });
+}

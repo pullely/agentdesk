@@ -14,7 +14,7 @@ One per agent, named `org_id:project_id`, SQLite storage:
 | `chains` | `(run:<id>, job_id)` → depth: the runs a job's fires started, a day (the own-run rule) |
 | `inflight` | running fires and their lease; an expired lease is recorded `failed: interrupted` |
 | `waiting` | at most one fire queued behind a running one (`overlap: queue`) |
-| `inbox` | the last 100 webhook events accepted (their triggers land in JB-10) |
+| `nonces` | the signatures of inbound webhooks taken in the last 10 minutes: a replay is refused (JB-10) |
 | `meta` | the tenant and what was last copied back to D1 |
 
 **Arming.** After every change the DO recomputes each job's `next_at` from

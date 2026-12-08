@@ -13,6 +13,7 @@ import { isWebhooksRoute, handleWebhooksRoute } from "./webhooks-facade";
 import { isMeteringRoute, handleMeteringRoute } from "./metering-facade";
 import { isBillingRoute, handleBillingRoute } from "./billing-facade";
 import { isBillingWebhookRoute, handleBillingWebhookRoute } from "./billing-webhooks-facade";
+import { isJobHookRoute, handleJobHookRoute } from "./job-hooks-facade";
 import { isNotificationsRoute, handleNotificationsRoute } from "./notifications-facade";
 import {
   isIntegrationsRoute,
@@ -67,6 +68,10 @@ export default {
       response = await handleIntegrationsIngressRoute(request, env, requestId, url.pathname);
     } else if (isIntegrationsRoute(url.pathname)) {
       response = await handleIntegrationsRoute(request, env, requestId, url.pathname);
+    } else if (isJobHookRoute(url.pathname)) {
+      // Public inbound webhook for an agent job (no session) — signed with
+      // the trigger's secret and verified in jobs-worker (JB-10).
+      response = await handleJobHookRoute(request, env, requestId, url.pathname);
     } else if (isBillingWebhookRoute(url.pathname)) {
       // Public inbound provider webhook (no session) — matched before the
       // authenticated webhooks/billing facades.

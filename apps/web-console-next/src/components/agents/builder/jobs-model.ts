@@ -6,7 +6,7 @@
 // Run now (params, dry run); the history. A viewer gets no controls, and
 // the API already hides bodies, responses and secret details from one.
 
-import type { CreateJobRequest, HttpCapture, Job, JobFire, JobFireOutcome, JobPlanLimits, JobPreview } from "@saas/contracts/jobs";
+import type { CreateJobRequest, HttpCapture, Job, JobAction, JobFire, JobFireOutcome, JobPlanLimits, JobPreview, JobTrigger } from "@saas/contracts/jobs";
 import { JOB_NAME_RE, JOB_SECRET_NAME_RE } from "@saas/contracts/jobs";
 
 // ── outcomes and times ──────────────────────────────────────
@@ -204,6 +204,13 @@ export interface JobForm {
   dryRunDefault: boolean;
   /** JSON object. */
   params: string;
+  /**
+   * What this editor does not edit, kept as it is on save (JB-10): triggers
+   * other than cron (webhook, prompt, store, once, made through the API or
+   * MCP) and an action other than http (relay, agent).
+   */
+  keptTriggers?: JobTrigger[];
+  keptAction?: JobAction;
 }
 
 export function emptyForm(tz = defaultZone()): JobForm {
@@ -259,6 +266,8 @@ export function formFromJob(j: Job): JobForm {
     pauseAfterFailures: String(p.pause_after_failures),
     dryRunDefault: p.dry_run,
     params: JSON.stringify(j.spec.params ?? {}, null, 2),
+    keptTriggers: j.spec.triggers.filter((t) => t.kind !== "cron" && t.kind !== "manual"),
+    ...(a.kind !== "http" ? { keptAction: a } : {}),
   };
   if (a.kind !== "http") return base;
   return {
@@ -305,13 +314,14 @@ export function parseHeaders(text: string): { ok: true; headers: Record<string, 
 export function requestFromForm(f: JobForm): FormResult {
   const name = f.name.trim();
   if (!JOB_NAME_RE.test(name)) return fail("name", "A name is a lowercase letter, then lowercase letters, digits, _ or - (up to 40).");
-  if (!f.url.trim().startsWith("https://") || f.url.trim() === "https://") return fail("url", "The URL must start with https:// and name a host.");
-  const headers = parseHeaders(f.headers);
+  const http = !f.keptAction;
+  if (http && (!f.url.trim().startsWith("https://") || f.url.trim() === "https://")) return fail("url", "The URL must start with https:// and name a host.");
+  const headers = http ? parseHeaders(f.headers) : ({ ok: true, headers: {} } as const);
   if (!headers.ok) return fail("headers", headers.message);
   for (const [i, row] of f.schedule.entries()) {
     if (!row.expr.trim()) return fail(`schedule.${i}`, "Write a cron expression or remove the entry.");
   }
-  const timeout = intIn(f.timeoutSeconds, 1, 30);
+  const timeout = http ? intIn(f.timeoutSeconds, 1, 30) : 15;
   if (timeout === null) return fail("timeoutSeconds", "The timeout is 1–30 seconds.");
   const success: Array<number | "2xx" | "3xx" | "4xx" | "5xx"> = [];
   for (const raw of f.success.split(",").map((s) => s.trim()).filter(Boolean)) {
@@ -319,7 +329,7 @@ export function requestFromForm(f: JobForm): FormResult {
     else if (/^\d{3}$/.test(raw)) success.push(Number(raw));
     else return fail("success", `"${raw}" is not a status code or class (2xx).`);
   }
-  if (!success.length) return fail("success", "Name at least one success code, or 2xx.");
+  if (http && !success.length) return fail("success", "Name at least one success code, or 2xx.");
   for (const [i, c] of f.capture.entries()) {
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(c.name)) return fail(`capture.${i}`, "A capture name is lowercase letters, digits and _.");
     if (!/^\$(\.[A-Za-z0-9_-]+|\[\d+\])*$/.test(c.path)) return fail(`capture.${i}`, "A capture path looks like $.a.b or $.items[0].id.");
@@ -348,8 +358,11 @@ export function requestFromForm(f: JobForm): FormResult {
       ...(f.description.trim() ? { description: f.description.trim() } : {}),
       enabled: f.enabled,
       tz: f.tz,
-      triggers: f.schedule.map((r) => ({ ...(r.id ? { id: r.id } : {}), kind: "cron" as const, expr: r.expr.trim(), ...(r.label.trim() ? { label: r.label.trim() } : {}) })),
-      action: {
+      triggers: [
+        ...f.schedule.map((r) => ({ ...(r.id ? { id: r.id } : {}), kind: "cron" as const, expr: r.expr.trim(), ...(r.label.trim() ? { label: r.label.trim() } : {}) })),
+        ...(f.keptTriggers ?? []),
+      ],
+      action: f.keptAction ?? {
         kind: "http",
         method: f.method,
         url: f.url.trim(),

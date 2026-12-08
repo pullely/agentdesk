@@ -1,6 +1,8 @@
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
-import { fireVars, JOBS_ALLOWLIST_SETTING, parseAllowList, sendHttp, specSecretRefs, JOBS_SIGNING_SECRET, type Fetcher, type JobsTenant } from "@saas/agent-core/jobs";
-import { createAgentsRepository, createJobsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
+import { fireVars, JOBS_ALLOWLIST_SETTING, parseAllowList, renderTemplate, sendHttp, specSecretRefs, JOBS_SIGNING_SECRET, type Fetcher, type JobsTenant } from "@saas/agent-core/jobs";
+import type { RelayAction } from "@saas/contracts/jobs";
+import { createAgentsRepository, createJobsRepository, createRelaysRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
+import { parsePublicId } from "@saas/worker-kit";
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
@@ -9,8 +11,10 @@ import type { Env } from "./env.js";
 // the http action real (design §3.1): the request is rendered with the
 // job's secrets from the vault, checked (URL, org allow-list, resolved
 // addresses), sent without following redirects, and its status, time,
-// excerpt and captured values are kept. relay (JB-7) and agent (JB-11)
-// actions still record themselves until their tasks land.
+// excerpt and captured values are kept. JB-10 makes the relay action real
+// (design §3.2): one `job` event on the relay, which wakes a session blocked
+// in `wait`; an ended relay is `relay_closed`, never retried. The agent
+// action (JB-11) still records itself until its task lands.
 
 export interface FireContext {
   env: Env;
@@ -81,9 +85,10 @@ async function loadSecrets(ctx: FireContext, tenant: JobsTenant): Promise<Record
 export async function runAction(ctx: FireContext): Promise<ActionResult> {
   if (ctx.fire.dryRun) return { outcome: "dry_run" };
   const action = ctx.job.spec.action;
-  if (action.kind !== "http") return { outcome: "succeeded" };
+  if (action.kind === "agent") return { outcome: "succeeded" };
   const tenant = ctx.tenant;
   if (!tenant) return { outcome: "failed", error: "the agent is not known to the scheduler yet" };
+  if (action.kind === "relay") return runRelay(ctx, tenant, action);
 
   const repo = ctx.env.PLATFORM_DB ? createJobsRepository(createSqlExecutor(ctx.env.PLATFORM_DB)) : null;
   const [secrets, agentName, allowRaw, earlier] = await Promise.all([
@@ -124,6 +129,57 @@ export async function runAction(ctx: FireContext): Promise<ActionResult> {
     retryable: r.retryable,
     retryAfterMs: r.retryAfterMs,
   };
+}
+
+/**
+ * The relay action: one `job` event on the named relay (or the most recently
+ * opened relay of this agent by a client the job's creator granted, for
+ * "latest"), with {job, fire, reason, labels, events, text}. A session in
+ * `wait` returns with it at once.
+ */
+async function runRelay(ctx: FireContext, tenant: JobsTenant, action: RelayAction): Promise<ActionResult> {
+  if (!ctx.env.PLATFORM_DB) return { outcome: "failed", error: "the database is not bound" };
+  const db = createSqlExecutor(ctx.env.PLATFORM_DB);
+  const relays = createRelaysRepository(db);
+  const jobs = createJobsRepository(db);
+  let relay;
+  if (action.relay === "latest") {
+    const job = await jobs.getJob(tenant.orgId, ctx.job.id);
+    relay = job ? await relays.latestRelayOf(tenant.orgId, tenant.projectId, job.createdBy) : null;
+    if (!relay) return { outcome: "relay_closed", error: "no relay has been opened for this agent by its owner's clients" };
+  } else {
+    const id = parsePublicId(action.relay, "rly");
+    relay = id ? await relays.getRelayById(id) : null;
+    if (!relay || relay.orgId !== tenant.orgId || relay.projectId !== tenant.projectId) return { outcome: "failed", error: `no relay ${action.relay} for this agent` };
+  }
+  if (relay.status === "ended" || relay.status === "stopped") return { outcome: "relay_closed", error: `the relay ${action.relay === "latest" ? "(latest) " : ""}has ended` };
+  const firePublic = toPublicId("jf", ctx.fire.id);
+  let text: string | null = null;
+  if (action.text) {
+    const agentName = await jobs.agentName(tenant.orgId, tenant.projectId);
+    const vars = fireVars({
+      job: { id: toPublicId("job", ctx.job.id), name: ctx.job.name },
+      agent: { id: toPublicId("prj", tenant.projectId), name: agentName ?? "" },
+      orgId: toPublicId("org", tenant.orgId),
+      tz: ctx.job.tz,
+      fire: { id: firePublic, reason: ctx.fire.reason, at: ctx.fire.at, slot: ctx.fire.slot, labels: ctx.fire.labels, events: ctx.fire.events, eventsDropped: ctx.fire.eventsDropped ?? 0 },
+      params: { ...ctx.job.spec.params, ...ctx.fire.params },
+      consoleFireUrl: fireUrl(ctx.env, tenant, ctx.job.id, ctx.fire.id),
+    });
+    text = renderTemplate(action.text, vars, "text").slice(0, 2000);
+  }
+  const payload = {
+    job: toPublicId("job", ctx.job.id),
+    name: ctx.job.name,
+    fire: firePublic,
+    reason: ctx.fire.reason,
+    labels: ctx.fire.labels,
+    events: ctx.fire.events,
+    ...(ctx.fire.eventsDropped ? { events_dropped: ctx.fire.eventsDropped } : {}),
+    text,
+  };
+  const event = await relays.addEvent({ relayId: relay.id, kind: "job", text: JSON.stringify(payload), ts: `job:${ctx.fire.id}` });
+  return { outcome: "succeeded", responseExcerpt: event ? `relay event ${event.seq}` : "already on the relay" };
 }
 
 /** Midnight of the fire's local day, as a UTC ISO time (fire.first_today). */

@@ -39,7 +39,7 @@ import type { Env } from "./env.js";
 //   inflight fire_id → job_id, lease_until    overlap and interrupted runs
 //   waiting  job_id → a fire queued behind a running one (overlap: queue)
 //   retries  fire_id → the next attempt of a fire and when (retry, JB-5)
-//   inbox    webhook events, kept until their triggers land    (JB-10)
+//   nonces   signature → when: inbound webhooks seen in the last 10 min (JB-10)
 //   chains   (marker, job_id) → depth: run:<id> of this job's own runs (JB-9)
 //   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
 //   notices  job_id → when its last failure notice was posted   (JB-8)
@@ -78,7 +78,8 @@ const SLOTS_KEEP_MS = 35 * 24 * 3600 * 1000;
 const CATCH_UP_ALL_MAX = 3;
 /** A run's lease: the action's timeout plus this. */
 const LEASE_SLACK_MS = 30_000;
-const INBOX_KEEP = 100;
+/** An inbound webhook's signature is refused again for this long (a replay). */
+const NONCE_KEEP_MS = 10 * MINUTE;
 /** A run's chain marker is kept this long: its writes come while it runs. */
 const CHAIN_KEEP_MS = 24 * 3600 * 1000;
 
@@ -163,9 +164,11 @@ export class AgentJobs extends DurableObject<Env> {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS inflight (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, started_at INTEGER NOT NULL, attempt INTEGER NOT NULL, lease_until INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS waiting (job_id TEXT PRIMARY KEY, fire TEXT NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS retries (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, fire TEXT NOT NULL, attempt INTEGER NOT NULL, due_at INTEGER NOT NULL)`);
-      this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, facts TEXT NOT NULL, at INTEGER NOT NULL)`);
+      // The pre-JB-9 event inbox: every event kind has its trigger now.
+      this.sql.exec(`DROP TABLE IF EXISTS inbox`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (job_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS nonces (signature TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS chains (marker TEXT NOT NULL, job_id TEXT NOT NULL, depth INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (marker, job_id))`);
     });
   }
@@ -226,10 +229,14 @@ export class AgentJobs extends DurableObject<Env> {
           await this.flushFires();
           return out;
         }
-        // Webhook events are kept until their triggers land (JB-10).
-        this.sql.exec(`INSERT INTO inbox (kind, facts, at) VALUES (?, ?, ?)`, req.kind, JSON.stringify(req.facts ?? {}), this.clock());
-        this.sql.exec(`DELETE FROM inbox WHERE seq <= (SELECT MAX(seq) FROM inbox) - ?`, INBOX_KEEP);
-        return { accepted: true, fired: [], waiting: [] };
+        if (req.kind === "webhook") {
+          const out = await this.onWebhook(req);
+          await this.arm();
+          await this.copyBack();
+          await this.flushFires();
+          return out;
+        }
+        throw new JobsError("invalid", "An event is a prompt answer, a store write or a webhook.");
       }
       case "nudge": {
         for (const j of req.jobs ?? []) this.sync(j);
@@ -673,6 +680,37 @@ export class AgentJobs extends DurableObject<Env> {
       if (summary) fired.push(summary);
     }
     return { accepted: true, fired, waiting };
+  }
+
+  /**
+   * An inbound webhook, already verified by the door (JB-10, design §2.3):
+   * refused as a replay if its signature was seen in the last 10 minutes,
+   * otherwise one fire of the job at once, its body in `fire.events[0].body`.
+   */
+  private async onWebhook(req: JobEventCall & { nonce?: unknown }): Promise<{ accepted: boolean; replay?: boolean; fired: FireSummary[]; waiting: string[] }> {
+    const now = this.clock();
+    const facts = req.facts as { kind?: unknown; trigger?: unknown; at?: unknown; body?: unknown };
+    if (typeof req.nonce !== "string" || !/^[0-9a-f]{64}$/.test(req.nonce) || typeof req.jobId !== "string" || facts?.kind !== "webhook" || typeof facts.trigger !== "string") {
+      throw new JobsError("invalid", "A webhook event names its job, trigger and signature.");
+    }
+    this.sql.exec(`DELETE FROM nonces WHERE at < ?`, now - NONCE_KEEP_MS);
+    const fresh = this.sql.exec(`INSERT OR IGNORE INTO nonces (signature, at) VALUES (?, ?) RETURNING signature`, req.nonce, now).toArray();
+    if (!fresh.length) return { accepted: false, replay: true, fired: [], waiting: [] };
+    const job = this.job(req.jobId);
+    if (!job || job.deleted || !job.enabled) return { accepted: true, fired: [], waiting: [] };
+    const spec = JSON.parse(job.spec) as JobSpec;
+    if (!(spec.triggers ?? []).some((t) => t.kind === "webhook" && t.id === facts.trigger)) return { accepted: true, fired: [], waiting: [] };
+    const summary = await this.fire(job, {
+      slot: `webhook:${req.nonce.slice(0, 32)}`,
+      reason: "webhook",
+      labels: [],
+      params: {},
+      events: [{ kind: "webhook", trigger: facts.trigger, at: typeof facts.at === "string" ? facts.at : new Date(now).toISOString(), body: facts.body ?? null }],
+      dryRun: spec.policy?.dry_run ?? false,
+      by: null,
+      at: now,
+    });
+    return { accepted: true, fired: summary ? [summary] : [], waiting: [] };
   }
 
   /** A store trigger's `where` over the new value: the datastore's own SQL, run here. */

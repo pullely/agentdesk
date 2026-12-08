@@ -12,11 +12,20 @@ once, records every fire, and runs the job's action. Internal only
 - `POST /internal/jobs/run` `{orgId, projectId, jobId, params?, dryRun?, by}` — Run now.
 - `POST /internal/jobs/event` `{orgId, projectId, kind, facts, value?}` — an
   answered button (from slack-gateway-worker) or a store change (from
-  agent-runtime-worker's AgentStore), JB-9; inbound webhooks come in JB-10.
+  agent-runtime-worker's AgentStore), JB-9.
   `value` is a store write's new value, used only by `where` filters and
   never kept. Both callers ask the catalog first (`has_prompt`/`has_store`
   on an enabled job), so agents without such jobs send nothing.
 - `POST /internal/jobs/state` — the DO's view of the agent's jobs.
+- `POST /internal/jobs/webhooks` `{orgId, projectId, jobId}` — bring the
+  job's webhook secrets in line with its triggers (JB-10): a new webhook
+  trigger gets a secret, returned this once as `{trigger, url, secret}`; a
+  removed trigger, or a deleted job, loses its secrets.
+- `POST /internal/jobs/webhooks/rotate` `{orgId, projectId, jobId, triggerId}`
+  — a new secret, returned once; the old one works 24 hours more.
+- `POST /internal/jobs/hook/<job_…>/<jt_…>` — an inbound webhook, as
+  api-edge's public `/v1/hooks/jobs/…` route forwards it (raw body, the
+  `X-Agentdesk-Timestamp` and `X-Agentdesk-Signature` headers). See below.
 - `POST /internal/jobs/secret` `{orgId, projectId, jobId, name, value | null, by}`
   — set, replace or remove a job secret (JB-4). The value is sealed in the
   vault with `VAULT_KEK_V1` (purpose `tool_key`); the answer names it, never
@@ -60,6 +69,37 @@ fire is metered once whatever its attempts.
 The minute cron is the **sweeper**: it reads enabled jobs whose `next_at`
 is more than two minutes old from D1 and nudges their agent's DO with the
 D1 rows. It never fires anything itself.
+
+## Inbound webhooks (JB-10, design §2.3)
+
+`POST https://<api-edge>/v1/hooks/jobs/<job_…>/<jt_…>` with
+`X-Agentdesk-Timestamp: <unix seconds>` and `X-Agentdesk-Signature:
+v1=<hex HMAC-SHA256 of "<timestamp>.<body>">`, keyed with the trigger's
+secret (`whsec_…`, used as UTF-8 bytes). The URL is not the credential.
+
+- The body is JSON, at most 32 KB (413 past it, 400 if not JSON).
+- The timestamp must be within ±5 minutes; the signature must match the
+  current secret, or the previous one for 24 hours after a rotation. Any
+  other request gets `401` and fires nothing.
+- The agent's DO keeps every signature it accepted for 10 minutes
+  (`nonces`): the same request again is a replay, `401`.
+- A taken request fires the job at once (`reason: webhook`) and answers
+  `202 {fire: {id, outcome}}`. The fire's one event is `{kind: "webhook",
+  trigger, at, body}`: templates read it as `{{event.body}}`.
+- Secrets are in the vault (purpose `tool_key`); `agent_job_webhooks` names
+  the current and previous entries. A rotation retires the entry before the
+  previous one.
+
+## The relay action (JB-10, design §3.2)
+
+`{kind: "relay", relay: "rly_…" | "latest", text?}` puts one event of kind
+`job` on the relay (`agent_relay_events`, migration 460): `{job, name, fire,
+reason, labels, events, text}`, `text` rendered from the template. A session
+blocked in `wait` returns with it at once; the events (and a text that may
+quote them) reach it marked untrusted. `latest` is the most recently opened
+relay of this agent by an MCP client the job's creator granted. A relay of
+another agent fails; an ended or stopped relay (or none, for `latest`) is
+`relay_closed`, never retried.
 
 ## Depends on
 
