@@ -11,11 +11,11 @@ export function consentBody(picked: Iterable<string>, allAgents: boolean, builde
 /** Allow is possible once there is something to grant: agents to act as, or building. */
 export const canAllow = (picked: number, allAgents: boolean, builder: boolean) => allAgents || picked > 0 || builder;
 
-/** The lines a builder approval shows ("+ search (brokecrm): allow"), or null for other calls. */
+/** The lines a builder or job approval shows ("+ search (brokecrm): allow"), or null for other calls. */
 export function approvalChange(tool: string, input: Record<string, unknown>): string[] | null {
   const store = storeChange(tool, input);
   if (store) return store;
-  if (!tool.startsWith("builder_")) return null;
+  if (!tool.startsWith("builder_") && !tool.startsWith("job_")) return null;
   const change = input.change;
   return Array.isArray(change) && change.every((l) => typeof l === "string") ? (change as string[]) : [];
 }
@@ -37,6 +37,15 @@ export const MCP_CAPS: { key: McpCapabilityName; label: string; hint: string; de
     hint: "store_put, store_update, store_delete — what the agent will later read and act on. A bookkeeping relay that writes often needs Allow.",
     default: "approve",
   },
+  // agentdesk-agent-jobs JB-7 (design §8).
+  { key: "jobs.read", label: "Read jobs", hint: "job_list, job_get, job_fires — the agent's jobs and their history, without secrets", default: "allow" },
+  {
+    key: "jobs.write",
+    label: "Change jobs",
+    hint: "job_create, job_update, job_delete, job_pause, job_resume, job_secret_set — setting a secret always asks first",
+    default: "approve",
+  },
+  { key: "jobs.run", label: "Run jobs now", hint: "job_run — fire a job once, optionally as a dry run", default: "approve" },
 ];
 
 /** The mode a capability shows: the saved one, else its default. */

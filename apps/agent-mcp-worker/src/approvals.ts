@@ -6,6 +6,7 @@ import { isBuilderTool, runBuilderTool } from "./builder.js";
 import { publicAgentId, runTool, ToolError } from "./tools.js";
 import { RELAY_AGENT_CREATE, startRelay } from "./relays.js";
 import { storeChangeLines } from "./store.js";
+import { dropSealedSecret } from "./jobs.js";
 import { createAgentAsPerson } from "./builder.js";
 
 // agentdesk-slack-relay SR-3 — one way to decide an MCP approval, from the
@@ -55,6 +56,8 @@ export async function decideMcpApproval(
     recordAudit(db, { actor: { subjectId: d.personSubject, subjectType: "user" }, requestId: d.requestId, orgId: d.orgId, ...(approval.projectId ? { projectId: approval.projectId } : {}), type, source: "agent-mcp-worker", subjectKind: approval.projectId ? "project" : "organization", subjectId: d.approvalId, payload: { tool: approval.tool, via: d.via } });
   if (!d.approved) {
     if (!(await mcp.decideApproval(d.orgId, d.approvalId, { status: "denied", by, via: d.via }))) return { ok: false, code: "conflict", message: "Already decided." };
+    // A denied job_secret_set: its sealed value goes (JB-7).
+    await dropSealedSecret(env, d.orgId, approval.input);
     await audit("agent.mcp.call_denied");
     await updateApprovalCard(env, db, { ...approval, status: "denied" }, client, d.personSubject, null);
     return { ok: true, status: "denied" };
