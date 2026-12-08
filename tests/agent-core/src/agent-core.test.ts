@@ -301,7 +301,7 @@ describe("prompts and redaction", () => {
   it("renders variables and keeps the platform preamble first", () => {
     expect(renderTemplate("Hi {{user_name}} in {{ channel }}{{nope}}", { user_name: "Ada", channel: "#ops" })).toBe("Hi Ada in #ops");
     const p = buildSystemPrompt({ botPrompt: "You are {{bot_name}}.", vars: { bot_name: "Ops" }, toolNames: ["mcp__x__y"] });
-    expect(p.startsWith("You are an AI agent running inside agentdesk")).toBe(true);
+    expect(p.startsWith("You are an AI agent running inside Desky")).toBe(true);
     expect(p).toContain("You are Ops.");
     expect(p).toContain("mcp__x__y");
   });

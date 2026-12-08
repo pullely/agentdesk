@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: web-console-next
-  description: Next.js 15 + opennextjs/cloudflare delivery of the agentdesk web console (per-environment, Workers + Static Assets)
+  description: Next.js 15 + opennextjs/cloudflare delivery of the Desky web console (per-environment, Workers + Static Assets)
 spec:
   type: cloudflare-workers-assets-turbo
   lifecycle: production
@@ -139,7 +139,7 @@ spec:
     # `${WORKERS_DEV_SUBDOMAIN}` is exported by the composition's deploy/smoke
     # step from the `workersDevSubdomain` parameter above (BF3: no duplicated
     # subdomain literal here).
-    smokeCommand: "html=$(curl -sfL \"${DEPLOYED_URL}/\") && echo \"${html}\" | grep -q 'agentdesk Console' && health=$(curl -sf \"https://agentdesk-api-edge-${ORUN_ENVIRONMENT}.${WORKERS_DEV_SUBDOMAIN}.workers.dev/health\") && echo \"${health}\" | grep -q ok"
+    smokeCommand: "html=$(curl -sfL \"${DEPLOYED_URL}/\") && echo \"${html}\" | grep -qE '(agentdesk|Desky) Console' && health=$(curl -sf \"https://agentdesk-api-edge-${ORUN_ENVIRONMENT}.${WORKERS_DEV_SUBDOMAIN}.workers.dev/health\") && echo \"${health}\" | grep -q ok"
   labels:
     team: platform
     layer: delivery

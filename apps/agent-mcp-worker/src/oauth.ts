@@ -33,7 +33,7 @@ const oauthError = (error: string, description: string, status = 400) => json({ 
 
 export function protectedResourceMetadata(env: Env, request: Request) {
   const o = origin(env, request);
-  return { resource: `${o}/mcp`, authorization_servers: [o], bearer_methods_supported: ["header"], resource_name: "agentdesk agents" };
+  return { resource: `${o}/mcp`, authorization_servers: [o], bearer_methods_supported: ["header"], resource_name: "Desky agents" };
 }
 
 export function authorizationServerMetadata(env: Env, request: Request) {

@@ -1,8 +1,8 @@
 # slack-gateway-worker
 
-agentdesk's Slack gateway: the public ingress for Slack (its own workers.dev host, not behind api-edge) — the Events API, slash commands, interactivity and the shared app's OAuth install — plus the authenticated installation and channel-binding routes api-edge forwards here.
+Desky's Slack gateway: the public ingress for Slack (its own workers.dev host, not behind api-edge) — the Events API, slash commands, interactivity and the shared app's OAuth install — plus the authenticated installation and channel-binding routes api-edge forwards here.
 
-Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots).
+Part of the Desky runtime (specs/epics/agentdesk-agent-bots).
 
 ## Depends on
 

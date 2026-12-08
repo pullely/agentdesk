@@ -1,6 +1,6 @@
 # jobs-worker
 
-agentdesk's agent jobs (epic `agentdesk-agent-jobs`): one `AgentJobs`
+Desky's agent jobs (epic `agentdesk-agent-jobs`): one `AgentJobs`
 Durable Object per agent keeps the agent's schedule, fires each slot at most
 once, records every fire, and runs the job's action. Internal only
 (`workers_dev` off): reached over service bindings.

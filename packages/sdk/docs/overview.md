@@ -1,6 +1,6 @@
 # sdk
 
-Runtime-agnostic TypeScript SDK for the agentdesk control plane API
+Runtime-agnostic TypeScript SDK for the Desky control plane API
 
 A workspace package built by the turbo pipeline. It deploys nothing on its own — its lane type-checks, lints, tests, and builds it for the components that depend on it.
 

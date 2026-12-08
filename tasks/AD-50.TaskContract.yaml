@@ -1,0 +1,32 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-50
+  title: "The product is called Desky"
+spec:
+  goal: "Every name a person reads says Desky, not agentdesk: console copy and its default product name, Slack copy and generated app manifests, the MCP server's name and instructions, the CLI's product name, and the READMEs and guides. Identifiers (Workers, bindings, packages, the SDK class, the CLI binary, headers, env vars, Slack action ids, storage keys, migrations) keep agentdesk."
+  affects:
+    - "apps/web-console-next/wrangler.jsonc"
+    - ".rebrand/values.json"
+    - "AGENTS.md"
+    - "NOTICE"
+    - "README.md"
+    - "apps/*/src/**"
+    - "apps/*/docs/**"
+    - "apps/*/README.md"
+    - "apps/*/component.yaml"
+    - "docs/agentdesk/**"
+    - "packages/*/src/**"
+    - "packages/*/docs/**"
+    - "packages/*/README.md"
+    - "packages/*/component.yaml"
+    - "tests/**"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "the MCP initialize result names the server Desky and its instructions say Desky (test)"
+    - "the platform preamble starts \"You are an AI agent running inside Desky\" (test)"
+    - "the console's default product name is Desky and the CLI's PRODUCT_NAME is Desky"
+    - "the generated Slack app manifest names the app and bot user Desky"
+    - "no identifier changed: Worker names, bindings, packages, the SDK class, the agentdesk CLI binary, headers, env vars and Slack action ids are as before"
+  gates: []

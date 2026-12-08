@@ -392,7 +392,7 @@ function InstructionsFields({ form, setForm, tall }: ConfigureProps & { tall: bo
         </span>
         <span className="tabular-nums">{form.prompt.length} characters</span>
       </div>
-      <p className="text-xs text-muted-foreground">agentdesk always puts its safety preamble before these instructions.</p>
+      <p className="text-xs text-muted-foreground">Desky always puts its safety preamble before these instructions.</p>
     </>
   );
 }
@@ -644,7 +644,7 @@ function AnswersFields({ orgId, projectId }: { orgId: string; projectId: string 
     <>
       {installs.loading ? <p className="text-sm text-muted-foreground">Loading…</p> : null}
       {!installs.loading && !team ? (
-        <p className="text-[13px] text-muted-foreground">Connect a Slack workspace on the Connections page to answer through the shared agentdesk app, or give this agent its own app below.</p>
+        <p className="text-[13px] text-muted-foreground">Connect a Slack workspace on the Connections page to answer through the shared Desky app, or give this agent its own app below.</p>
       ) : null}
       {team ? (
         <>

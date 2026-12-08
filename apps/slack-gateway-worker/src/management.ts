@@ -46,10 +46,10 @@ export const isOrgAdmin = (env: Env, orgId: string, personId: string, requestId:
 
 const intro = (consoleUrl: string | undefined) =>
   [
-    "*This is agentdesk's management channel.*",
-    "Requests that need an admin land here: agents created over MCP, tool and channel changes, and posting approvals. Approve or deny with the buttons, or open the request in agentdesk to review it.",
-    "Only linked agentdesk admins' clicks count. To link your Slack account, type `/agent link`.",
-    consoleUrl ? `Manage this channel in agentdesk: ${consoleUrl}` : "",
+    "*This is Desky's management channel.*",
+    "Requests that need an admin land here: agents created over MCP, tool and channel changes, and posting approvals. Approve or deny with the buttons, or open the request in Desky to review it.",
+    "Only linked Desky admins' clicks count. To link your Slack account, type `/agent link`.",
+    consoleUrl ? `Manage this channel in Desky: ${consoleUrl}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -114,13 +114,13 @@ export async function linkOffer(env: Env, db: SqlExecutor, inst: SlackInstallati
 
 /** `/agent link` */
 export async function handleLinkCommand(env: Env, inst: SlackInstallation, slackUserId: string): Promise<Response> {
-  if (!env.PLATFORM_DB) return Response.json({ response_type: "ephemeral", text: "agentdesk is not available right now." });
+  if (!env.PLATFORM_DB) return Response.json({ response_type: "ephemeral", text: "Desky is not available right now." });
   const db = createSqlExecutor(env.PLATFORM_DB);
   const linked = await createSlackAdminRepository(db).linkOf(inst.teamId, slackUserId);
   const url = await linkOffer(env, db, inst, slackUserId);
   if (!url) return Response.json({ response_type: "ephemeral", text: "Linking is not set up in this environment." });
-  const lead = linked ? "Your Slack account is already linked. To link it to someone else instead," : "To link your Slack account to your agentdesk account,";
-  return Response.json({ response_type: "ephemeral", text: `${lead} open this link within 15 minutes while signed in to agentdesk: ${url}` });
+  const lead = linked ? "Your Slack account is already linked. To link it to someone else instead," : "To link your Slack account to your Desky account,";
+  return Response.json({ response_type: "ephemeral", text: `${lead} open this link within 15 minutes while signed in to Desky: ${url}` });
 }
 
 const publicLink = (l: SlackPersonLink) => ({ teamId: l.teamId, slackUserId: l.slackUserId, person: l.personId, linkedAt: l.linkedAt });
@@ -175,7 +175,7 @@ export async function handleManagement(request: Request, env: Env, requestId: st
             const token = await botToken(env, db, inst);
             const info = token ? await slackCall(env, token, "conversations.info", { channel: body.channelId }) : null;
             const c = info?.channel as { is_private?: boolean; is_member?: boolean; name?: string } | undefined;
-            if (!info?.ok || !c) return invalid(requestId, { channelId: ["agentdesk cannot see that channel: invite the app to it first"] });
+            if (!info?.ok || !c) return invalid(requestId, { channelId: ["Desky cannot see that channel: invite the app to it first"] });
             if (!c.is_private) return invalid(requestId, { channelId: ["the management channel must be private"] });
             channel = await repo.setManagementChannel({ orgId, teamId: inst.teamId, channelId: body.channelId, name: c.name ?? null, createdByApp: false });
           } else {
@@ -184,7 +184,7 @@ export async function handleManagement(request: Request, env: Env, requestId: st
             const admins = [];
             for (const l of await repo.listLinks(orgId)) if (l.teamId === inst.teamId && (await isOrgAdmin(env, orgId, l.personId, requestId))) admins.push(l.slackUserId);
             channel = await ensureManagementChannel(env, db, inst, admins);
-            if (!channel) return fail("slack_scope_missing", "agentdesk could not create the channel: reinstall the Slack app to grant it groups:write", 409, requestId);
+            if (!channel) return fail("slack_scope_missing", "Desky could not create the channel: reinstall the Slack app to grant it groups:write", 409, requestId);
           }
           await recordAudit(db, { actor, requestId, orgId, type: "slack.management_channel.set", source: "slack-gateway-worker", subjectKind: "slack_channel", subjectId: `${channel.teamId}:${channel.channelId}`, payload: { createdByApp: channel.createdByApp } });
           return ok(publicChannel(channel), requestId);
@@ -262,9 +262,9 @@ export async function handleApprovalCardClick(env: Env, inst: SlackInstallation,
   const link = await createSlackAdminRepository(db).linkOf(inst.teamId, user);
   if (!link || link.orgId !== inst.orgId) {
     const url = await linkOffer(env, db, inst, user);
-    return tell(url ? `Your Slack account is not linked to agentdesk, so your click wasn't counted. Link it here (15 minutes), then click again: ${url}` : "Your Slack account is not linked to agentdesk, so your click wasn't counted.");
+    return tell(url ? `Your Slack account is not linked to Desky, so your click wasn't counted. Link it here (15 minutes), then click again: ${url}` : "Your Slack account is not linked to Desky, so your click wasn't counted.");
   }
-  if (!env.AGENT_MCP_APPROVALS) return tell("Approving from Slack is not available right now; use agentdesk.");
+  if (!env.AGENT_MCP_APPROVALS) return tell("Approving from Slack is not available right now; use Desky.");
   const d = await env.AGENT_MCP_APPROVALS.decide({ orgId: inst.orgId, approvalId, approved: action.action_id === "agentdesk_mcp_approve", personSubject: link.personId });
   if (!d.ok) return tell(d.message);
 }

@@ -1,8 +1,8 @@
 # agent-runtime-worker
 
-agentdesk's agent runtime: one ThreadAgent Durable Object (SQLite) per org:project:team:channel:thread_ts runs the ported ai-slackbot agent loop for that Slack thread — memory, compaction, FIFO turns, the pinned config version, streamed replies — and the playground on a bot's draft config. Internal only (workers_dev off).
+Desky's agent runtime: one ThreadAgent Durable Object (SQLite) per org:project:team:channel:thread_ts runs the ported ai-slackbot agent loop for that Slack thread — memory, compaction, FIFO turns, the pinned config version, streamed replies — and the playground on a bot's draft config. Internal only (workers_dev off).
 
-Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots).
+Part of the Desky runtime (specs/epics/agentdesk-agent-bots).
 
 ## Depends on
 

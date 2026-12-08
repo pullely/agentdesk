@@ -1,6 +1,6 @@
-# agentdesk — operator guide
+# Desky — operator guide
 
-How agentdesk runs, and what to do when it doesn't. The design is in
+How Desky runs, and what to do when it doesn't. The design is in
 [specs/epics/agentdesk-agent-bots/design.md](../../specs/epics/agentdesk-agent-bots/design.md).
 What actually shipped, and where it departs from the design, is in
 [IMPLEMENTATION-STATUS.md](../../specs/epics/agentdesk-agent-bots/IMPLEMENTATION-STATUS.md).

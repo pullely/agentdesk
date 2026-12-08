@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: bots-worker
-  description: "agentdesk bots: a bot per project — profile, versioned config, grants, publish, playground relay, runs"
+  description: "Desky bots: a bot per project — profile, versioned config, grants, publish, playground relay, runs"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production

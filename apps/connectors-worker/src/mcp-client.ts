@@ -141,7 +141,7 @@ export async function connect(url: string, bearer: string | null, fetchImpl: typ
   const { result, sessionId } = await rpc(
     conn,
     "initialize",
-    { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "agentdesk", version: "1.0.0" } },
+    { protocolVersion: PROTOCOL_VERSION, capabilities: {}, clientInfo: { name: "Desky", version: "1.0.0" } },
     fetchImpl,
   );
   const connected: McpConnection = { url, bearer, sessionId, protocolVersion: String(result?.protocolVersion ?? PROTOCOL_VERSION) };

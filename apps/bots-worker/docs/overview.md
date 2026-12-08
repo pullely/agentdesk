@@ -1,8 +1,8 @@
 # bots-worker
 
-agentdesk's bot bounded context: one bot per Cirrus project — its profile, its versioned config (one draft, one published, immutable once published), its tool grants, publish, the playground relay to agent-runtime-worker, and the runs it recorded.
+Desky's bot bounded context: one bot per Cirrus project — its profile, its versioned config (one draft, one published, immutable once published), its tool grants, publish, the playground relay to agent-runtime-worker, and the runs it recorded.
 
-Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots). Reached only through api-edge's agents facade.
+Part of the Desky runtime (specs/epics/agentdesk-agent-bots). Reached only through api-edge's agents facade.
 
 ## Depends on
 

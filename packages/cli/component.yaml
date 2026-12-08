@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: cli
-  description: First-class TypeScript CLI for the agentdesk control plane API
+  description: First-class TypeScript CLI for the Desky control plane API
 spec:
   type: turbo-package
   lifecycle: production

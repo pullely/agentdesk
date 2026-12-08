@@ -7,7 +7,7 @@ installation-token broker. Contract: `specs/components/17-integrations.md`.
 
 ## Recipe: act on GitHub from your product
 
-Your backend holds one agentdesk API key and **zero GitHub credentials**.
+Your backend holds one Desky API key and **zero GitHub credentials**.
 Exchange it for a short-lived, repo-scoped installation token whenever you
 need to call GitHub — post a check run, read a file, set a deploy status:
 

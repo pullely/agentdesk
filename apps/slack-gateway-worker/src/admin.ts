@@ -227,13 +227,13 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
 export async function handleOAuthCallback(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
   const page = (msg: string, status = 200) =>
-    new Response(`<!doctype html><meta charset="utf-8"><title>agentdesk</title><p style="font-family:system-ui">${msg}</p>`, {
+    new Response(`<!doctype html><meta charset="utf-8"><title>Desky</title><p style="font-family:system-ui">${msg}</p>`, {
       status,
       headers: { "content-type": "text/html; charset=utf-8" },
     });
-  if (!env.SLACK_CLIENT_ID || !env.SLACK_CLIENT_SECRET || !env.OAUTH_STATE_SECRET || !env.PLATFORM_DB) return page("Slack is not configured for agentdesk yet.", 503);
+  if (!env.SLACK_CLIENT_ID || !env.SLACK_CLIENT_SECRET || !env.OAUTH_STATE_SECRET || !env.PLATFORM_DB) return page("Slack is not configured for Desky yet.", 503);
   const state = await verifyState(env.OAUTH_STATE_SECRET, url.searchParams.get("state") ?? "");
-  if (!state) return page("This install link expired or was tampered with. Start again from agentdesk.", 400);
+  if (!state) return page("This install link expired or was tampered with. Start again from Desky.", 400);
   const code = url.searchParams.get("code");
   if (!code) return page("Slack did not complete the install.", 400);
   const api = (env.SLACK_API_URL ?? "https://slack.com/api/").replace(/\/?$/, "/");
@@ -260,9 +260,9 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
   if (!o.ok || !o.app_id || !o.access_token || !o.team?.id) return page("Slack refused the install.", 400);
   const repo = createAgentsRepository(createSqlExecutor(env.PLATFORM_DB));
   const ring = kekRingFromEnv(env as unknown as Record<string, unknown>);
-  if (!ring) return page("agentdesk's vault is not configured.", 503);
+  if (!ring) return page("Desky's vault is not configured.", 503);
   const existing = await repo.getInstallation(o.app_id, o.team.id);
-  if (existing && existing.orgId !== state.orgId && existing.status === "active") return page("This Slack workspace is already connected to another agentdesk organization.", 409);
+  if (existing && existing.orgId !== state.orgId && existing.status === "active") return page("This Slack workspace is already connected to another Desky organization.", 409);
   const tokenId = await createVault(repo, ring).put(state.orgId, "slack_bot_token", o.access_token);
   const inst = await repo.upsertInstallation({
     apiAppId: o.app_id,
@@ -294,5 +294,5 @@ export async function handleOAuthCallback(request: Request, env: Env): Promise<R
     console.error("slack-gateway: management channel setup failed", (e as Error).message);
   }
   if (state.returnTo && /^https:\/\//.test(state.returnTo)) return Response.redirect(state.returnTo, 302);
-  return page(`agentdesk is connected to ${o.team.name ?? "your Slack workspace"}. You can close this tab.`);
+  return page(`Desky is connected to ${o.team.name ?? "your Slack workspace"}. You can close this tab.`);
 }

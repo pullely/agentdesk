@@ -42,7 +42,7 @@ export function checkRemoteUrl(raw: string, opts: { ownWorkersDevPrefix?: string
     }
   }
   if (host.endsWith(".workers.dev") && opts.ownWorkersDevPrefix && host.startsWith(opts.ownWorkersDevPrefix)) {
-    return { ok: false, reason: "agentdesk's own Workers cannot be registered as MCP servers" };
+    return { ok: false, reason: "Desky's own Workers cannot be registered as MCP servers" };
   }
   return { ok: true, url };
 }

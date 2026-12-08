@@ -104,7 +104,7 @@ describe("agent-mcp-worker (AD-20)", () => {
     expect(created.endpoint).toBe("https://mcp.test/mcp");
     expect(JSON.stringify(db.prepare("SELECT * FROM agent_mcp_clients").all())).not.toContain(created.key);
     const init = await rpc(env, created.key, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test" } });
-    expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "agentdesk" } });
+    expect(init.json.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "Desky" } });
     expect(init.headers.get("mcp-session-id")).toBeTruthy();
     const tools = (await rpc(env, created.key, "tools/list")).json.result.tools.map((t: any) => t.name);
     expect(tools).toEqual(["agent_list", "inbox_list", "thread_read", "channel_list", "message_post", "reaction_add", "agent_ask", "prompt_status", "prompt_cancel", "approval_status", "store_list_stores", "store_get", "store_list", "store_put", "store_update", "store_delete", "store_watch", "store_unwatch", "job_list", "job_get", "job_fires", "job_create", "job_update", "job_delete", "job_pause", "job_resume", "job_secret_set", "job_run", "relay_start", "relay_update", "relay_ask", "relay_end", "wait"]);

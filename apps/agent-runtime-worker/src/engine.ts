@@ -63,7 +63,7 @@ export async function loadBot(repo: AgentsRepository, orgId: string, projectId: 
   const grants = live ? await repo.listGrants(orgId, projectId) : version.toolGrants;
   return {
     version,
-    displayName: profile?.displayName ?? project?.name ?? "agentdesk bot",
+    displayName: profile?.displayName ?? project?.name ?? "Desky bot",
     avatarUrl: profile?.avatarUrl ?? null,
     grants,
   };
@@ -289,7 +289,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       runId,
       reply: timedOut
         ? "⌛ I stopped: this run took longer than its time limit."
-        : "⚠️ I couldn't answer that — the run failed. An admin can see why in agentdesk (Runs).",
+        : "⚠️ I couldn't answer that — the run failed. An admin can see why in Desky (Runs).",
       status: timedOut ? "timed_out" : "failed",
       error: message,
       steps: [],

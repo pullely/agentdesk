@@ -2,7 +2,7 @@
 
 Cloudflare Worker for the Membership org runtime
 
-Part of the agentdesk runtime: a Cloudflare Worker deployed per environment (`stage`, `prod`; `dev` is verify-only). Not publicly routable — reached only through `api-edge` service bindings.
+Part of the Desky runtime: a Cloudflare Worker deployed per environment (`stage`, `prod`; `dev` is verify-only). Not publicly routable — reached only through `api-edge` service bindings.
 
 ## Depends on
 

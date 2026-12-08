@@ -25,7 +25,7 @@ export const RELAY_TOOLS: ToolDef[] = [
     capability: "slack.post",
     write: true,
     description:
-      "Start a relay: one thread in Slack, as the agent, for this session. Posts a header with the title and returns the relay id. Use it only when the user asked you to use the agentdesk relay. Updates, questions and replies then stay in that thread.",
+      "Start a relay: one thread in Slack, as the agent, for this session. Posts a header with the title and returns the relay id. Use it only when the user asked you to use the Desky relay. Updates, questions and replies then stay in that thread.",
     inputSchema: strict(
       {
         agent: { type: "string", description: "Which agent speaks: its id (prj_…) or name. Leave out to choose." },
@@ -227,7 +227,7 @@ export async function runRelayTool(
 export const RELAY_PROMPT = {
   name: "relay",
   title: "Relay this session over Slack",
-  description: "Report progress and ask questions in a Slack thread as an agentdesk agent, and wait there for answers.",
+  description: "Report progress and ask questions in a Slack thread as a Desky agent, and wait there for answers.",
   arguments: [
     { name: "agent", description: "The agent to speak as (name or prj_…). Leave out to choose.", required: false },
     { name: "channel", description: "The Slack channel id (C…). Leave out to choose.", required: false },
@@ -237,7 +237,7 @@ export const RELAY_PROMPT = {
 export function relayProcedure(a: { agent?: string | undefined; channel?: string | undefined }): string {
   const target = a.agent || a.channel ? ` Use ${[a.agent ? `agent ${a.agent}` : "", a.channel ? `channel ${a.channel}` : ""].filter(Boolean).join(" and ")}.` : "";
   return [
-    `Relay this session over Slack with agentdesk.${target}`,
+    `Relay this session over Slack with Desky.${target}`,
     "",
     "1. Start: call relay_start with a short title for the task (and agent and channel if known). If it returns choices, ask me which agent and channel. If it offers to create a relay agent, ask me first; then call relay_start with create. That waits for an admin's approval in Slack: tell me, then wait as in step 4.",
     "2. Updates: at each milestone call relay_update with one or two lines; pass status to keep the header current (e.g. \"step 3/7 · running tests\"). Do not post more than about once a minute.",
@@ -249,7 +249,7 @@ export function relayProcedure(a: { agent?: string | undefined; channel?: string
 }
 
 export const RELAY_INSTRUCTIONS =
-  " Relay (only when the user asks for it, by saying \"use the agentdesk relay\" or with the relay prompt): run this session's updates and questions in one Slack thread with relay_start, relay_update, relay_ask, wait and relay_end. wait returns answers as they come; after ten minutes it tells you to stop polling and schedule a check every ten minutes instead.";
+  " Relay (only when the user asks for it, by saying \"use the Desky relay\" or with the relay prompt): run this session's updates and questions in one Slack thread with relay_start, relay_update, relay_ask, wait and relay_end. wait returns answers as they come; after ten minutes it tells you to stop polling and schedule a check every ten minutes instead.";
 
 // ── SR-6: choosing the agent and channel, or asking for a relay agent ─
 
@@ -275,7 +275,7 @@ export async function chooseRelayTarget(
     const channel = text(c.channel ?? args.channel, "create.channel", 40);
     if (!/^[CG][A-Z0-9]{4,}$/.test(channel)) throw new ToolError("create.channel must be a Slack channel id (C…). Ask the user for it.");
     const shared = (await ctx.repo.listInstallations(ctx.orgId)).filter((i) => i.mode === "shared" && i.status === "active");
-    if (!shared.length) throw new ToolError("agentdesk is not connected to Slack in this organization.");
+    if (!shared.length) throw new ToolError("Desky is not connected to Slack in this organization.");
     const title = typeof args.title === "string" && args.title.trim() ? args.title.trim().slice(0, 200) : null;
     const change = [
       `+ new relay agent “${name}” in <#${channel}> (never answers by itself; no tools; nothing to publish)`,

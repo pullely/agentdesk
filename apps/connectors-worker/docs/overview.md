@@ -1,8 +1,8 @@
 # connectors-worker
 
-agentdesk's connectors: the org's remote MCP servers — added by URL with no auth or a bearer token (kept in the vault), their tools discovered over Streamable HTTP and cached with a hash of each description, synced on demand — and the execution of a bot's granted MCP tools for agent-runtime through one McpSession Durable Object per org:server. Internal only (workers_dev off).
+Desky's connectors: the org's remote MCP servers — added by URL with no auth or a bearer token (kept in the vault), their tools discovered over Streamable HTTP and cached with a hash of each description, synced on demand — and the execution of a bot's granted MCP tools for agent-runtime through one McpSession Durable Object per org:server. Internal only (workers_dev off).
 
-Part of the agentdesk runtime (specs/epics/agentdesk-agent-bots).
+Part of the Desky runtime (specs/epics/agentdesk-agent-bots).
 
 ## Depends on
 

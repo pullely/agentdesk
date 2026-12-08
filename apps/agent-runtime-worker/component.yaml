@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: agent-runtime-worker
-  description: "agentdesk agent runtime: the ThreadAgent Durable Object per Slack thread, the ported agent loop, the model router, run records and the playground"
+  description: "Desky agent runtime: the ThreadAgent Durable Object per Slack thread, the ported agent loop, the model router, run records and the playground"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production

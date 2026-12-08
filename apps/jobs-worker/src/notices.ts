@@ -107,7 +107,7 @@ export function shortReason(f: Pick<FinishedFire, "outcome" | "httpStatus" | "er
 export function noticeText(env: Env, tenant: JobsTenant, agentName: string | null, f: FinishedFire, paused: number | null): string {
   const who = `*${plain(agentName ?? "An agent")}* / \`${plain(f.name)}\``;
   const url = fireUrl(env, tenant, f.jobId, f.fireId);
-  const link = url ? ` · <${url}|open in agentdesk>` : "";
+  const link = url ? ` · <${url}|open in Desky>` : "";
   const why = plain(shortReason(f));
   return paused !== null
     ? `⏸️ ${who} paused after ${paused} failures in a row: ${why}. It fires again once someone resumes it${link}`

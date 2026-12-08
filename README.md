@@ -1,4 +1,4 @@
-# agentdesk
+# Desky
 
 A multi-tenant SaaS on Cloudflare alone, kept as an
 [Orun](https://github.com/sourceplane/orun) desired-state repository:
@@ -16,7 +16,7 @@ docs flow — command in the operating contract); how it deploys and how to
 operate it: [ai/context/operations.md](ai/context/operations.md).
 <!-- 08-docs:end -->
 
-## agentdesk itself
+## Desky itself
 
 AI agents for teams, used in Slack and from any MCP client. Each agent has its own instructions, model, tools and policy. It answers only where it is put, and does only what it is allowed.
 
@@ -27,7 +27,7 @@ AI agents for teams, used in Slack and from any MCP client. Each agent has its o
 | [docs/agentdesk/slack-marketplace-checklist.md](docs/agentdesk/slack-marketplace-checklist.md) | Submitting the shared Slack app. |
 | [specs/epics/agentdesk-agent-bots/](specs/epics/agentdesk-agent-bots/) | The design, the plan, what shipped, and the load test. |
 
-The agentdesk Workers are `bots-worker`, `connectors-worker`, `slack-gateway-worker`, `agent-runtime-worker` and `agent-mcp-worker`. Slack and MCP clients reach the gateway and `agent-mcp-worker` on their own hosts. Everything else goes through `api-edge`.
+The Desky Workers are `bots-worker`, `connectors-worker`, `slack-gateway-worker`, `agent-runtime-worker` and `agent-mcp-worker`. Slack and MCP clients reach the gateway and `agent-mcp-worker` on their own hosts. Everything else goes through `api-edge`.
 
 ## What is here
 

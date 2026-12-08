@@ -31,7 +31,7 @@ export const WAIT_TOOL: ToolDef = {
 };
 
 export const loopPrompt = (relays: Pick<Relay, "id">[]) =>
-  `check agentdesk relay ${relays.map((r) => publicRelayId(r.id)).join(" ")} with wait, act on any answer, and continue the task`;
+  `check Desky relay ${relays.map((r) => publicRelayId(r.id)).join(" ")} with wait, act on any answer, and continue the task`;
 
 /** SR-7: what a control word asks of the session. */
 const CONTROL_NOTE: Record<string, string> = {

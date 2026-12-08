@@ -2,7 +2,7 @@ apiVersion: sourceplane.io/v1
 kind: Component
 metadata:
   name: slack-gateway-worker
-  description: "agentdesk Slack gateway: public Events API / commands / interactivity ingress, per-app signature verification, installations, OAuth install and channel bindings"
+  description: "Desky Slack gateway: public Events API / commands / interactivity ingress, per-app signature verification, installations, OAuth install and channel bindings"
 spec:
   type: cloudflare-worker-turbo
   lifecycle: production
