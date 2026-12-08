@@ -8,6 +8,8 @@ spec:
   affects:
     - "apps/web-console-next/**"
     - "packages/sdk/**"
+    - "apps/bots-worker/src/jobs.ts"
+    - "packages/contracts/src/jobs.ts"
     - "tests/**"
     - "tasks/**"
   doneWhen:
