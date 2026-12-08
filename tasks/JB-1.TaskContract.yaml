@@ -1,0 +1,13 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-1
+  title: "Spec the agent jobs epic"
+spec:
+  goal: "Write the agentdesk-agent-jobs epic: per-agent jobs with cron, once, prompt, store, webhook and manual triggers; http, relay and agent actions; one AgentJobs DO per agent; templates, secrets, access, limits, history and unattended agent runs."
+  affects:
+    - "specs/epics/agentdesk-agent-jobs/**"
+    - "tasks/**"
+  doneWhen:
+    - "the five documents and JB-1..JB-13 contracts are on main"
+  gates: []

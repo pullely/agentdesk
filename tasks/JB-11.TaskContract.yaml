@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-11
+  title: "Unattended agent runs in the runtime"
+spec:
+  goal: "agent-runtime-worker runs a turn with source=job from the agent-turns queue: the unattended system line, optional channel thread (new or per_job), silent runs, output to a store item, approvals to the thread or management channel with approval_timeout_minutes, max_steps and max_minutes, and the end reported to the DO (design §7)."
+  affects:
+    - "apps/agent-runtime-worker/**"
+    - "apps/jobs-worker/**"
+    - "packages/agent-core/**"
+    - "packages/db/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "a job run uses the published config, grants and policy and is recorded with source job and the fire id (tests)"
+    - "an approve tool posts a card and suspends; Deny or expiry continues with a refusal (tests)"
+    - "a run past max_minutes stops and records timed_out (tests)"
+    - "a person's reply in the run's thread continues as a normal turn"
+  gates: []

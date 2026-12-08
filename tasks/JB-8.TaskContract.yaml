@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-8
+  title: "Job events, failure notices and auto-pause"
+spec:
+  goal: "job.* audit events and outgoing webhook types; the failure line to the management channel at most hourly per job; auto-pause after pause_after_failures and resume (design §9)."
+  affects:
+    - "apps/jobs-worker/**"
+    - "apps/events-worker/**"
+    - "apps/webhooks-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "packages/db/**"
+    - "tests/**"
+    - "tasks/**"
+    - "specs/epics/agentdesk-agent-jobs/IMPLEMENTATION-STATUS.md"
+  doneWhen:
+    - "five failing fires pause the job, post one notice, and the next slot records skipped_paused (tests)"
+    - "an outgoing webhook subscribed to job.failed receives it (tests)"
+    - "on stage a job pointed at a 500 endpoint posts a notice and pauses"
+  gates: []

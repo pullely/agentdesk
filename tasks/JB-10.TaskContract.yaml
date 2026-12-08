@@ -1,0 +1,22 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-10
+  title: "Inbound webhooks and the relay action"
+spec:
+  goal: "The /v1/hooks/jobs route on api-edge with HMAC, timestamp window and nonce cache; secret shown once, rotation with 24-hour overlap; the relay action inserting a job event (migration 460 widens agent_relay_events) and wait showing it (design §2.3, §3.2)."
+  affects:
+    - "apps/api-edge/**"
+    - "apps/jobs-worker/**"
+    - "apps/agent-mcp-worker/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "tests/**"
+    - "tasks/**"
+    - "specs/epics/agentdesk-agent-jobs/IMPLEMENTATION-STATUS.md"
+  doneWhen:
+    - "a correctly signed request fires the job; bad signature, old timestamp and replay get 401 without a fire (tests)"
+    - "after rotation both secrets work for 24 hours, then only the new one (tests)"
+    - "a session in wait returns with the job event; a closed relay records relay_closed (tests and stage)"
+    - "migration 460 is registered with its checksum"
+  gates: []

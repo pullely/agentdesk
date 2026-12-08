@@ -1,0 +1,14 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-13
+  title: "Jobs docs and implementation status"
+spec:
+  goal: "User guide, recipes from design §11, API, SDK and MCP reference, and IMPLEMENTATION-STATUS with each task's PR, stage check and every departure from the design."
+  affects:
+    - "docs/**"
+    - "specs/epics/agentdesk-agent-jobs/**"
+    - "tasks/**"
+  doneWhen:
+    - "the docs are on main and IMPLEMENTATION-STATUS lists each task's PR and stage check"
+  gates: []

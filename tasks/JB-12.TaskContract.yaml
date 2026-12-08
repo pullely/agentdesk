@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-12
+  title: "The agent action in the product"
+spec:
+  goal: "The agent action in the spec, API, SDK and console editor (prompt template, channel, thread mode, output); limit.job_agent_runs; the run trace in the history (design §3.3, §8, §10)."
+  affects:
+    - "apps/jobs-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
+    - "apps/billing-worker/**"
+    - "packages/**"
+    - "tests/**"
+    - "tasks/**"
+    - "specs/epics/agentdesk-agent-jobs/IMPLEMENTATION-STATUS.md"
+  doneWhen:
+    - "the free plan refuses an agent action with the limit named; pro allows it (tests)"
+    - "the history links each fire to its run trace (tests)"
+    - "on stage a 09:00 IST job runs the agent, which posts a digest thread and writes digests/<date>, with no outside system"
+  gates: []

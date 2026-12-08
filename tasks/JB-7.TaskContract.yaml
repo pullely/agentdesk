@@ -1,0 +1,21 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-7
+  title: "MCP job tools and capabilities"
+spec:
+  goal: "Migration 450 adds jobs.read (allow), jobs.write and jobs.run (ask first) to agent_mcp_capabilities; job_* tools in agent-mcp-worker; approval cards with a readable diff; job_secret_set always asks; radios on the MCP access tab (design §8)."
+  affects:
+    - "apps/agent-mcp-worker/**"
+    - "apps/bots-worker/**"
+    - "apps/web-console-next/**"
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "job_list works by default; job_create posts a card and waits; Approve creates, Deny does not (tests)"
+    - "jobs.write off refuses the tool with a clear message (tests)"
+    - "migration 450 is registered with its checksum"
+    - "on stage a Claude session asks to create a job, a person approves in Slack, and the job shows in the console and fires"
+  gates: []
