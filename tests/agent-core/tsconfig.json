@@ -11,7 +11,9 @@
     "baseUrl": ".",
     "paths": {
       "@saas/agent-core": ["../../packages/agent-core/src/index.ts"],
-      "@saas/agent-core/*": ["../../packages/agent-core/src/*.ts"]
+      "@saas/agent-core/*": ["../../packages/agent-core/src/*.ts"],
+      "@saas/contracts": ["../../packages/contracts/src/index.ts"],
+      "@saas/contracts/*": ["../../packages/contracts/src/*.ts"]
     }
   },
   "include": ["src/**/*.ts", "../../packages/agent-core/src/wasm.d.ts"],

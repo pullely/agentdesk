@@ -18,7 +18,9 @@
       "^(\\.{1,2}/.*)\\.js$": "$1",
       "\\.wasm$": "<rootDir>/src/wasm-stub.ts",
       "^@saas/agent-core$": "<rootDir>/../../packages/agent-core/src/index.ts",
-      "^@saas/agent-core/(.*)$": "<rootDir>/../../packages/agent-core/src/$1.ts"
+      "^@saas/agent-core/(.*)$": "<rootDir>/../../packages/agent-core/src/$1.ts",
+      "^@saas/contracts$": "<rootDir>/../../packages/contracts/src/index.ts",
+      "^@saas/contracts/(.*)$": "<rootDir>/../../packages/contracts/src/$1.ts"
     },
     "transform": {
       "^.+\\.ts$": [

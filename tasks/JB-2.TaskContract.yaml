@@ -10,6 +10,7 @@ spec:
     - "packages/contracts/**"
     - "tests/**"
     - "tasks/**"
+    - "pnpm-lock.yaml"
   doneWhen:
     - "next five times are right for Asia/Kolkata, America/New_York across both DST changes, and UTC (tests)"
     - "two entries due in the same minute produce one slot with both labels (tests)"
