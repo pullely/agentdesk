@@ -132,6 +132,7 @@ environments:
         API_CUSTOM_DOMAIN: ""
         MCP_CUSTOM_DOMAIN: ""
         SLACK_CUSTOM_DOMAIN: ""
+        LANDING_CUSTOM_DOMAINS: ""
     policies:
       requireApproval: "false"
     env:
@@ -158,6 +159,7 @@ environments:
         API_CUSTOM_DOMAIN: api-stage.desky.work
         MCP_CUSTOM_DOMAIN: mcp-stage.desky.work
         SLACK_CUSTOM_DOMAIN: slack-stage.desky.work
+        LANDING_CUSTOM_DOMAINS: www-stage.desky.work
     policies:
       requireApproval: "false"
     env:
@@ -187,6 +189,7 @@ environments:
         API_CUSTOM_DOMAIN: api.desky.work
         MCP_CUSTOM_DOMAIN: mcp.desky.work
         SLACK_CUSTOM_DOMAIN: slack.desky.work
+        LANDING_CUSTOM_DOMAINS: "desky.work,www.desky.work"
     policies:
       requireApproval: "false"
     env:

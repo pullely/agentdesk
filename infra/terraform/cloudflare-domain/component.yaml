@@ -37,6 +37,8 @@ spec:
     apiWorkerNamePrefix: agentdesk-api-edge
     mcpWorkerNamePrefix: agentdesk-agent-mcp-worker
     slackWorkerNamePrefix: agentdesk-slack-gateway-worker
+    landingWorkerNamePrefix: agentdesk-landing
+    # LANDING_CUSTOM_DOMAINS is per-environment in intent.yaml (comma list).
     # MCP_CUSTOM_DOMAIN / SLACK_CUSTOM_DOMAIN are per-environment in
     # intent.yaml (stage: mcp-stage./slack-stage.desky.work, prod: mcp./slack.).
     # `API_CUSTOM_DOMAIN` is likewise NOT declared here, for the same reason
@@ -70,6 +72,7 @@ spec:
     - component: api-edge
     - component: agent-mcp-worker
     - component: slack-gateway-worker
+    - component: landing
 
   # Live since AD-49: desky.work is a zone in the openproduct Cloudflare
   # account, so the zone lookup resolves. PRs plan; a push to main applies.
