@@ -278,6 +278,29 @@ connector OAuth clients are registered once with that redirect, and a new one
 would fail re-authorization until each connector re-registers. The SSRF guard
 treats `desky.work` and its subdomains as Desky's own.
 
+## AD-52 — the landing page
+
+- `apps/landing` is a new `cloudflare-workers-assets-turbo` component: one
+  static page in plain HTML and CSS (no framework, no script, no web fonts
+  or third-party assets), deployed as `agentdesk-landing-stage` and
+  `agentdesk-landing-prod` on workers.dev. Sections: hero ("Open the
+  console" → `https://app.desky.work`, "Connect over MCP" →
+  `https://mcp.desky.work/mcp`), six feature cards (Slack, MCP connectors,
+  approvals, datastore, jobs, relay), three steps, footer.
+- The Desky mark is new: a speech bubble standing on desk legs
+  (`public/favicon.svg`). `brand/render.sh` rasterises it with headless
+  Chrome and `sips` into `favicon.ico`, `favicon-32.png`,
+  `apple-touch-icon.png`, `icon-512.png` and the 1200×630 `og-image.png`.
+- The build is a check (`scripts/check.mjs`): meta and Open Graph tags,
+  local links and anchors, alt text, icon sizes, and 4.5:1 contrast for
+  every colour pair, light and dark. `_headers` sets a same-origin-only CSP
+  and cache lifetimes; unknown paths get `404.html`.
+- The Worker has no bindings, so its `wrangler.jsonc` is committed (as the
+  console's is) and it needs no fleet-stubs placeholder or `.gitignore` line.
+- Not here: the custom domain `desky.work` → `agentdesk-landing-prod` is
+  attached separately in `infra/terraform/cloudflare-domain`. The console
+  has no single favicon file to replace, so it keeps its icons.
+
 ## Departures from the design
 
 1. **Turns reach the `ThreadAgent` without a Queue** (design §4 step 5). The

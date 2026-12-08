@@ -1,0 +1,41 @@
+# landing — runbook
+
+## How it deploys
+
+Merges to `main` that touch `apps/landing` converge automatically: CI plans
+changed components (`orun plan --changed`) and runs this component's lane,
+`stage` then `prod`. Stage answers on
+`https://agentdesk-landing-stage.openproduct.workers.dev`, prod on
+`https://agentdesk-landing-prod.openproduct.workers.dev` and, once the custom
+domain is attached, `https://desky.work`.
+
+## Changing the page
+
+Edit `public/index.html` or `public/styles.css`, then run
+`pnpm --filter @saas/landing build` (the checks) and look at it with
+`pnpm --filter @saas/landing dev`. After changing the mark
+(`public/favicon.svg`), run `apps/landing/brand/render.sh` on a Mac with
+Google Chrome to regenerate the PNGs and `favicon.ico`, and commit them.
+
+## Rollback
+
+Revert the offending commit on `main`; the next convergence deploys the
+previous page.
+
+## Verify
+
+The lane's smoke fetches `/`, checks the MCP endpoint is on it, and fetches
+`/favicon.svg`. By hand:
+
+```bash
+curl -sI https://desky.work/ | grep -i content-security-policy
+curl -s https://desky.work/robots.txt
+```
+
+## Common failures
+
+- **Build fails in `scripts/check.mjs`**: the message names the file and the
+  rule (a missing meta tag, a broken link, a colour pair under 4.5:1). Fix
+  the page, not the check.
+- **Smoke fails right after a first deploy**: a brand-new workers.dev route
+  can take minutes to resolve; the smoke retries for about 4.5 minutes.

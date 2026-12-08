@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-52
+  title: "A landing page for desky.work"
+spec:
+  goal: "desky.work has a landing page: a new static Worker apps/landing (agentdesk-landing-stage / agentdesk-landing-prod) serving one fast, accessible HTML page (hero, features, how it works, connect over MCP, footer) with an original Desky logo mark, favicons, an Open Graph image, robots.txt and sitemap.xml."
+  affects:
+    - "apps/landing/**"
+    - "pnpm-lock.yaml"
+    - "ai/context/operations.md"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "apps/landing builds (scripts/check.mjs: meta, links, alt text, icon sizes, AA contrast light and dark) and wrangler deploy --dry-run passes"
+    - "orun plan --changed plans the landing component for dev, stage and prod"
+    - "after merge, agentdesk-landing-stage and agentdesk-landing-prod serve the page on workers.dev and the smoke passes"
+  gates: []
