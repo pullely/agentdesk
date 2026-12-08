@@ -125,6 +125,8 @@ const DOORS: Record<string, string> = {
   "/internal/jobs/run": "run",
   "/internal/jobs/event": "event",
   "/internal/jobs/state": "state",
+  // A job's agent run reports to its DO (JB-11): started, waiting, ended.
+  "/internal/jobs/run-report": "report",
 };
 
 export default {

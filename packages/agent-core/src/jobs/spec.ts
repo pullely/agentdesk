@@ -120,6 +120,7 @@ const agentSchema = z
     output: z.object({ store: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/), key: z.string().min(1).max(256) }).strict().optional(),
     max_steps: z.number().int().min(1).max(50).optional(),
     max_minutes: z.number().int().min(1).max(30).default(10),
+    approval_timeout_minutes: z.number().int().min(1).max(1440).default(60),
   })
   .strict();
 

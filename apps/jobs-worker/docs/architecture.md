@@ -14,6 +14,8 @@ One per agent, named `org_id:project_id`, SQLite storage:
 | `chains` | `(run:<id>, job_id)` → depth: the runs a job's fires started, a day (the own-run rule) |
 | `inflight` | running fires and their lease; an expired lease is recorded `failed: interrupted` |
 | `waiting` | at most one fire queued behind a running one (`overlap: queue`) |
+| `runs` | agent runs in flight: the fire, its attempt, the run id once it started (JB-11) |
+| `threads` | `(job_id, UTC month)` → the job's Slack thread, for `thread: per_job` (JB-11) |
 | `nonces` | the signatures of inbound webhooks taken in the last 10 minutes: a replay is refused (JB-10) |
 | `meta` | the tenant and what was last copied back to D1 |
 
@@ -37,6 +39,8 @@ new `spec_version`. The DO writes fires to `agent_job_fires` and copies
 
 - `AGENT_JOBS` (Durable Object, migration `v1`), `PLATFORM_DB` (D1, stage
   and prod), the minute cron.
+- `AGENT_RUNTIME` (service, stage and prod): agent-runtime-worker, where an
+  agent action runs (JB-11). It calls back on `/internal/jobs/run-report`.
 - Runtime secret `VAULT_KEK_V1` (optional; JB-4): job secrets are sealed and
   opened here, and nowhere else for jobs.
 - Outbound (JB-5): the http action's targets, and `cloudflare-dns.com`

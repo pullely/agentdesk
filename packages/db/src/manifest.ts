@@ -426,5 +426,14 @@ export const manifest: MigrationManifest = {
       description:
         "Relay events of kind job: a job's relay action wakes a waiting session (JB-10)",
     },
+    {
+      id: "470_agent_runs_job",
+      context: "agents",
+      path: "470_agent_runs_job/up.sql",
+      checksum:
+        "4a7799e271e4d5974ce51e5140ab4a50828a3deeb2b0db15576055e139f3d927",
+      description:
+        "Agent runs started by a job: source job, the fire id, and timed_out (JB-11)",
+    },
   ],
 };

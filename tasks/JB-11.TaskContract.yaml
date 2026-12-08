@@ -9,6 +9,7 @@ spec:
     - "apps/agent-runtime-worker/**"
     - "apps/jobs-worker/**"
     - "packages/agent-core/**"
+    - "packages/contracts/**"
     - "packages/db/**"
     - "tests/**"
     - "tasks/**"

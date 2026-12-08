@@ -102,6 +102,8 @@ export interface AgentAction {
   output?: { store: string; key: string };
   max_steps?: number;
   max_minutes: number;
+  /** An ask-first call waits this long for a person; then it is denied (design §7). */
+  approval_timeout_minutes: number;
 }
 
 export type JobAction = HttpAction | RelayAction | AgentAction;

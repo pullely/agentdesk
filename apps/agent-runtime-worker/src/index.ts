@@ -6,6 +6,7 @@ import { loadBot, repoFor, runTurn } from "./engine.js";
 import { threadName, type SlackTurn } from "./thread-agent.js";
 import { handleMcpDoor } from "./mcp-door.js";
 import { agentStoreName } from "./datastore.js";
+import { JobRunRefusal, parseJobRun, startJobRun } from "./job-run.js";
 
 export { ThreadAgent } from "./thread-agent.js";
 export { AgentStore } from "./agent-store.js";
@@ -13,7 +14,8 @@ export { AgentStore } from "./agent-store.js";
 // agent-runtime-worker — internal only (workers_dev off): reached by
 // slack-gateway-worker (POST /internal/turn → the thread's ThreadAgent) and
 // bots-worker (POST /internal/playground, the draft config, no Slack), and
-// the agent's datastore (POST /internal/store → its AgentStore, DS-2).
+// the agent's datastore (POST /internal/store → its AgentStore, DS-2), and
+// jobs-worker (POST /internal/job-run: a job's agent run, agent-jobs JB-11).
 
 const TENANT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 function isTenantId(v: unknown): v is string {
@@ -71,6 +73,20 @@ export default {
           body: JSON.stringify({ approvalId: body.approvalId, approved: body.approved, slackUserId: body.slackUserId }),
         });
         return new Response(res.body, { status: res.status, headers: { "content-type": "application/json" } });
+      }
+
+      // A job's agent run (agentdesk-agent-jobs JB-11): queued on its thread, 202 at once.
+      if (request.method === "POST" && pathname === "/internal/job-run") {
+        if (!env.THREAD_AGENT) return fail("internal_error", "ThreadAgent not bound", 503, requestId);
+        const run = parseJobRun(await readJson<unknown>(request));
+        if (!run) return invalid(requestId, { body: ["orgId, projectId, job, fire, prompt, thread, maxMinutes and approvalTimeoutMinutes are required"] });
+        try {
+          const accepted = await startJobRun(env, run);
+          return Response.json({ data: accepted, requestId }, { status: 202 });
+        } catch (e) {
+          if (e instanceof JobRunRefusal) return fail(e.code, e.message, e.status, requestId);
+          throw e;
+        }
       }
 
       // The agent's datastore (agentdesk-agent-datastore DS-2): one call to its

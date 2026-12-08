@@ -13,6 +13,7 @@ import {
   type EventFact,
   type Fetcher,
   type FireSummary,
+  type AgentRunReport,
   type JobEventCall,
   type JobState,
   type JobsLimits,
@@ -41,6 +42,8 @@ import type { Env } from "./env.js";
 //   retries  fire_id → the next attempt of a fire and when (retry, JB-5)
 //   nonces   signature → when: inbound webhooks seen in the last 10 min (JB-10)
 //   chains   (marker, job_id) → depth: run:<id> of this job's own runs (JB-9)
+//   runs     fire_id → an agent run in flight: its fire, its run id (JB-11)
+//   threads  (job_id, month) → the job's Slack thread this UTC month (JB-11)
 //   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
 //   notices  job_id → when its last failure notice was posted   (JB-8)
 //
@@ -55,6 +58,13 @@ import type { Env } from "./env.js";
 // error, timeout, 429, 5xx) waits in `retries` and the alarm runs it after
 // the backoff, with the same fire id and so the same Idempotency-Key. While
 // it waits the fire is still in flight for the overlap policy.
+//
+// Agent runs (JB-11, design §7): the agent action queues a run in
+// agent-runtime-worker and returns. The fire stays in flight (its lease is
+// max_minutes and a little more, held longer while the run waits for an
+// approval) until the run reports that it ended; its run id, reported when
+// it starts, makes its store writes this job's own. A run that never
+// reports is interrupted when its lease runs out.
 //
 // "Exactly one fire per slot": before acting, the DO inserts (job_id, slot);
 // a conflict means it already fired, so a second alarm, a restart or a
@@ -80,6 +90,8 @@ const CATCH_UP_ALL_MAX = 3;
 const LEASE_SLACK_MS = 30_000;
 /** An inbound webhook's signature is refused again for this long (a replay). */
 const NONCE_KEEP_MS = 10 * MINUTE;
+/** An agent run's lease: max_minutes and this, for the queue and the report. */
+const AGENT_LEASE_SLACK_MS = 5 * MINUTE;
 /** A run's chain marker is kept this long: its writes come while it runs. */
 const CHAIN_KEEP_MS = 24 * 3600 * 1000;
 
@@ -136,6 +148,8 @@ export class JobsError extends Error {
 }
 
 const STATUS = { invalid: 400, not_found: 404, conflict: 409 } as const;
+/** The UTC month of a time, YYYY-MM: a per_job thread lasts one. */
+const utcMonth = (ms: number) => new Date(ms).toISOString().slice(0, 7);
 const iso = (ms: number | null | undefined) => (ms === null || ms === undefined ? null : new Date(ms).toISOString());
 
 export class AgentJobs extends DurableObject<Env> {
@@ -170,6 +184,8 @@ export class AgentJobs extends DurableObject<Env> {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (job_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS nonces (signature TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS chains (marker TEXT NOT NULL, job_id TEXT NOT NULL, depth INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (marker, job_id))`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS runs (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, fire TEXT NOT NULL, attempt INTEGER NOT NULL, started_at INTEGER NOT NULL, run_id TEXT)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS threads (job_id TEXT NOT NULL, month TEXT NOT NULL, channel TEXT NOT NULL, ts TEXT NOT NULL, PRIMARY KEY (job_id, month))`);
     });
   }
 
@@ -238,6 +254,8 @@ export class AgentJobs extends DurableObject<Env> {
         }
         throw new JobsError("invalid", "An event is a prompt answer, a store write or a webhook.");
       }
+      case "report":
+        return this.onReport(req);
       case "nudge": {
         for (const j of req.jobs ?? []) this.sync(j);
         const fired = await this.tick();
@@ -417,8 +435,13 @@ export class AgentJobs extends DurableObject<Env> {
 
   private async execute(job: JobRowDo, spec: JobSpec, fireId: string, f: PlannedFire, attempt = 1): Promise<FireSummary> {
     const started = this.clock();
-    const timeout = spec.action.kind === "http" ? spec.action.timeout_seconds * 1000 : 30_000;
-    this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, ?, ?)`, fireId, job.job_id, started, attempt, started + timeout + LEASE_SLACK_MS);
+    const lease =
+      spec.action.kind === "http"
+        ? spec.action.timeout_seconds * 1000 + LEASE_SLACK_MS
+        : spec.action.kind === "agent" && !f.dryRun
+          ? (spec.action.max_minutes ?? 10) * MINUTE + AGENT_LEASE_SLACK_MS
+          : 30_000 + LEASE_SLACK_MS;
+    this.sql.exec(`INSERT INTO inflight (fire_id, job_id, started_at, attempt, lease_until) VALUES (?, ?, ?, ?, ?)`, fireId, job.job_id, started, attempt, started + lease);
     const repo = this.repo();
     const tenant = this.tenant();
     // A fire that runs is metered (job_fires) once, whatever its retries; a dry run calls nothing and is not.
@@ -450,13 +473,29 @@ export class AgentJobs extends DurableObject<Env> {
         now: this.clock,
         fetch: this.fetcher,
         ...(this.resolver ? { resolve: this.resolver } : {}),
+        ...(spec.action.kind === "agent" && spec.action.thread === "per_job" ? { jobThread: this.jobThread(job.job_id, spec.action.channel ?? null, started) } : {}),
       };
       result = await this.actionRunner(ctx);
     } catch (e) {
       result = { outcome: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "the action failed" };
     }
+    // An agent run was queued: the fire is in flight until the run reports (JB-11).
+    if (result.deferred) {
+      this.sql.exec(`INSERT OR REPLACE INTO runs (fire_id, job_id, fire, attempt, started_at) VALUES (?, ?, ?, ?, ?)`, fireId, job.job_id, JSON.stringify(f), attempt, started);
+      if (spec.action.kind === "agent" && spec.action.thread === "per_job" && result.thread) {
+        this.sql.exec(`INSERT OR REPLACE INTO threads (job_id, month, channel, ts) VALUES (?, ?, ?, ?)`, job.job_id, utcMonth(started), result.thread.channel, result.thread.ts);
+      }
+      return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome: "running", error: null };
+    }
+    return this.finish(job, spec, fireId, f, result, attempt, started);
+  }
+
+  /** A fire's action is done (or its agent run ended): record it, then run what queued behind it. */
+  private async finish(job: JobRowDo, spec: JobSpec, fireId: string, f: PlannedFire, result: ActionResult, attempt: number, started: number): Promise<FireSummary> {
+    const repo = this.repo();
     const ended = this.clock();
     this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, fireId);
+    this.sql.exec(`DELETE FROM runs WHERE fire_id = ?`, fireId);
     // The run this fire started: its writes are this job's own (design §2.2).
     if (result.runId) {
       this.sql.exec(
@@ -514,6 +553,60 @@ export class AgentJobs extends DurableObject<Env> {
       if (fresh && !fresh.deleted) await this.execute(fresh, JSON.parse(fresh.spec) as JobSpec, next.fireId, next);
     }
     return { id: fireId, jobId: job.job_id, reason: f.reason, slot: f.slot, labels: f.labels, dryRun: f.dryRun, outcome: result.outcome, error: result.error ?? null };
+  }
+
+  /**
+   * An agent run's report (JB-11): `started` names its run (its store
+   * writes are this job's own from then on), `waiting` holds the fire's
+   * lease while an approval is open, `ended` finishes the fire. A report
+   * for a fire that is no longer in flight (its lease ran out) is ignored.
+   */
+  private async onReport(r: AgentRunReport): Promise<{ recorded: boolean }> {
+    if (!r || typeof r.fireId !== "string" || typeof r.jobId !== "string") throw new JobsError("invalid", "A report names its job and fire.");
+    const row = this.sql.exec(`SELECT * FROM runs WHERE fire_id = ? AND job_id = ?`, r.fireId, r.jobId).toArray()[0];
+    if (!row) return { recorded: false };
+    const now = this.clock();
+    const f = JSON.parse(String(row.fire)) as PlannedFire;
+    if (r.state === "started") {
+      if (typeof r.runId !== "string" || !r.runId) throw new JobsError("invalid", "A started run names its run id.");
+      this.sql.exec(`UPDATE runs SET run_id = ? WHERE fire_id = ?`, r.runId, r.fireId);
+      this.sql.exec(
+        `INSERT INTO chains (marker, job_id, depth, at) VALUES (?, ?, ?, ?) ON CONFLICT (marker, job_id) DO UPDATE SET depth = excluded.depth, at = excluded.at`,
+        `run:${r.runId}`,
+        r.jobId,
+        f.depth ?? 0,
+        now,
+      );
+      return { recorded: true };
+    }
+    if (r.state === "waiting") {
+      const until = typeof r.until === "number" && Number.isFinite(r.until) ? r.until : now;
+      this.sql.exec(`UPDATE inflight SET lease_until = MAX(lease_until, ?) WHERE fire_id = ?`, until + AGENT_LEASE_SLACK_MS, r.fireId);
+      await this.arm();
+      return { recorded: true };
+    }
+    if (r.state !== "ended") throw new JobsError("invalid", `Unknown run state "${String(r.state)}".`);
+    const outcomes: JobFireOutcome[] = ["succeeded", "failed", "timed_out", "denied"];
+    const outcome = outcomes.includes(r.outcome as JobFireOutcome) ? (r.outcome as JobFireOutcome) : "failed";
+    const job = this.job(r.jobId);
+    if (!job) {
+      this.sql.exec(`DELETE FROM runs WHERE fire_id = ?`, r.fireId);
+      this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, r.fireId);
+      return { recorded: false };
+    }
+    const runId = r.runId ?? (row.run_id === null || row.run_id === undefined ? null : String(row.run_id));
+    await this.finish(job, JSON.parse(job.spec) as JobSpec, r.fireId, f, { outcome, runId, error: r.error ? String(r.error).slice(0, 500) : null }, Number(row.attempt), Number(row.started_at));
+    await this.arm();
+    await this.copyBack();
+    await this.flushFires();
+    return { recorded: true };
+  }
+
+  /** The job's thread in this channel this UTC month (thread per_job: a new one each month). */
+  private jobThread(jobId: string, channel: string | null, at: number): string | null {
+    const row = this.sql.exec(`SELECT channel, ts FROM threads WHERE job_id = ? AND month = ?`, jobId, utcMonth(at)).toArray()[0];
+    this.sql.exec(`DELETE FROM threads WHERE job_id = ? AND month < ?`, jobId, utcMonth(at));
+    return row && String(row.channel) === channel ? String(row.ts) : null;
   }
 
   /** A fire that did not run (skipped): one finished history row. */
@@ -607,8 +700,11 @@ export class AgentJobs extends DurableObject<Env> {
     const gone = this.sql.exec(`SELECT fire_id, job_id, attempt FROM inflight WHERE lease_until <= ?`, now).toArray();
     for (const g of gone) {
       this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, g.fire_id);
+      const run = this.sql.exec(`SELECT run_id FROM runs WHERE fire_id = ?`, g.fire_id).toArray()[0];
+      this.sql.exec(`DELETE FROM runs WHERE fire_id = ?`, g.fire_id);
       this.noteOutcome(String(g.job_id), "failed", now);
-      await this.repo()?.finishFire(String(g.fire_id), { outcome: "failed", endedAt: iso(now)!, error: "interrupted" });
+      const runId = run?.run_id === null || run?.run_id === undefined ? null : String(run.run_id);
+      await this.repo()?.finishFire(String(g.fire_id), { outcome: "failed", endedAt: iso(now)!, error: run ? "the agent run did not report its end in time" : "interrupted", ...(runId ? { runId } : {}) });
       const job = this.job(String(g.job_id));
       if (job) {
         const slot = String(this.sql.exec(`SELECT slot FROM slots WHERE fire_id = ?`, g.fire_id).toArray()[0]?.slot ?? "");

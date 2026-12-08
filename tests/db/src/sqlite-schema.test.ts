@@ -589,6 +589,34 @@ describe("460_relay_job_events (JB-10)", () => {
   });
 });
 
+describe("470_agent_runs_job (JB-11)", () => {
+  const apply = (db: DatabaseSync, dir: string) => {
+    for (const statement of splitStatements(readFileSync(join(MIGRATIONS_ROOT, dir, "up.sql"), "utf8"))) db.exec(statement);
+  };
+
+  it("keeps every run with its columns, and accepts source job, a fire id and timed_out", () => {
+    const db = new DatabaseSync(":memory:");
+    const dirs = migrationDirs();
+    const at = dirs.indexOf("470_agent_runs_job");
+    expect(at).toBeGreaterThan(0);
+    for (const dir of dirs.slice(0, at)) apply(db, dir);
+
+    db.prepare("INSERT INTO agent_runs (id, org_id, project_id, source, status, tokens_in, started_at, mcp_client_id) VALUES ('r1', 'o', 'p', 'api', 'completed', 12, '2026-01-01T00:00:00.000Z', 'c1')").run();
+    expect(() => db.prepare("INSERT INTO agent_runs (id, org_id, project_id, source) VALUES ('r2', 'o', 'p', 'job')").run()).toThrow(/CHECK/);
+
+    apply(db, "470_agent_runs_job");
+    expect(db.prepare("SELECT id, source, status, tokens_in, started_at, mcp_client_id, job_fire_id FROM agent_runs").all()).toEqual([
+      { id: "r1", source: "api", status: "completed", tokens_in: 12, started_at: "2026-01-01T00:00:00.000Z", mcp_client_id: "c1", job_fire_id: null },
+    ]);
+    db.prepare("INSERT INTO agent_runs (id, org_id, project_id, source, status, job_fire_id) VALUES ('r2', 'o', 'p', 'job', 'timed_out', 'f1')").run();
+    expect(() => db.prepare("INSERT INTO agent_runs (id, org_id, project_id, source) VALUES ('r3', 'o', 'p', 'cron')").run()).toThrow(/CHECK/);
+    expect(() => db.prepare("INSERT INTO agent_runs (id, org_id, project_id, status) VALUES ('r4', 'o', 'p', 'paused')").run()).toThrow(/CHECK/);
+    const indexes = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'agent_runs'").all() as any[]).map((r) => r.name).sort();
+    expect(indexes).toEqual(["idx_agent_runs_fire", "idx_agent_runs_org", "idx_agent_runs_project", "sqlite_autoindex_agent_runs_1"].sort());
+    db.close();
+  });
+});
+
 describe("sharing a store with another agent (DS-7)", () => {
   const ORG = "aaaaaaaa-0000-4000-8000-000000000001";
   const OTHER = "bbbbbbbb-0000-4000-8000-000000000002";

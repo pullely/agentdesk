@@ -17,6 +17,11 @@ once, records every fire, and runs the job's action. Internal only
   never kept. Both callers ask the catalog first (`has_prompt`/`has_store`
   on an enabled job), so agents without such jobs send nothing.
 - `POST /internal/jobs/state` — the DO's view of the agent's jobs.
+- `POST /internal/jobs/run-report` `{orgId, projectId, jobId, fireId, state,
+  runId?, until?, outcome?, error?}` — a job's agent run reports to its DO
+  (from agent-runtime-worker, JB-11): `started`, `waiting` (an approval is
+  open until `until`) or `ended` (`succeeded`, `failed`, `timed_out`,
+  `denied`).
 - `POST /internal/jobs/webhooks` `{orgId, projectId, jobId}` — bring the
   job's webhook secrets in line with its triggers (JB-10): a new webhook
   trigger gets a secret, returned this once as `{trigger, url, secret}`; a
@@ -101,6 +106,21 @@ relay of this agent by an MCP client the job's creator granted. A relay of
 another agent fails; an ended or stopped relay (or none, for `latest`) is
 `relay_closed`, never retried.
 
+## The agent action (JB-11, design §7)
+
+`{kind: "agent", prompt, channel?, thread: "new" | "per_job", output?:
+{store, key}, max_steps?, max_minutes (10), approval_timeout_minutes (60)}`.
+The fire renders the prompt (text mode; the fire's events, and
+`{{fire.events}}` as a whole, inside `<untrusted>`) and the output key,
+then calls agent-runtime-worker's `/internal/job-run`, which queues the run
+and answers at once. The fire stays `running` (and in flight for the
+overlap policy) until the run reports `ended`; its lease is `max_minutes`
+plus 5 minutes, held longer while the run waits for an approval. A run that
+never reports is failed when its lease runs out. With `thread: per_job` the
+DO keeps the job's thread for the UTC month (`threads`) and sends it to the
+next fire. A dry run queues nothing. `denied` (the run went on after an
+approval was refused or expired) is `job.fired`, not a failure.
+
 ## Depends on
 
 - **cloudflare-d1** — the jobs catalog and history (`agent_jobs`,
@@ -109,5 +129,6 @@ another agent fails; an ended or stopped relay (or none, for `latest`) is
 - **events log** (`events_event_log`, JB-8) — `job.fired` and `job.failed`
   for every fire that ran, and `job.paused` for an auto-pause; outgoing
   webhook subscriptions select them like any other event type
+- **agent-runtime-worker** (`AGENT_RUNTIME`) — the agent action's runs (JB-11)
 - **Slack** — failure and auto-pause notices in the org's management
   channel, as the shared app (its bot token from the vault, `VAULT_KEK_V1`)
