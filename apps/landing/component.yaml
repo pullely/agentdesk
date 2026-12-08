@@ -1,0 +1,78 @@
+apiVersion: sourceplane.io/v1
+kind: Component
+metadata:
+  name: landing
+  description: The desky.work landing page, a static page on Workers + Static Assets
+spec:
+  type: cloudflare-workers-assets-turbo
+  lifecycle: production
+  owner: platform
+  # Its pages, attached to it in the workspace's catalog: what the Docs
+  # library shows for it, and what the catalog's docs and runbook checks read.
+  docs:
+    overview: docs/overview.md
+    pages:
+      - { path: docs/architecture.md, role: architecture, title: Architecture }
+      - { path: docs/runbook.md, role: runbook, title: Runbook }
+  domain: starter-ui
+  path: apps/landing
+  # No dependsOn: the page is static, binds to nothing and nothing binds to
+  # it, so it deploys beside the fleet and needs no fleet-stubs placeholder.
+  subscribe:
+    environments:
+      - name: dev
+        profile: verify
+      - name: stage
+        # A pull request deploys nothing, so nothing on one waits.
+        dependencyRules:
+          - mode: advisory
+            when:
+              triggerRef: github-pull-request
+        profile: verify
+        profileRules:
+          - profile: deploy
+            when:
+              triggerRef: github-push-main
+      - name: prod
+        # A pull request deploys nothing, so nothing on one waits.
+        dependencyRules:
+          - mode: advisory
+            when:
+              triggerRef: github-pull-request
+        profile: verify
+        profileRules:
+          - profile: deploy
+            when:
+              triggerRef: github-push-main
+  parameters:
+    nodeVersion: "22"
+    pnpmVersion: "10.12.1"
+
+    workspaceDir: ../..
+    appDir: .
+
+    turboFilter: "@saas/landing"
+    wranglerConfig: wrangler.jsonc
+
+    # Static assets from public/; src/worker.js only hands unmatched paths
+    # back to the assets binding (404.html).
+    workerEntrypoint: src/worker.js
+    assetsDir: public
+
+    # agentdesk-landing-stage / agentdesk-landing-prod, like the rest of the fleet.
+    workerName: agentdesk-landing
+    environmentAwareWorkerName: true
+    workersDevSubdomain: openproduct
+
+    installCommand: pnpm install --frozen-lockfile
+    # The build checks what ships: meta tags, links, alt text, icon sizes,
+    # contrast (scripts/check.mjs).
+    buildCommand: pnpm exec turbo run build --filter=@saas/landing
+
+    # Buffer before grepping so an early `grep -q` cannot SIGPIPE curl.
+    smokeCommand: "html=$(curl -sfL \"${DEPLOYED_URL}/\") && echo \"${html}\" | grep -q 'https://mcp.desky.work/mcp' && curl -sf -o /dev/null \"${DEPLOYED_URL}/favicon.svg\""
+  labels:
+    team: platform
+    layer: delivery
+    surface: landing
+    runtime: cloudflare

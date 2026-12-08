@@ -25,6 +25,8 @@ consent to grant.
   notifications, …). Never public; reached only through the edge.
 - **`apps/web-console-next`** — the console UI, Next.js on Workers +
   Static Assets, configured against the edge.
+- **`apps/landing`** — the desky.work landing page: static HTML and CSS on
+  Workers + Static Assets (`agentdesk-landing-<env>`), no bindings.
 - **`infra/terraform/*`** — data plane: the D1 database (stage/prod) and
   the idempotency KV namespace. **`infra/db-migrate`** — database
   migrations applied over D1's REST API (plan on PRs, apply on merge).

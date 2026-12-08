@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The deploy passes --name agentdesk-landing-<env> (environmentAwareWorkerName
+  // in component.yaml), as for the console. Committed, not rendered: this
+  // Worker has no bindings to wire, so there is no wrangler.template.jsonc.
+  "name": "agentdesk-landing",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-05-01",
+  // Stage and prod answer on <name>.openproduct.workers.dev until the custom
+  // domain desky.work is attached (infra/terraform/cloudflare-domain).
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

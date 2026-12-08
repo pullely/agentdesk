@@ -1,0 +1,15 @@
+{
+  "name": "@saas/landing",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "node scripts/check.mjs",
+    "check": "node scripts/check.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.14.4"
+  }
+}
