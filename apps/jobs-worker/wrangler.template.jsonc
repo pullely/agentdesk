@@ -40,8 +40,8 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "stage",
-        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-stage.openproduct.workers.dev",
-        "CONSOLE_URL": "https://agentdesk-web-console-next-stage.openproduct.workers.dev"
+        "PUBLIC_API_ORIGIN": "https://api-stage.desky.work",
+        "CONSOLE_URL": "https://stage.desky.work"
       },
       "triggers": {
         "crons": ["* * * * *"]
@@ -63,8 +63,8 @@
       "workers_dev": false,
       "vars": {
         "ENVIRONMENT": "prod",
-        "PUBLIC_API_ORIGIN": "https://agentdesk-api-edge-prod.openproduct.workers.dev",
-        "CONSOLE_URL": "https://agentdesk-web-console-next-prod.openproduct.workers.dev"
+        "PUBLIC_API_ORIGIN": "https://api.desky.work",
+        "CONSOLE_URL": "https://app.desky.work"
       },
       "triggers": {
         "crons": ["* * * * *"]

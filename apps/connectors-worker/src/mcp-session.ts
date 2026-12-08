@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { checkRemoteUrl } from "@saas/agent-core/ssrf";
+import { checkRemoteUrl, OWN_DOMAINS } from "@saas/agent-core/ssrf";
 import { createAgentsRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import type { Env } from "./env.js";
@@ -47,7 +47,7 @@ export class McpSession extends DurableObject<Env> {
     const repo = createAgentsRepository(createSqlExecutor(this.env.PLATFORM_DB));
     const server = await repo.getServer(orgId, serverId);
     if (!server || server.status === "disabled") throw new Error("connector not found");
-    const check = checkRemoteUrl(server.url, { ownWorkersDevPrefix: "agentdesk-" });
+    const check = checkRemoteUrl(server.url, { ownWorkersDevPrefix: "agentdesk-", ownDomains: OWN_DOMAINS });
     if (!check.ok) throw new Error(`connector URL refused: ${check.reason}`);
     return connect(server.url, await bearerFor(this.env, repo, server, slackUserId));
   }

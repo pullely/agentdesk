@@ -270,8 +270,10 @@ describe("SSRF guard", () => {
     ["https://db.internal/", "internal"],
     ["https://u:p@example.com/", "credentials"],
     ["https://agentdesk-api-edge-prod.openproduct.workers.dev/", "own Workers"],
+    ["https://mcp.desky.work/mcp", "own Workers"],
+    ["https://desky.work/", "own Workers"],
   ])("refuses %s", (url, why) => {
-    const r = checkRemoteUrl(url, { ownWorkersDevPrefix: "agentdesk-" });
+    const r = checkRemoteUrl(url, { ownWorkersDevPrefix: "agentdesk-", ownDomains: ["desky.work"] });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toContain(why);
   });

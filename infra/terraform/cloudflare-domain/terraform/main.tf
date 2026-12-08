@@ -134,6 +134,33 @@ variable "API_CUSTOM_DOMAIN" {
   description = "Custom domain for the API (api-edge), from API_CUSTOM_DOMAIN via TF_VAR. Empty = not attached."
 }
 
+# The two Workers the outside calls directly besides api-edge: agent-mcp (MCP
+# clients: Claude Code, claude.ai) and slack-gateway (Slack's event, command
+# and interactivity URLs). Same mechanism; empty attaches nothing (AD-51).
+variable "MCP_CUSTOM_DOMAIN" {
+  type        = string
+  default     = ""
+  description = "Custom domain for agent-mcp-worker, from MCP_CUSTOM_DOMAIN via TF_VAR. Empty = not attached."
+}
+
+variable "SLACK_CUSTOM_DOMAIN" {
+  type        = string
+  default     = ""
+  description = "Custom domain for slack-gateway-worker, from SLACK_CUSTOM_DOMAIN via TF_VAR. Empty = not attached."
+}
+
+variable "mcpWorkerNamePrefix" {
+  type        = string
+  default     = "agentdesk-agent-mcp-worker"
+  description = "Worker name prefix for agent-mcp-worker; the environment is appended."
+}
+
+variable "slackWorkerNamePrefix" {
+  type        = string
+  default     = "agentdesk-slack-gateway-worker"
+  description = "Worker name prefix for slack-gateway-worker; the environment is appended."
+}
+
 variable "apiWorkerNamePrefix" {
   type        = string
   default     = "agentdesk-api-edge"
@@ -150,6 +177,13 @@ locals {
   api_custom_domain     = var.API_CUSTOM_DOMAIN
   api_worker_name       = "${var.apiWorkerNamePrefix}-${var.environment}"
   has_api_custom_domain = local.api_custom_domain != ""
+
+  mcp_custom_domain       = var.MCP_CUSTOM_DOMAIN
+  mcp_worker_name         = "${var.mcpWorkerNamePrefix}-${var.environment}"
+  has_mcp_custom_domain   = local.mcp_custom_domain != ""
+  slack_custom_domain     = var.SLACK_CUSTOM_DOMAIN
+  slack_worker_name       = "${var.slackWorkerNamePrefix}-${var.environment}"
+  has_slack_custom_domain = local.slack_custom_domain != ""
 }
 
 # --- Zone lookup (existing mode) ---
@@ -205,6 +239,26 @@ resource "cloudflare_workers_domain" "api" {
   environment = "production"
 }
 
+resource "cloudflare_workers_domain" "mcp" {
+  count = local.has_mcp_custom_domain ? 1 : 0
+
+  account_id  = var.cloudflare_account_id
+  zone_id     = local.zone_id
+  hostname    = local.mcp_custom_domain
+  service     = local.mcp_worker_name
+  environment = "production"
+}
+
+resource "cloudflare_workers_domain" "slack" {
+  count = local.has_slack_custom_domain ? 1 : 0
+
+  account_id  = var.cloudflare_account_id
+  zone_id     = local.zone_id
+  hostname    = local.slack_custom_domain
+  service     = local.slack_worker_name
+  environment = "production"
+}
+
 # --- Outputs (non-secret) ---
 
 output "zone_id" {
@@ -250,4 +304,14 @@ output "api_worker_name" {
 output "api_worker_custom_domain_id" {
   description = "ID of the api-edge worker custom domain (if configured)"
   value       = local.has_api_custom_domain ? cloudflare_workers_domain.api[0].id : "not_configured"
+}
+
+output "mcp_custom_domain" {
+  description = "agent-mcp-worker custom domain hostname"
+  value       = local.mcp_custom_domain
+}
+
+output "slack_custom_domain" {
+  description = "slack-gateway-worker custom domain hostname"
+  value       = local.slack_custom_domain
 }

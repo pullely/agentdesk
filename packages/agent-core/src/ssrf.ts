@@ -19,7 +19,10 @@ function ipv4Blocked(host: string): boolean | null {
 
 export type UrlCheck = { ok: true; url: URL } | { ok: false; reason: string };
 
-export function checkRemoteUrl(raw: string, opts: { ownWorkersDevPrefix?: string } = {}): UrlCheck {
+/** Where Desky itself answers (AD-51): an MCP server or job URL on these is Desky calling itself. */
+export const OWN_DOMAINS = ["desky.work"] as const;
+
+export function checkRemoteUrl(raw: string, opts: { ownWorkersDevPrefix?: string; ownDomains?: readonly string[] } = {}): UrlCheck {
   let url: URL;
   try {
     url = new URL(raw);
@@ -42,6 +45,9 @@ export function checkRemoteUrl(raw: string, opts: { ownWorkersDevPrefix?: string
     }
   }
   if (host.endsWith(".workers.dev") && opts.ownWorkersDevPrefix && host.startsWith(opts.ownWorkersDevPrefix)) {
+    return { ok: false, reason: "Desky's own Workers cannot be registered as MCP servers" };
+  }
+  if ((opts.ownDomains ?? []).some((d) => host === d || host.endsWith(`.${d}`))) {
     return { ok: false, reason: "Desky's own Workers cannot be registered as MCP servers" };
   }
   return { ok: true, url };

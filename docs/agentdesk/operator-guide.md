@@ -9,13 +9,13 @@ What actually shipped, and where it departs from the design, is in
 
 | Worker | Reached by | Owns |
 |---|---|---|
-| `api-edge` | the console, API keys (`https://agentdesk-api-edge-{stage,prod}.openproduct.workers.dev`) | sessions; routes `/v1/…` to the owners below; the public `/v1/connectors/oauth/callback` |
+| `api-edge` | the console, API keys (`https://api.desky.work`, stage `https://api-stage.desky.work`) | sessions; routes `/v1/…` to the owners below; the public `/v1/connectors/oauth/callback` |
 | `bots-worker` | api-edge | agents (an agent is a hidden project), versions, publish / rollback, grants, playground, runs |
 | `config-worker` | api-edge | model keys (BYOK) in the vault |
 | `connectors-worker` | api-edge, agent-runtime | the org's MCP servers, OAuth 2.1 connector sign-in, per-Slack-user tokens, `McpSession` Durable Objects |
-| `slack-gateway-worker` | **Slack directly** (`https://agentdesk-slack-gateway-worker-{env}.openproduct.workers.dev`); api-edge | event, command and interactivity ingress (HMAC first), installations, bindings, an agent's own app, plan quotas, the `agent_inbox` index |
+| `slack-gateway-worker` | **Slack directly** (`https://slack.desky.work`, stage `https://slack-stage.desky.work`); api-edge | event, command and interactivity ingress (HMAC first), installations, bindings, an agent's own app, plan quotas, the `agent_inbox` index |
 | `agent-runtime-worker` | gateway, bots-worker, agent-mcp-worker (internal only) | the `ThreadAgent` Durable Object per Slack thread, the agent loop, approvals, the MCP door (`/internal/mcp/*`) |
-| `agent-mcp-worker` | **MCP clients directly** (`https://agentdesk-agent-mcp-worker-{env}.openproduct.workers.dev/mcp`); api-edge | agents over MCP: keys, OAuth 2.1 for clients, capabilities, approvals |
+| `agent-mcp-worker` | **MCP clients directly** (`https://mcp.desky.work/mcp`, stage `https://mcp-stage.desky.work/mcp`); api-edge | agents over MCP: keys, OAuth 2.1 for clients, capabilities, approvals |
 | `billing-worker` | gateway (internal) | plans: `limit.agent_runs_monthly`, `limit.ai_tokens_monthly`, the `limit.job*` entitlements |
 | `jobs-worker` | bots-worker, api-edge (`/v1/hooks/jobs/…`), gateway, runtime (internal only) | an agent's jobs: one `AgentJobs` Durable Object per agent that fires on its alarm, the `* * * * *` sweeper, job secrets and webhook secrets in the vault, failure notices. See [jobs-reference.md](jobs-reference.md) and `apps/jobs-worker/docs/` |
 
@@ -66,15 +66,15 @@ Versions → **Roll back to this**, or `POST …/projects/{agent}/bot/rollback {
 These need no sign-in:
 
 ```bash
-curl https://agentdesk-slack-gateway-worker-stage.openproduct.workers.dev/health
+curl https://slack-stage.desky.work/health
 ```
 
 ```bash
-curl https://agentdesk-agent-mcp-worker-stage.openproduct.workers.dev/health
+curl https://mcp-stage.desky.work/health
 ```
 
 ```bash
-curl https://agentdesk-agent-mcp-worker-stage.openproduct.workers.dev/.well-known/oauth-authorization-server
+curl https://mcp-stage.desky.work/.well-known/oauth-authorization-server
 ```
 
 Expected answers:

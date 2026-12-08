@@ -16,14 +16,14 @@ checks for before it carries on.
 - **Pick one (or both):**
   1. **GitHub sign-in:** github.com → Settings → Developer settings → OAuth
      Apps → New. Callback URL
-     `https://agentdesk-api-edge-stage.openproduct.workers.dev/v1/auth/oauth/github/callback`
+     `https://api-stage.desky.work/v1/auth/oauth/github/callback`
      (and `…-prod…` for a second app). Store `GITHUB_OAUTH_CLIENT_SECRET`
      with `orun secrets set … --env stage` (value on stdin) and the client id
      where `apps/identity-worker/wrangler.template.jsonc` reads it.
   2. **Email:** `mail.desky.work` onboarded to Cloudflare Email Sending
      (`EMAIL_FROM_ADDRESS` already points at it).
 - **Unblock signal:** signing in to
-  `https://agentdesk-web-console-next-stage.openproduct.workers.dev` reaches
+  `https://stage.desky.work` reaches
   the org page; the agent then verifies the playground and runs end to end.
 
 
@@ -35,7 +35,7 @@ checks for before it carries on.
 - **Steps, once per environment (stage, then prod):**
   1. api.slack.com → **Create New App** → **From a manifest** → choose the
      workspace → paste the JSON from
-     `https://agentdesk-slack-gateway-worker-stage.openproduct.workers.dev/slack/manifest.json`
+     `https://slack-stage.desky.work/slack/manifest.json`
      (prod: `…-prod…`).
   2. From **Basic Information**, store four values as orun secrets, with each
      value on stdin, never on the command line:

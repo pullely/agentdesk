@@ -1,0 +1,27 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: AD-51
+  title: "Desky answers on its own hostnames"
+spec:
+  goal: "Every URL Desky hands out is on desky.work: the API (api./api-stage.), the console (app./stage.), MCP (mcp./mcp-stage.desky.work/mcp) and the Slack gateway (slack./slack-stage.), attached by infra/terraform/cloudflare-domain; PUBLIC_API_ORIGIN, CONSOLE_URL, PUBLIC_HOST, the sign-in OAuth callback base, the CLI default and intent links point there. desky.work hosts count as Desky's own for the SSRF guard. The connectors' OAuth callback stays on workers.dev because existing connector clients were registered with it."
+  affects:
+    - "intent.yaml"
+    - "infra/terraform/cloudflare-domain/**"
+    - "apps/*/wrangler.template.jsonc"
+    - "apps/connectors-worker/src/**"
+    - "apps/slack-gateway-worker/docs/**"
+    - "packages/agent-core/src/ssrf.ts"
+    - "packages/cli/src/brand.ts"
+    - "packages/sdk/**"
+    - "tests/agent-core/**"
+    - "docs/agentdesk/**"
+    - "WAITING.md"
+    - "specs/epics/agentdesk-agent-bots/**"
+    - "tasks/**"
+  doneWhen:
+    - "terraform validate passes and the PR's stage/prod plans add the mcp and slack custom domains"
+    - "after deploy, https://mcp(-stage).desky.work/.well-known/oauth-authorization-server names the desky.work host and https://slack(-stage).desky.work/health answers"
+    - "the Slack apps' event, command, interactivity and OAuth redirect URLs point at slack(-stage).desky.work and a mention still gets an answer"
+    - "checkRemoteUrl refuses desky.work hosts (test)"
+  gates: []
