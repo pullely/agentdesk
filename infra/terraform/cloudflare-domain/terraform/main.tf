@@ -95,11 +95,20 @@ variable "baseDomain" {
 variable "zoneMode" {
   type        = string
   default     = "existing"
-  description = "Zone management mode: 'existing' adopts zone, 'managed' creates it"
+  description = "Zone management mode: 'id' uses zoneId as given, 'existing' looks the zone up by name, 'managed' creates it"
   validation {
-    condition     = contains(["existing", "managed"], var.zoneMode)
-    error_message = "zoneMode must be 'existing' or 'managed'."
+    condition     = contains(["id", "existing", "managed"], var.zoneMode)
+    error_message = "zoneMode must be 'id', 'existing' or 'managed'."
   }
+}
+
+# The zone's id, for zoneMode "id". The brokered workers-deploy token this
+# component runs with can attach Workers custom domains but cannot list zones,
+# so the zone (created by hand in the dashboard) is named by id, not looked up.
+variable "zoneId" {
+  type        = string
+  default     = ""
+  description = "Cloudflare zone id (zoneMode 'id'). Not a secret."
 }
 
 variable "workerNamePrefix" {
@@ -160,9 +169,9 @@ resource "cloudflare_zone" "managed" {
 }
 
 locals {
-  zone_id     = var.zoneMode == "existing" ? data.cloudflare_zone.existing[0].id : cloudflare_zone.managed[0].id
+  zone_id     = var.zoneMode == "id" ? var.zoneId : (var.zoneMode == "existing" ? data.cloudflare_zone.existing[0].id : cloudflare_zone.managed[0].id)
   zone_name   = var.baseDomain
-  zone_status = var.zoneMode == "existing" ? data.cloudflare_zone.existing[0].status : cloudflare_zone.managed[0].status
+  zone_status = var.zoneMode == "id" ? "not_read" : (var.zoneMode == "existing" ? data.cloudflare_zone.existing[0].status : cloudflare_zone.managed[0].status)
 }
 
 # --- Worker custom domain attachments ---

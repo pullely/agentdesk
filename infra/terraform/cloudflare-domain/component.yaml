@@ -29,7 +29,10 @@ spec:
     terraformDir: terraform
     terraformVersion: "1.15.3"
     baseDomain: desky.work
-    zoneMode: existing
+    # desky.work, in the openproduct account (AD-49). Named by id: the
+    # brokered token below can attach custom domains but cannot list zones.
+    zoneMode: id
+    zoneId: 8390aba7ab6383b66ec64191779cf059
     workerNamePrefix: agentdesk-web-console-next
     apiWorkerNamePrefix: agentdesk-api-edge
     # `API_CUSTOM_DOMAIN` is likewise NOT declared here, for the same reason
@@ -48,6 +51,15 @@ spec:
     # broke Task 0083 (0 added, 0 changed, 0 destroyed). The Terraform
     # variable itself already defaults to "" in
     # `terraform/variables.tf`, so absence here is safe for dev.
+
+  # The provider authenticates via CLOUDFLARE_API_TOKEN, brokered per run
+  # (the workers-deploy template: Workers Scripts Write — what attaching a
+  # Workers custom domain needs). Component level because plan-only lanes
+  # refresh against the live API too.
+  secretEnv:
+    CLOUDFLARE_API_TOKEN: "secret://ws_THJCCFJH/agentdesk/{{ .environment }}/CLOUDFLARE_API_TOKEN"
+    CLOUDFLARE_ACCOUNT_ID: "secret://ws_THJCCFJH/agentdesk/{{ .environment }}/CLOUDFLARE_ACCOUNT_ID"
+    TF_VAR_cloudflare_account_id: "secret://ws_THJCCFJH/agentdesk/{{ .environment }}/CLOUDFLARE_ACCOUNT_ID"
 
   dependsOn:
     - component: web-console-next
