@@ -17,6 +17,7 @@ const STATUS_TONE: Record<AgentRun["status"], string> = {
   failed: "bg-destructive/15 text-destructive",
   running: "bg-primary/15 text-primary",
   suspended: "bg-ask/15 text-ask",
+  timed_out: "bg-destructive/15 text-destructive",
 };
 
 export function RunStatus({ status }: { status: AgentRun["status"] }) {
@@ -118,7 +119,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   );
 }
 
-function RunDrawer({ orgId, runId, versions, onClose }: { orgId: string; runId: string | null; versions: { id: string; version: number }[]; onClose: () => void }) {
+export function RunDrawer({ orgId, runId, versions, onClose }: { orgId: string; runId: string | null; versions: { id: string; version: number }[]; onClose: () => void }) {
   const { client } = useSession();
   const run = useApiQuery(["agents", "run", orgId, runId ?? ""], () => wrap(() => client.agents.getRun(orgId, runId!)), { enabled: !!runId });
   const r = run.data && run.data.id === runId ? run.data : null;

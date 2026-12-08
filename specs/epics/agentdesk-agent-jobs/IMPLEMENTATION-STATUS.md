@@ -8,7 +8,7 @@ As-built ≠ intent. This file records what actually shipped.
 | JB1 — schedules that call a URL | ✅ Shipped to stage and prod | JB-2 #80, JB-3 #81, JB-4 #82, JB-5 #83 |
 | JB2 — the console and MCP | ✅ Shipped to stage and prod | JB-6 #84, JB-7 #85, JB-8 #86 |
 | JB3 — event triggers | ✅ Shipped to stage and prod | JB-9 #87, JB-10 #88 |
-| JB4 — unattended agent runs | ⚪ Not started | JB-11, JB-12 |
+| JB4 — unattended agent runs | ✅ Shipped to stage and prod | JB-11 #89, JB-12 #90 |
 | JB5 — docs and status | ⚪ Not started | JB-13 |
 
 ## What shipped
@@ -36,6 +36,40 @@ As-built ≠ intent. This file records what actually shipped.
 |---|---|---|---|
 | JB-9 | [#87](https://github.com/pullely/agentdesk/pull/87) | Prompt and store triggers. slack-gateway-worker reports an answered prompt, and the AgentStore each committed write and expiry, to `/internal/jobs/event`, only when the catalog says the agent has such a job. The DO matches `choices`, `prompts`, `asked_by`, `store`, `prefix`, `ops` and `where` (the datastore's SQL over the new value). It fires at once or after a debounce window, with up to 50 events. A write by the job's own run fires it again only within `max_chain`. | The merge deployed jobs-worker, `agentdesk-agent-runtime-worker-stage` and `agentdesk-slack-gateway-worker-stage`, both with `env.JOBS_WORKER (agentdesk-jobs-worker-stage)`. All three stage Verify deploys passed. |
 | JB-10 | [#88](https://github.com/pullely/agentdesk/pull/88) | Inbound webhooks: `POST /v1/hooks/jobs/<job>/<jt>` on api-edge, verified in jobs-worker. The HMAC covers `"<ts>.<body>"`, the timestamp must be within ±5 min, and a 10-minute replay guard sits in the DO. The secret is shown once on save, and `:rotate` keeps the old one working 24 h. The relay action puts a `job` event on the relay (migration 460), and `wait` returns it marked untrusted. The console keeps triggers and actions it doesn't edit. | The merge deploys api-edge with `env.JOBS_WORKER`, jobs-worker, bots-worker, agent-mcp-worker and the console. `db-migrate` applies `460_relay_job_events`. On the stage edge, an unsigned `POST /v1/hooks/jobs/…` answers 401 or 404, never 2xx. |
+
+### JB4 — unattended agent runs
+
+| Task | PR | What | Stage check |
+|---|---|---|---|
+| JB-11 | [#89](https://github.com/pullely/agentdesk/pull/89) | The agent action. jobs-worker renders the prompt (events wrapped as untrusted) and hands the run to agent-runtime-worker's `POST /internal/job-run`. The runtime posts a root message in the channel (or runs silently), runs the agent unattended in the thread's ThreadAgent with the job's step and time limits, posts the reply, writes the output with compare-and-set by fire, and reports `started`, `waiting` and `ended` back to `/internal/jobs/run-report`. An ask-first call posts a card anyone there may decide; unanswered by `approval_timeout_minutes`, it is denied. Migration 470: `agent_runs` gains `source = 'job'`, `status = 'timed_out'` and `job_fire_id`. | The merge (run 47982259107) deployed `agentdesk-jobs-worker-stage` with `env.AGENT_RUNTIME (agentdesk-agent-runtime-worker-stage)` and `agentdesk-agent-runtime-worker-stage`; `db-migrate` applied `470_agent_runs_job` on stage. All stage Verify deploys passed. |
+| JB-12 | [#90](https://github.com/pullely/agentdesk/pull/90) | The agent action in the product. The console's Jobs editor gets "Run the agent": prompt template, channel (or silent), thread mode, output store and key, steps, minutes and the approval wait. The fire history links each fire to its run (`run_…`), which opens the run's trace in the builder's drawer; the run names its fire back (`jobFireId`). Runs show `source: job` and `Timed out`. `limit.job_agent_runs`: a save on free is refused 403 naming the limit; the DO also refuses an agent fire as `skipped_quota` after a downgrade. | The merge deploys bots-worker, jobs-worker and the console on stage. |
+
+### Milestone demo (JB4)
+
+On stage, as an org admin on the pro plan, with the agent in a channel
+(`#digest` below, id `C…`) and a published config:
+
+1. **A 09:00 IST digest, nothing outside.** In the agent builder's Jobs
+   tab, create `daily-digest`: schedule `0 9 * * *` in `Asia/Kolkata`;
+   action "Run the agent" with the prompt "Summarise yesterday's threads in
+   this channel as five bullets for {{fire.date}}", channel `C…`, thread "A
+   new thread each run", output store `digests`, key `{{fire.date}}`.
+   Click Run now (or wait for 09:00 IST). The channel gets
+   "🕘 *daily-digest* · manual" and, in its thread, the digest. The Data
+   tab shows `digests/<today>` with the same text, written `by run:<id>`.
+2. **The run trace.** The job's history shows the fire `Succeeded` with a
+   `run_…` link; it opens the run's trace (model, tokens, steps). The org
+   Runs page lists it as `Job`.
+3. **An approval in the thread.** Give the agent an ask-first tool and ask
+   the job's prompt to use it. The run posts an approval card in the thread
+   ("Anyone here can decide · expires in 1 hour"); the history shows the
+   fire `Running` until a person clicks. Approve: the run goes on. Left
+   alone, it is denied at the hour and the fire records `Denied`.
+4. **A reply continues the run.** Reply in the digest's thread ("make it
+   three bullets"): the agent answers in the same thread with the job's
+   prompt in its memory.
+5. **The plan.** On a free org the same save is refused: "This plan does not
+   include jobs that run the agent (limit.job_agent_runs)".
 
 ### Milestone demo (JB3)
 
@@ -169,6 +203,21 @@ session does not hold. The behaviour each depends on is proven by tests.
   event"), `tests/bots-worker` ("webhook triggers through the API") and
   `tests/api-edge` (`job-hooks-facade.test.ts`).
 
+- **JB-11:** on stage, Run now on an agent job posts its root message and
+  reply, an ask-first tool's card is approved by hand, and a reply in the
+  thread continues the run. Steps 1, 3 and 4 of the JB4 demo. Covered by
+  `tests/agent-runtime-worker` (`job-runs.test.ts`) and `tests/jobs-worker`
+  (`agent-runs.test.ts`).
+- **JB-12:** on stage a 09:00 IST job runs the agent, which posts a digest
+  thread and writes `digests/<date>`, with no outside system. Step 1 of the
+  JB4 demo: it needs a Slack workspace with the agent installed and a
+  person to read the channel. The editor, the history's run link and the
+  plan limit are covered by `tests/web-console-next` (`jobs-tab.test.ts`),
+  `tests/bots-worker` ("JB-12: the free plan refuses…", the real
+  jobs-worker in-process, the run trace read back through the API),
+  `tests/jobs-worker` ("limit.job_agent_runs in the DO") and
+  `tests/billing-worker` (`job-agent-runs.test.ts`).
+
 ## Departures from design.md
 
 - **The spec schema lives in agent-core.** The zod spec is in
@@ -289,3 +338,39 @@ session does not hold. The behaviour each depends on is proven by tests.
 - **Relay events are marked untrusted.** `wait` wraps a job event's
   `events`, and its `text` when there are events, in `<untrusted>`, since a
   webhook body or a Slack name can be quoted there.
+- **No `agent-turns` queue (JB-11).** The design hands a job's run to a
+  queue. agentdesk has none for turns, so the run goes to the thread's
+  ThreadAgent, whose FIFO and alarm already order turns. No new Cloudflare
+  resource was needed.
+- **A run segment is at most 14 minutes.** A Durable Object alarm may run
+  at most 15 minutes, so `max_minutes` above 14 is reached in segments: the
+  time waiting for an approval doesn't count, and a run that has used its
+  budget stops as `timed_out` ("⌛ I stopped…").
+- **Who may approve.** Anyone where the card is posted may decide a job's
+  approval: no person asked. A silent run posts its card to the management
+  channel; with none, the call is denied at once.
+- **An expired approval is a deny.** `approval_timeout_minutes` (1–1440,
+  default 60) was added to the agent action; the design names the wait but
+  no field.
+- **`denied` is `job.fired`.** A run that ends because its approval was
+  denied counts as fired, not as a failure, and doesn't count towards the
+  auto-pause.
+- **A per_job thread lasts one UTC month.** `thread: "per_job"` reuses the
+  job's root message until the month changes, then starts a new one.
+- **Job runs don't use the monthly run quota check.** They are recorded in
+  `agent_runs` (and metered with them), but the runtime doesn't refuse a
+  job's run at `limit.agent_runs_monthly`; `limit.job_agent_runs` is the
+  gate.
+- **`limit.job_agent_runs` is checked twice (JB-12).** On save (bots-worker,
+  403 naming the limit) and in the DO before each agent fire, from the
+  limits bots-worker last synced. A downgrade stops an existing agent job's
+  fires (`skipped_quota`) at the next edit or Run now, as with
+  `limit.job_fires_monthly`.
+- **The run trace opens in the Jobs tab.** A fire's `run_…` link opens the
+  builder's run drawer in place; there is no separate run page. A fire's
+  `runId` is now the public `run_…` id (it was the internal id, which no
+  fire carried before JB-11). `AgentRun` gained `jobFireId`.
+- **The editor takes a channel id.** The Jobs editor's channel is a text
+  field for the Slack channel id (`C…`); there is no channel picker yet.
+- **The contracts changed in JB-11.** JB-11's task contract gained
+  `packages/contracts/**` for `approval_timeout_minutes`.

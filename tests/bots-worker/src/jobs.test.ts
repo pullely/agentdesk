@@ -7,6 +7,8 @@ import jobsWorker from "@jobs-worker/index";
 import { AgentJobs } from "@jobs-worker/agent-jobs";
 import type { Env as JobsEnv } from "@jobs-worker/env";
 import { signWebhook } from "@jobs-worker/hooks";
+import { createAgentsRepository } from "@saas/db/agents";
+import { createSqlExecutor } from "@saas/db/d1";
 import { d1Over, migratedDatabase } from "./sqlite-d1";
 import { fakeState } from "./fake-do";
 
@@ -46,6 +48,13 @@ function setup(opts: { allow?: (action: string) => boolean; entitlements?: Entit
   // jobs-worker as deployed: its doors, one AgentJobs per agent.
   const objects = new Map<string, AgentJobs>();
   const jobsEnv = { ENVIRONMENT: "test", PLATFORM_DB: platformDb, VAULT_KEK_V1: TEST_KEK } as JobsEnv;
+  // agent-runtime-worker's job door (JB-11): it takes the run and answers 202.
+  jobsEnv.AGENT_RUNTIME = {
+    fetch: jest.fn(async (_u: string, init?: RequestInit) => {
+      runtimeCalls.push(JSON.parse(String(init?.body)));
+      return Response.json({ data: { accepted: true, teamId: "T1", channel: "C0AGENT1", threadTs: "1700.1" } }, { status: 202 });
+    }),
+  } as unknown as Fetcher;
   jobsEnv.AGENT_JOBS = {
     idFromName: (n: string) => n,
     get: (name: string) => ({
@@ -79,7 +88,7 @@ function setup(opts: { allow?: (action: string) => boolean; entitlements?: Entit
     BILLING_WORKER: billing,
     JOBS_WORKER: jobs,
   };
-  return { env, db, objects, doorCalls, jobsEnv };
+  return { env, db, objects, doorCalls, jobsEnv, platformDb };
 }
 
 async function call(env: Env, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
@@ -106,6 +115,10 @@ const audits = (db: DatabaseSync) =>
     type: r.type,
     payload: JSON.parse(r.payload),
   }));
+
+/** Runs handed to agent-runtime-worker (JB-11). */
+const runtimeCalls: any[] = [];
+const uuid = (publicId: string) => publicId.replace(/^[a-z]+_/, "").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
 
 /** Requests the http action sent (JB-5). */
 const outbound: Array<{ url: string; init: RequestInit }> = [];
@@ -387,5 +400,65 @@ describe("webhook triggers through the API (JB-10)", () => {
     expect((await call(env, "POST", rotate)).status).toBe(404);
     viewer = false;
     expect((await call(env, "POST", rotate)).status).toBe(200);
+  });
+
+  it("JB-12: the free plan refuses an agent action naming limit.job_agent_runs; pro runs it and the history links the fire to its run trace", async () => {
+    const digest = {
+      kind: "agent",
+      prompt: "Write today's digest of the channel for {{fire.date}}.",
+      channel: "C0AGENT1",
+      thread: "new",
+      output: { store: "digests", key: "{{fire.date}}" },
+      max_minutes: 5,
+    };
+    // Free: refused before anything is saved, the limit named.
+    const free = setup();
+    const refused = await call(free.env, "POST", base, standup({ name: "digest", action: digest }));
+    expect(refused.status).toBe(403);
+    expect(refused.json.error).toMatchObject({ code: "quota_exceeded", details: { limit: "limit.job_agent_runs", value: false } });
+    expect(refused.json.error.message).toMatch(/limit\.job_agent_runs/);
+    expect(free.db.prepare("SELECT COUNT(*) AS n FROM agent_jobs").get()).toEqual({ n: 0 });
+
+    // Pro: the same job is saved, read back as written, and fires the agent.
+    const { env, db, jobsEnv, platformDb } = setup({ entitlements: { "limit.job_agent_runs": { allowed: true, limitValue: null } } });
+    const listed = await call(env, "GET", base);
+    expect(listed.json.meta.limits.agentRuns).toBe(true);
+    const created = await call(env, "POST", base, standup({ name: "digest", action: digest }));
+    expect(created.status).toBe(201);
+    const job = created.json.data;
+    expect(job.spec.action).toEqual({ ...digest, approval_timeout_minutes: 60 });
+
+    runtimeCalls.length = 0;
+    const fired = await call(env, "POST", `${base}/${job.id}:run`, {});
+    expect(fired.status).toBe(200);
+    const fire = fired.json.data.fire;
+    expect(fire.outcome).toBe("running");
+    expect(fire.runId ?? null).toBeNull();
+    expect(runtimeCalls).toHaveLength(1);
+    expect(runtimeCalls[0]).toMatchObject({ channel: "C0AGENT1", output: { store: "digests" } });
+    expect(runtimeCalls[0].prompt).toMatch(/digest of the channel for \d{4}-\d{2}-\d{2}/);
+
+    // The runtime starts the run (an agent_runs row with the fire) and reports its start and end.
+    const repo = createAgentsRepository(createSqlExecutor(platformDb));
+    const runId = await repo.startRun({ orgId: ORG, projectId: PRJ, configVersionId: null, env: "stage", source: "job", channelId: "C0AGENT1", jobFireId: uuid(fire.id) });
+    await repo.finishRun(ORG, runId, { status: "completed", tokensIn: 40, tokensOut: 12, latencyMs: 900, steps: [{ kind: "llm", tool: null, policyDecision: null, durationMs: 800, io: null }] });
+    const report = (r: Record<string, unknown>) =>
+      jobsWorker.fetch(
+        new Request("https://jobs.internal/internal/jobs/run-report", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId: ORG, projectId: PRJ, jobId: uuid(job.id), fireId: uuid(fire.id), ...r }) }),
+        jobsEnv,
+      );
+    expect((await report({ state: "started", runId })).status).toBeLessThan(300);
+    expect((await report({ state: "ended", runId, outcome: "succeeded" })).status).toBeLessThan(300);
+
+    // The history names the run by its public id…
+    const fires = (await call(env, "GET", `${base}/${job.id}/fires`)).json.data;
+    expect(fires).toHaveLength(1);
+    expect(fires[0]).toMatchObject({ id: fire.id, outcome: "succeeded", runId: `run_${hex(runId)}` });
+    // …which opens the run's trace, and the run names the fire back.
+    const trace = await call(env, "GET", `/v1/organizations/org_${hex(ORG)}/runs/${fires[0].runId}`);
+    expect(trace.status).toBe(200);
+    expect(trace.json.data).toMatchObject({ id: fires[0].runId, source: "job", status: "completed", channelId: "C0AGENT1", jobFireId: fire.id });
+    expect(trace.json.data.steps).toHaveLength(1);
+    expect(db.prepare("SELECT run_id FROM agent_job_fires").all()).toEqual([{ run_id: runId }]);
   });
 });

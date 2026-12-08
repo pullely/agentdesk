@@ -48,5 +48,6 @@ export const publicRun = (r: AgentRun & { steps?: AgentRunStep[] }) => ({
   error: r.error,
   startedAt: r.startedAt,
   finishedAt: r.finishedAt,
+  jobFireId: r.jobFireId ? toPublicId("jf", r.jobFireId) : null,
   ...(r.steps ? { steps: r.steps } : {}),
 });

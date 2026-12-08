@@ -6,7 +6,7 @@
 // Run now (params, dry run); the history. A viewer gets no controls, and
 // the API already hides bodies, responses and secret details from one.
 
-import type { CreateJobRequest, HttpCapture, Job, JobAction, JobFire, JobFireOutcome, JobPlanLimits, JobPreview, JobTrigger } from "@saas/contracts/jobs";
+import type { AgentAction, CreateJobRequest, HttpCapture, Job, JobAction, JobFire, JobFireOutcome, JobPlanLimits, JobPreview, JobTrigger } from "@saas/contracts/jobs";
 import { JOB_NAME_RE, JOB_SECRET_NAME_RE } from "@saas/contracts/jobs";
 
 // ── outcomes and times ──────────────────────────────────────
@@ -183,6 +183,8 @@ export interface JobForm {
   tz: string;
   enabled: boolean;
   schedule: ScheduleRow[];
+  /** What the job does: call a URL, or run the agent (JB-12). */
+  actionKind: "http" | "agent";
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   url: string;
   /** One "Name: value" per line. */
@@ -204,10 +206,23 @@ export interface JobForm {
   dryRunDefault: boolean;
   /** JSON object. */
   params: string;
+  // The agent action (JB-12, design §3.3).
+  /** The prompt template: {{fire.date}}, {{params.x}}, {{fire.events}}… */
+  prompt: string;
+  /** A Slack channel id; empty = a silent run, nothing posted. */
+  channel: string;
+  thread: "new" | "per_job";
+  /** Where the final reply is written; both empty = not written. */
+  outputStore: string;
+  outputKey: string;
+  /** Empty = the agent's own limit. */
+  maxSteps: string;
+  maxMinutes: string;
+  approvalTimeoutMinutes: string;
   /**
    * What this editor does not edit, kept as it is on save (JB-10): triggers
    * other than cron (webhook, prompt, store, once, made through the API or
-   * MCP) and an action other than http (relay, agent).
+   * MCP) and a relay action.
    */
   keptTriggers?: JobTrigger[];
   keptAction?: JobAction;
@@ -220,6 +235,7 @@ export function emptyForm(tz = defaultZone()): JobForm {
     tz,
     enabled: true,
     schedule: [{ expr: "0 9 * * 1-5", label: "" }],
+    actionKind: "http",
     method: "POST",
     url: "https://",
     headers: "",
@@ -237,6 +253,14 @@ export function emptyForm(tz = defaultZone()): JobForm {
     pauseAfterFailures: "5",
     dryRunDefault: false,
     params: "{}",
+    prompt: "",
+    channel: "",
+    thread: "new",
+    outputStore: "",
+    outputKey: "",
+    maxSteps: "",
+    maxMinutes: "10",
+    approvalTimeoutMinutes: "60",
   };
 }
 
@@ -267,8 +291,22 @@ export function formFromJob(j: Job): JobForm {
     dryRunDefault: p.dry_run,
     params: JSON.stringify(j.spec.params ?? {}, null, 2),
     keptTriggers: j.spec.triggers.filter((t) => t.kind !== "cron" && t.kind !== "manual"),
-    ...(a.kind !== "http" ? { keptAction: a } : {}),
+    ...(a.kind === "relay" ? { keptAction: a } : {}),
   };
+  if (a.kind === "agent") {
+    return {
+      ...base,
+      actionKind: "agent",
+      prompt: a.prompt,
+      channel: a.channel ?? "",
+      thread: a.thread,
+      outputStore: a.output?.store ?? "",
+      outputKey: a.output?.key ?? "",
+      maxSteps: a.max_steps === undefined ? "" : String(a.max_steps),
+      maxMinutes: String(a.max_minutes),
+      approvalTimeoutMinutes: String(a.approval_timeout_minutes),
+    };
+  }
   if (a.kind !== "http") return base;
   return {
     ...base,
@@ -314,7 +352,9 @@ export function parseHeaders(text: string): { ok: true; headers: Record<string, 
 export function requestFromForm(f: JobForm): FormResult {
   const name = f.name.trim();
   if (!JOB_NAME_RE.test(name)) return fail("name", "A name is a lowercase letter, then lowercase letters, digits, _ or - (up to 40).");
-  const http = !f.keptAction;
+  const http = !f.keptAction && f.actionKind === "http";
+  const agent = !f.keptAction && f.actionKind === "agent" ? agentAction(f) : null;
+  if (agent && "field" in agent) return fail(agent.field, agent.message);
   if (http && (!f.url.trim().startsWith("https://") || f.url.trim() === "https://")) return fail("url", "The URL must start with https:// and name a host.");
   const headers = http ? parseHeaders(f.headers) : ({ ok: true, headers: {} } as const);
   if (!headers.ok) return fail("headers", headers.message);
@@ -362,7 +402,7 @@ export function requestFromForm(f: JobForm): FormResult {
         ...f.schedule.map((r) => ({ ...(r.id ? { id: r.id } : {}), kind: "cron" as const, expr: r.expr.trim(), ...(r.label.trim() ? { label: r.label.trim() } : {}) })),
         ...(f.keptTriggers ?? []),
       ],
-      action: f.keptAction ?? {
+      action: f.keptAction ?? (agent ? agent.action : {
         kind: "http",
         method: f.method,
         url: f.url.trim(),
@@ -373,7 +413,7 @@ export function requestFromForm(f: JobForm): FormResult {
         success,
         capture: f.capture,
         sign: f.sign,
-      },
+      }),
       policy: {
         overlap: f.overlap,
         retry: retries === 0 ? "none" : { attempts: retries, backoff_seconds: backoff ?? 60 },
@@ -383,6 +423,42 @@ export function requestFromForm(f: JobForm): FormResult {
         dry_run: f.dryRunDefault,
       },
       params,
+    },
+  };
+}
+
+const CHANNEL_RE = /^[CGD][A-Z0-9]{2,20}$/;
+const STORE_RE = /^[a-z][a-z0-9_-]{0,39}$/;
+
+/** The agent action from the form, or the first field to fix (the spec's own bounds, design §3.3). */
+function agentAction(f: JobForm): { action: AgentAction } | { field: string; message: string } {
+  const prompt = f.prompt.trim();
+  if (!prompt) return { field: "prompt", message: "Write what the agent should do." };
+  if (prompt.length > 16 * 1024) return { field: "prompt", message: "The prompt is at most 16 KB." };
+  const channel = f.channel.trim();
+  if (channel && !CHANNEL_RE.test(channel)) return { field: "channel", message: "A channel is a Slack channel id, like C0123ABCD; leave it empty for a silent run." };
+  const store = f.outputStore.trim();
+  const key = f.outputKey.trim();
+  if (store || key) {
+    if (!STORE_RE.test(store)) return { field: "outputStore", message: "A store name is a lowercase letter, then lowercase letters, digits, _ or -." };
+    if (!key || key.length > 256) return { field: "outputKey", message: "Name the key the reply is written to, like digests/{{fire.date}}." };
+  }
+  const steps = f.maxSteps.trim() ? intIn(f.maxSteps, 1, 50) : undefined;
+  if (steps === null) return { field: "maxSteps", message: "Steps are 1–50, or empty for the agent's own limit." };
+  const minutes = intIn(f.maxMinutes, 1, 30);
+  if (minutes === null) return { field: "maxMinutes", message: "A run is 1–30 minutes." };
+  const approval = intIn(f.approvalTimeoutMinutes, 1, 1440);
+  if (approval === null) return { field: "approvalTimeoutMinutes", message: "An approval waits 1–1440 minutes." };
+  return {
+    action: {
+      kind: "agent",
+      prompt,
+      ...(channel ? { channel } : {}),
+      thread: channel ? f.thread : "new",
+      ...(store ? { output: { store, key } } : {}),
+      ...(steps !== undefined ? { max_steps: steps } : {}),
+      max_minutes: minutes,
+      approval_timeout_minutes: approval,
     },
   };
 }
@@ -495,6 +571,8 @@ export interface FireRowView {
   excerpt: string | null;
   error: string | null;
   by: string | null;
+  /** The agent run (run_…) this fire started: its trace opens from the row (JB-12). */
+  runId: string | null;
 }
 
 export function fireRow(f: JobFire, tz: string): FireRowView {
@@ -518,6 +596,7 @@ export function fireRow(f: JobFire, tz: string): FireRowView {
     excerpt: f.responseExcerpt,
     error: f.error,
     by: f.reason === "manual" ? actorLabel(f.by) : null,
+    runId: f.runId,
   };
 }
 

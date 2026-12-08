@@ -156,7 +156,7 @@ export function publicFire(f: FireRow, canWrite: boolean) {
     durationMs: f.durationMs,
     responseExcerpt: canWrite ? f.responseExcerpt : null,
     captured: canWrite ? f.captured : null,
-    runId: f.runId,
+    runId: f.runId ? toPublicId("run", f.runId) : null,
     error: f.error,
     by: f.by,
   };
@@ -239,7 +239,7 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
     const r = await jobsCall("sync", { orgId: row.orgId, projectId: row.projectId, job, limits: doLimits(limits) });
     if (r instanceof Response) console.error("bots-worker: job sync failed; the sweeper will retry", r.status);
   };
-  const doLimits = (l: JobLimits): JobsLimits => ({ firesMonthly: l.firesMonthly });
+  const doLimits = (l: JobLimits): JobsLimits => ({ firesMonthly: l.firesMonthly, agentRuns: l.agentRuns });
 
   /**
    * A job's webhook secrets in line with its triggers (JB-10): new triggers'
@@ -531,9 +531,12 @@ export function jobsRoutes(env: Env, db: SqlExecutor, actor: Actor, request: Req
             limits: doLimits(limits),
           });
           if (r instanceof Response) return r;
-          const fire = (r.data as { fire?: { id: string; outcome: string; error: string | null; slot: string; dryRun: boolean } | null }).fire ?? null;
+          const fire = (r.data as { fire?: { id: string; outcome: string; error: string | null; slot: string; dryRun: boolean; runId?: string | null } | null }).fire ?? null;
           await audit(t.g.orgId, "job.run", t.g.projectId, { job: jobPublicId(t.row.id), dryRun: body.dry_run ?? false, outcome: fire?.outcome ?? null });
-          return ok({ fire: fire ? { ...fire, id: toPublicId("jf", fire.id), jobId: jobPublicId(t.row.id) } : null }, requestId);
+          return ok(
+            { fire: fire ? { ...fire, id: toPublicId("jf", fire.id), jobId: jobPublicId(t.row.id), ...(fire.runId !== undefined ? { runId: fire.runId ? toPublicId("run", fire.runId) : null } : {}) } : null },
+            requestId,
+          );
         }
         const pausing = op === "pause";
         const row = await repo.updateJob(t.g.orgId, t.row.id, null, { pausedReason: pausing ? "manual" : null }, writer);

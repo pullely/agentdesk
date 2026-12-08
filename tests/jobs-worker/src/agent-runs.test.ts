@@ -215,3 +215,25 @@ describe("the agent action (JB-11)", () => {
     expect(f.queued).toEqual([]);
   });
 });
+
+describe("limit.job_agent_runs in the DO (JB-12)", () => {
+  let f: Fleet;
+  afterEach(() => f.restore());
+
+  it("a plan without agent runs (a downgrade after the save) records skipped_quota naming the limit; nothing is queued; the plan back runs it", async () => {
+    f = fleet();
+    await saveJob(f, { prompt: "Digest", channel: "C0AGENT1" });
+    const run = (limits: Record<string, unknown>) => f.post("/internal/jobs/run", { orgId: ORG, projectId: PRJ, jobId: JOB, by: `user:${USER}`, params: {}, limits });
+    const refused = await run({ firesMonthly: null, agentRuns: false });
+    expect(refused.body.data.fire).toMatchObject({ outcome: "skipped_quota", error: "this plan does not include jobs that run the agent (limit.job_agent_runs)" });
+    expect(f.queued).toHaveLength(0);
+    // A dry run is never refused, and runs no agent either.
+    const dry = await f.post("/internal/jobs/run", { orgId: ORG, projectId: PRJ, jobId: JOB, by: `user:${USER}`, dryRun: true, limits: { firesMonthly: null, agentRuns: false } });
+    expect(dry.body.data.fire.outcome).toBe("dry_run");
+    expect(f.queued).toHaveLength(0);
+    // With the plan back, it runs.
+    const allowed = await run({ firesMonthly: null, agentRuns: true });
+    expect(allowed.body.data.fire.outcome).toBe("running");
+    expect(f.queued).toHaveLength(1);
+  });
+});
