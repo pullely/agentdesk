@@ -62,3 +62,8 @@ D1 rows. It never fires anything itself.
 - **cloudflare-d1** — the jobs catalog and history (`agent_jobs`,
   `agent_job_fires`, migration 440)
 - **agent-core** — cron, time zones, slots, templates (`@saas/agent-core/jobs`)
+- **events log** (`events_event_log`, JB-8) — `job.fired` and `job.failed`
+  for every fire that ran, and `job.paused` for an auto-pause; outgoing
+  webhook subscriptions select them like any other event type
+- **Slack** — failure and auto-pause notices in the org's management
+  channel, as the shared app (its bot token from the vault, `VAULT_KEK_V1`)

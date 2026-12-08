@@ -40,3 +40,10 @@ runs this component's lane (stage, then prod). The deploy log lists
   the backoff.
 - **The console shows a job the DO does not know.** The sweeper re-syncs an
   overdue agent from D1; editing the job (a new `spec_version`) syncs it too.
+- **A job paused itself (`paused_reason = failures`).** It failed
+  `pause_after_failures` times in a row; the management channel has the
+  notice and `job.paused` is in the event log. Fix the target, then Resume
+  in the console (or `POST …/jobs/{job}:resume`); the count starts again.
+- **No failure notice in Slack.** The org has no management channel, the
+  shared app is not installed in its workspace, or the job already posted
+  one in the last hour. The failures are in its history and as `job.failed`.

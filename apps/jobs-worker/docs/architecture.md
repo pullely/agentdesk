@@ -44,3 +44,25 @@ new `spec_version`. The DO writes fires to `agent_job_fires` and copies
   `projects_projects` in D1.
 - Called by bots-worker (`JOBS_WORKER`), which runs the access checks and
   the plan's count and interval limits before it writes D1 and syncs.
+
+## Failures, events and the auto-pause (JB-8, design §9)
+
+- Every fire that ran ends with one event in `events_event_log`
+  (idempotency key `<type>:<fire id>`): `job.fired` for `succeeded` and
+  `dry_run`, `job.failed` for `failed`, `timed_out` and `relay_closed`
+  (an interrupted run included). Skipped fires are history only. The payload
+  carries public ids, reason, slot, outcome, attempt, HTTP status and the
+  first 300 characters of the error — never a response or a secret.
+- A failure posts `⚠️ *<agent>* / \`<job>\` failed: <reason> · <link>` to the
+  org's management channel, as the shared app, at most once an hour per job
+  (the DO's `notices` table). Names and errors are escaped, so a job cannot
+  mention or link from the notice. No management channel, no notice.
+- When the DO's run of failures reaches `policy.pause_after_failures`
+  (default 5), the job pauses itself: `paused_reason = failures` in the DO
+  at once (the next slot is `skipped_paused`) and in D1 through `updateJob`,
+  which bumps `spec_version` so a sync from before the pause cannot undo it.
+  It records `job.paused` (`reason: failures`, audited) and posts one
+  `⏸️ … paused after N failures in a row` notice whatever the hourly limit.
+  Resuming (bots-worker's `:resume`) syncs a newer version without the
+  reason, which clears the run of failures.
+- Events and notices are best-effort: a fire never fails because of them.

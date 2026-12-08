@@ -1,10 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
 import { maxAttempts, planNext, retryDelayMs, slotsBetween, type Fetcher, type FireSummary, type JobState, type JobsLimits, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
-import { createJobsRepository, JOB_FIRES_METRIC, type JobsRepository } from "@saas/db/agents";
+import { createJobsRepository, JOB_FIRES_METRIC, JOB_HTTP_SECONDS_METRIC, type JobsRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
 import { runAction, type ActionResult, type FireContext } from "./actions.js";
+import { emitAutoPause, emitFireEvent, FAILED_OUTCOMES, NOTICE_EVERY_MS, noticeText, postNotice, type FinishedFire } from "./notices.js";
 import type { Env } from "./env.js";
 
 // THE AGENT JOBS — one Durable Object (SQLite) per agent, named
@@ -20,6 +21,7 @@ import type { Env } from "./env.js";
 //   retries  fire_id → the next attempt of a fire and when (retry, JB-5)
 //   inbox    events accepted before event triggers are wired  (JB-9)
 //   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
+//   notices  job_id → when its last failure notice was posted   (JB-8)
 //
 // Quota (JB-4): a fire that would run is refused as skipped_quota when the
 // org has used limit.job_fires_monthly. The limits come from bots-worker on
@@ -117,6 +119,7 @@ export class AgentJobs extends DurableObject<Env> {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS retries (fire_id TEXT PRIMARY KEY, job_id TEXT NOT NULL, fire TEXT NOT NULL, attempt INTEGER NOT NULL, due_at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, facts TEXT NOT NULL, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (job_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
     });
   }
 
@@ -391,6 +394,10 @@ export class AgentJobs extends DurableObject<Env> {
     }
     const ended = this.clock();
     this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, fireId);
+    // job_http_seconds (design §8): the time each http attempt that went out took.
+    if (spec.action.kind === "http" && !f.dryRun && typeof result.durationMs === "number" && result.durationMs > 0) {
+      this.sql.exec(`INSERT INTO meta (k, v) VALUES ('unflushed_http_ms', ?) ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + ? AS TEXT)`, String(Math.round(result.durationMs)), Math.round(result.durationMs));
+    }
     const retry = spec.policy?.retry ?? "none";
     if (result.retryable && retry !== "none" && attempt < maxAttempts(retry)) {
       // Not finished: the next attempt waits for the alarm (design §5).
@@ -413,6 +420,18 @@ export class AgentJobs extends DurableObject<Env> {
         attempt,
       });
     }
+    await this.afterFire({
+      jobId: job.job_id,
+      name: job.name,
+      fireId,
+      reason: f.reason,
+      slot: f.slot,
+      outcome: result.outcome,
+      attempt,
+      dryRun: f.dryRun,
+      httpStatus: result.httpStatus ?? null,
+      error: result.error ?? null,
+    });
     // A fire queued behind this one (overlap: queue) runs now.
     const waiting = this.sql.exec(`SELECT fire FROM waiting WHERE job_id = ?`, job.job_id).toArray()[0];
     if (waiting) {
@@ -462,13 +481,67 @@ export class AgentJobs extends DurableObject<Env> {
     );
   }
 
+  /**
+   * A finished fire (JB-8, design §9): its event; on a failure, the
+   * auto-pause once pause_after_failures failures are in a row (one notice,
+   * whatever the hour), else a failure notice at most once an hour per job.
+   * Notices and events are best-effort: a fire never fails because of them.
+   */
+  private async afterFire(f: FinishedFire): Promise<void> {
+    const tenant = this.tenant();
+    if (!tenant || !this.env.PLATFORM_DB) return;
+    const db = createSqlExecutor(this.env.PLATFORM_DB);
+    await emitFireEvent(db, tenant, f);
+    if (!FAILED_OUTCOMES.has(f.outcome)) return;
+    const job = this.job(f.jobId);
+    if (!job || job.deleted) return;
+    const spec = JSON.parse(job.spec) as JobSpec;
+    const limit = spec.policy?.pause_after_failures ?? 5;
+    const now = this.clock();
+    const agentName = await this.repo()?.agentName(tenant.orgId, tenant.projectId).catch(() => null) ?? null;
+    if (!job.paused_reason && job.failures >= limit) {
+      await this.autoPause(job, tenant);
+      await emitAutoPause(db, tenant, job.job_id, job.failures);
+      if (await postNotice(this.env, db, tenant.orgId, noticeText(this.env, tenant, agentName, f, job.failures))) {
+        this.sql.exec(`INSERT OR REPLACE INTO notices (job_id, at) VALUES (?, ?)`, job.job_id, now);
+      }
+      return;
+    }
+    const last = this.sql.exec(`SELECT at FROM notices WHERE job_id = ?`, job.job_id).toArray()[0]?.at as number | undefined;
+    if (last !== undefined && now - last < NOTICE_EVERY_MS) return;
+    if (await postNotice(this.env, db, tenant.orgId, noticeText(this.env, tenant, agentName, f, null))) {
+      this.sql.exec(`INSERT OR REPLACE INTO notices (job_id, at) VALUES (?, ?)`, job.job_id, now);
+    }
+  }
+
+  /**
+   * Pause a job for its failures: here at once (the next slot is
+   * skipped_paused), and in D1, which bumps its version so a sync from
+   * before the pause cannot undo it. Resuming (bots-worker) clears it.
+   */
+  private async autoPause(job: JobRowDo, tenant: JobsTenant): Promise<void> {
+    this.sql.exec(`UPDATE jobs SET paused_reason = 'failures' WHERE job_id = ?`, job.job_id);
+    try {
+      const row = await this.repo()?.updateJob(tenant.orgId, job.job_id, null, { pausedReason: "failures" }, "jobs-worker");
+      if (row && typeof row !== "string") this.sql.exec(`UPDATE jobs SET spec_version = MAX(spec_version, ?) WHERE job_id = ?`, row.specVersion, job.job_id);
+    } catch (e) {
+      console.error("agent-jobs: auto-pause not copied to D1", e instanceof Error ? e.message : "error");
+    }
+  }
+
   /** A lease that ran out is a run that was interrupted (risk 1): failed, never re-run. */
   private async expireLeases(now: number): Promise<void> {
-    const gone = this.sql.exec(`SELECT fire_id, job_id FROM inflight WHERE lease_until <= ?`, now).toArray();
+    const gone = this.sql.exec(`SELECT fire_id, job_id, attempt FROM inflight WHERE lease_until <= ?`, now).toArray();
     for (const g of gone) {
       this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, g.fire_id);
       this.noteOutcome(String(g.job_id), "failed", now);
       await this.repo()?.finishFire(String(g.fire_id), { outcome: "failed", endedAt: iso(now)!, error: "interrupted" });
+      const job = this.job(String(g.job_id));
+      if (job) {
+        const slot = String(this.sql.exec(`SELECT slot FROM slots WHERE fire_id = ?`, g.fire_id).toArray()[0]?.slot ?? "");
+        const reason = (slot.split(":")[0] || "manual") as JobFireReason;
+        await this.afterFire({ jobId: job.job_id, name: job.name, fireId: String(g.fire_id), reason, slot, outcome: "failed", attempt: Number(g.attempt), dryRun: false, httpStatus: null, error: "interrupted" });
+      }
     }
   }
 
@@ -572,7 +645,9 @@ export class AgentJobs extends DurableObject<Env> {
   async flushFires(): Promise<void> {
     const fires = Number(this.meta("unflushed_fires") ?? 0);
     const tenant = this.tenant();
-    if (!fires || !tenant || !this.env.PLATFORM_DB) return;
+    if (!tenant || !this.env.PLATFORM_DB) return;
+    await this.flushHttpSeconds(tenant);
+    if (!fires) return;
     const seq = Number(this.meta("flush_seq") ?? 0) + 1;
     try {
       const out = await createMeteringRepository(createSqlExecutor(this.env.PLATFORM_DB)).ingestUsageBatch([
@@ -596,6 +671,35 @@ export class AgentJobs extends DurableObject<Env> {
       if (this.usage) this.usage.n += fires;
     } catch (e) {
       console.error("agent-jobs: metering flush failed", e instanceof Error ? e.message : "error");
+    }
+  }
+
+  /** job_http_seconds in whole seconds; the remainder waits for the next flush. */
+  private async flushHttpSeconds(tenant: JobsTenant): Promise<void> {
+    const ms = Number(this.meta("unflushed_http_ms") ?? 0);
+    const seconds = Math.floor(ms / 1000);
+    if (seconds < 1) return;
+    const seq = Number(this.meta("http_flush_seq") ?? 0) + 1;
+    try {
+      const out = await createMeteringRepository(createSqlExecutor(this.env.PLATFORM_DB!)).ingestUsageBatch([
+        {
+          id: crypto.randomUUID(),
+          orgId: tenant.orgId,
+          projectId: null,
+          resourceId: tenant.projectId,
+          metric: JOB_HTTP_SECONDS_METRIC,
+          quantity: seconds,
+          idempotencyKey: `jobs-http:${tenant.projectId}:${seq}`,
+          recordedAt: new Date(this.clock()),
+          metadata: { source: "jobs" },
+        },
+      ]);
+      const failed = out.ok ? out.value.results.some((r) => !r.ok && r.error.kind !== "conflict") : true;
+      if (failed) throw new Error("metering ingest failed");
+      this.sql.exec(`UPDATE meta SET v = CAST(MAX(CAST(v AS INTEGER) - ?, 0) AS TEXT) WHERE k = 'unflushed_http_ms'`, seconds * 1000);
+      this.sql.exec(`INSERT OR REPLACE INTO meta (k, v) VALUES ('http_flush_seq', ?)`, String(seq));
+    } catch (e) {
+      console.error("agent-jobs: http seconds flush failed", e instanceof Error ? e.message : "error");
     }
   }
 

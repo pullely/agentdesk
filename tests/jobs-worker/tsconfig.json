@@ -13,7 +13,8 @@
       "@saas/contracts/*": ["../../packages/contracts/src/*.ts"],
       "@saas/agent-core/*": ["../../packages/agent-core/src/*.ts"],
       "@saas/db/*": ["../../packages/db/src/*/index.ts"],
-      "@jobs-worker/*": ["../../apps/jobs-worker/src/*.ts"]
+      "@jobs-worker/*": ["../../apps/jobs-worker/src/*.ts"],
+      "@webhooks-worker/*": ["../../apps/webhooks-worker/src/*.ts"]
     }
   },
   "include": ["src/**/*.ts", "../../apps/jobs-worker/src/**/*.ts"],

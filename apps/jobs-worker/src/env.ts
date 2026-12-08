@@ -9,4 +9,6 @@ export interface Env {
   CONSOLE_URL?: string;
   /** Runtime secret: the vault key a job's secrets are sealed with (JB-4). */
   VAULT_KEK_V1?: string;
+  /** TEST ONLY — where the Slack Web API is (failure notices, JB-8). */
+  SLACK_API_URL?: string;
 }
