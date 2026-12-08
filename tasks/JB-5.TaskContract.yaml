@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-5
+  title: "The HTTP action"
+spec:
+  goal: "Request builder and sender: headers and body templates, timeout, success codes, Idempotency-Key, optional signing, no redirects, resolved-address check, org host allow-list, opt-in retry with backoff, response excerpt and capture with secret redaction (design §3.1, §5)."
+  affects:
+    - "apps/jobs-worker/**"
+    - "packages/agent-core/**"
+    - "packages/db/**"
+    - "tests/**"
+    - "tasks/**"
+    - "specs/epics/agentdesk-agent-jobs/IMPLEMENTATION-STATUS.md"
+  doneWhen:
+    - "a fire calls a test endpoint with the rendered request and records status, time and captured values (tests)"
+    - "a redirect, a private address and a host outside the allow-list fail without a request (tests)"
+    - "retry none makes one attempt; retry attempts 3 retries a 503 with the same Idempotency-Key (tests)"
+    - "on stage a two-entry IST schedule calls a request inspector at 09:00 with both labels and at 11:00 with one"
+  gates: []

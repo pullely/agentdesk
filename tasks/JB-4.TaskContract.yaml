@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-4
+  title: "Jobs catalog, REST API, limits, secrets and the SDK"
+spec:
+  goal: "packages/db/src/agents/jobs.ts repository and access checks; REST routes on bots-worker via api-edge with If-Match and :preview; write-only secrets in the vault; limit.jobs_* entitlements; job_fires metering flushed by the DO; audit events; packages/sdk/src/jobs.ts (design §6, §8, §10)."
+  affects:
+    - "packages/db/**"
+    - "packages/contracts/**"
+    - "packages/sdk/**"
+    - "apps/bots-worker/**"
+    - "apps/api-edge/**"
+    - "apps/jobs-worker/**"
+    - "apps/billing-worker/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "jobs are created, listed, changed with If-Match, paused, resumed and deleted; a viewer cannot change; interval and count limits are refused with the limit named (tests)"
+    - "a secret can be set and replaced, is never returned, and shows in preview as ‹secret NAME› (tests)"
+    - "a fire over the monthly limit records skipped_quota (tests)"
+    - "on stage an API key creates a job and :preview shows its next five times in IST"
+  gates: []

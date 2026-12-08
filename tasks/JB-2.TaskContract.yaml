@@ -1,0 +1,18 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-2
+  title: "Cron, timezones, templates and the SSRF check"
+spec:
+  goal: "packages/agent-core/src/jobs/: 5-field cron with aliases, next times in an IANA zone with the DST rules, minimum-gap check, slot keys and label merging, the logic-less template engine with JSON-position escaping and untrusted marks, the job spec schema in packages/contracts, and the resolved-address SSRF check (design §2.1, §3.1, §6)."
+  affects:
+    - "packages/agent-core/**"
+    - "packages/contracts/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "next five times are right for Asia/Kolkata, America/New_York across both DST changes, and UTC (tests)"
+    - "two entries due in the same minute produce one slot with both labels (tests)"
+    - "no inserted value can change a JSON body's shape; a secret outside headers is refused (tests)"
+    - "private, loopback, link-local, CGNAT and metadata addresses are refused for IPv4 and IPv6 (tests)"
+  gates: []

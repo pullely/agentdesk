@@ -1,0 +1,16 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-6
+  title: "The Jobs tab in the console"
+spec:
+  goal: "apps/web-console-next: job list with next fire and last outcome, the editor with cron helper and next five times, write-only secret fields, policy, Test (preview, no request), Run now (params, dry run), and the fire history (design §10)."
+  affects:
+    - "apps/web-console-next/**"
+    - "packages/sdk/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "a person creates a two-entry schedule, sees the next five times, tests without sending, runs it now and sees the fire (component tests and stage)"
+    - "a viewer sees jobs and outcomes but no bodies, responses or secret details"
+  gates: []

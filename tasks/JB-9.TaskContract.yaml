@@ -1,0 +1,20 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-9
+  title: "Prompt and datastore triggers"
+spec:
+  goal: "slack-gateway-worker reports answered agent_prompts and agent-runtime-worker reports matching store writes to /internal/jobs/event; debounce windows, event facts, max_chain and the own-run rule in the DO; the catalog flag that skips agents without such triggers (design §2, §2.2, §4)."
+  affects:
+    - "apps/jobs-worker/**"
+    - "apps/slack-gateway-worker/**"
+    - "apps/agent-runtime-worker/**"
+    - "packages/agent-core/**"
+    - "packages/db/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "an answered prompt fires a prompt job once with prompt, choice, by_user and at; an unlisted choice does not fire (tests)"
+    - "three writes inside the debounce window fire once with three events; a write by the job's own run does not fire it (tests)"
+    - "on stage clicking Approve on a card fires the job within seconds and the request inspector shows the click"
+  gates: []

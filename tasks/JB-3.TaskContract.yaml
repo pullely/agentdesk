@@ -1,0 +1,23 @@
+apiVersion: orun.io/v1
+kind: TaskContract
+metadata:
+  name: JB-3
+  title: "jobs-worker and the AgentJobs Durable Object"
+spec:
+  goal: "New apps/jobs-worker hosting the AgentJobs SQLite DO (jobs, slots, pending, inflight, meta): arming, the alarm loop, one fire per slot, catch-up, overlap leases, the minute sweeper, internal sync/run/event doors; migration 440 (agent_jobs, agent_job_secrets, agent_job_fires, agent_job_webhooks); a noop action (design §4, §5, §9)."
+  affects:
+    - "apps/jobs-worker/**"
+    - "packages/db/**"
+    - "packages/agent-core/**"
+    - "tooling/**"
+    - "intent.yaml"
+    - "components/**"
+    - "tests/**"
+    - "tasks/**"
+  doneWhen:
+    - "a job fires at its next time once; a second alarm or a sweeper nudge in the same minute records nothing new (tests)"
+    - "catch_up latest fires one missed slot after a simulated outage; none fires none (tests)"
+    - "overlap skip records skipped_overlap while a lease is held (tests)"
+    - "migration 440 is registered in packages/db/src/manifest.ts with its checksum"
+    - "jobs-worker is on stage, /health reports jobs: true, and an internally created job fires at the next minute"
+  gates: []
