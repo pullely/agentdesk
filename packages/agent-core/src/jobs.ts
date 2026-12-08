@@ -9,3 +9,4 @@ export * from "./jobs/spec";
 export * from "./jobs/protocol";
 export * from "./jobs/request";
 export * from "./jobs/http";
+export * from "./jobs/events";

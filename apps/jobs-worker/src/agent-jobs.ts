@@ -1,6 +1,26 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
-import { maxAttempts, planNext, retryDelayMs, slotsBetween, type Fetcher, type FireSummary, type JobState, type JobsLimits, type JobsRequest, type JobsTenant, type SyncedJob } from "@saas/agent-core/jobs";
+import {
+  appendEvent,
+  debounceSeconds,
+  eventFact,
+  eventSlot,
+  matchingTriggers,
+  maxAttempts,
+  planNext,
+  retryDelayMs,
+  slotsBetween,
+  type EventFact,
+  type Fetcher,
+  type FireSummary,
+  type JobEventCall,
+  type JobState,
+  type JobsLimits,
+  type JobsRequest,
+  type JobsTenant,
+  type SyncedJob,
+} from "@saas/agent-core/jobs";
+import { compileWhere } from "@saas/agent-core/datastore";
 import { createJobsRepository, JOB_FIRES_METRIC, JOB_HTTP_SECONDS_METRIC, type JobsRepository } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
@@ -15,11 +35,12 @@ import type { Env } from "./env.js";
 //
 //   jobs     job_id → spec, spec_version, enabled, tz, next_at, cursor_at, …
 //   slots    (job_id, slot) → fire_id         one fire per slot, 35 days
-//   pending  (job_id) → open debounce windows                 (JB-9)
+//   pending  (job_id) → an open debounce window: its events    (JB-9)
 //   inflight fire_id → job_id, lease_until    overlap and interrupted runs
 //   waiting  job_id → a fire queued behind a running one (overlap: queue)
 //   retries  fire_id → the next attempt of a fire and when (retry, JB-5)
-//   inbox    events accepted before event triggers are wired  (JB-9)
+//   inbox    webhook events, kept until their triggers land    (JB-10)
+//   chains   (marker, job_id) → depth: run:<id> of this job's own runs (JB-9)
 //   meta     k → v      tenant, limits, unflushed fire count, copy-back marks
 //   notices  job_id → when its last failure notice was posted   (JB-8)
 //
@@ -39,6 +60,14 @@ import type { Env } from "./env.js";
 // a conflict means it already fired, so a second alarm, a restart or a
 // sweeper nudge never doubles it. A crash after the insert is a missed fire,
 // never a double one; its lease runs out and it is recorded as interrupted.
+//
+// Events (JB-9, design §2.2): an answered prompt or a store write is matched
+// against every live job's prompt and store triggers. With no debounce it
+// fires at once in its own slot (the same event told twice fires once);
+// otherwise it opens or joins the job's window, which fires once when the
+// window closes with every event in it (the newest 50). A store write whose
+// `by` is a run this job started fires it again only while the chain is
+// shorter than policy.max_chain (default 0: never).
 
 const MINUTE = 60_000;
 /** A slot handled later than this after its time counts as missed (catch-up). */
@@ -50,6 +79,17 @@ const CATCH_UP_ALL_MAX = 3;
 /** A run's lease: the action's timeout plus this. */
 const LEASE_SLACK_MS = 30_000;
 const INBOX_KEEP = 100;
+/** A run's chain marker is kept this long: its writes come while it runs. */
+const CHAIN_KEEP_MS = 24 * 3600 * 1000;
+
+/** An open debounce window, as `pending.events` keeps it. */
+interface Window {
+  reason: "prompt" | "store";
+  events: EventFact[];
+  dropped: number;
+  depth: number;
+  debounceMs: number;
+}
 /** The org's metered fires are read again after this. */
 const USAGE_CACHE_MS = 60_000;
 
@@ -76,6 +116,10 @@ interface PlannedFire {
   labels: string[];
   params: Record<string, unknown>;
   events: unknown[];
+  /** Events past the 50 the fire carries (JB-9). */
+  eventsDropped?: number;
+  /** How many own-run events led here (max_chain, JB-9). */
+  depth?: number;
   dryRun: boolean;
   by: string | null;
   at: number;
@@ -100,6 +144,8 @@ export class AgentJobs extends DurableObject<Env> {
   /** The outbound fetch and DNS of the http action; tests replace them. */
   fetcher: Fetcher = (input, init) => fetch(input, init);
   resolver: ((host: string) => Promise<string[]>) | undefined = undefined;
+  /** What a fire does; tests replace it (an agent run's id, JB-9). */
+  actionRunner: (ctx: FireContext) => Promise<ActionResult> = runAction;
   private repoCache: JobsRepository | null | undefined;
   /** The org's metered fires this month, as last read: { month, n, at }. */
   private usage: { month: string; n: number; at: number } | null = null;
@@ -120,6 +166,7 @@ export class AgentJobs extends DurableObject<Env> {
       this.sql.exec(`CREATE TABLE IF NOT EXISTS inbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, facts TEXT NOT NULL, at INTEGER NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)`);
       this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (job_id TEXT PRIMARY KEY, at INTEGER NOT NULL)`);
+      this.sql.exec(`CREATE TABLE IF NOT EXISTS chains (marker TEXT NOT NULL, job_id TEXT NOT NULL, depth INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (marker, job_id))`);
     });
   }
 
@@ -172,10 +219,17 @@ export class AgentJobs extends DurableObject<Env> {
         return { fire };
       }
       case "event": {
-        // Accepted and kept; event triggers act on them from JB-9.
+        if (req.kind === "prompt" || req.kind === "store") {
+          const out = await this.onEvent(req);
+          await this.arm();
+          await this.copyBack();
+          await this.flushFires();
+          return out;
+        }
+        // Webhook events are kept until their triggers land (JB-10).
         this.sql.exec(`INSERT INTO inbox (kind, facts, at) VALUES (?, ?, ?)`, req.kind, JSON.stringify(req.facts ?? {}), this.clock());
         this.sql.exec(`DELETE FROM inbox WHERE seq <= (SELECT MAX(seq) FROM inbox) - ?`, INBOX_KEEP);
-        return { accepted: true, fired: [] };
+        return { accepted: true, fired: [], waiting: [] };
       }
       case "nudge": {
         for (const j of req.jobs ?? []) this.sync(j);
@@ -272,6 +326,7 @@ export class AgentJobs extends DurableObject<Env> {
     const fired: FireSummary[] = [];
     await this.expireLeases(now);
     await this.runRetries(now);
+    fired.push(...(await this.closeWindows(now)));
     const due = this.sql
       .exec(`SELECT * FROM jobs WHERE enabled = 1 AND deleted = 0 AND next_at IS NOT NULL AND next_at <= ? ORDER BY next_at`, now)
       .toArray() as unknown as JobRowDo[];
@@ -284,6 +339,7 @@ export class AgentJobs extends DurableObject<Env> {
       this.plan(this.job(row.job_id)!);
     }
     this.sql.exec(`DELETE FROM slots WHERE at < ?`, now - SLOTS_KEEP_MS);
+    this.sql.exec(`DELETE FROM chains WHERE at < ?`, now - CHAIN_KEEP_MS);
     await this.arm();
     await this.copyBack();
     await this.flushFires();
@@ -388,12 +444,22 @@ export class AgentJobs extends DurableObject<Env> {
         fetch: this.fetcher,
         ...(this.resolver ? { resolve: this.resolver } : {}),
       };
-      result = await runAction(ctx);
+      result = await this.actionRunner(ctx);
     } catch (e) {
       result = { outcome: "failed", error: e instanceof Error ? e.message.slice(0, 500) : "the action failed" };
     }
     const ended = this.clock();
     this.sql.exec(`DELETE FROM inflight WHERE fire_id = ?`, fireId);
+    // The run this fire started: its writes are this job's own (design §2.2).
+    if (result.runId) {
+      this.sql.exec(
+        `INSERT INTO chains (marker, job_id, depth, at) VALUES (?, ?, ?, ?) ON CONFLICT (marker, job_id) DO UPDATE SET depth = excluded.depth, at = excluded.at`,
+        `run:${result.runId}`,
+        job.job_id,
+        f.depth ?? 0,
+        ended,
+      );
+    }
     // job_http_seconds (design §8): the time each http attempt that went out took.
     if (spec.action.kind === "http" && !f.dryRun && typeof result.durationMs === "number" && result.durationMs > 0) {
       this.sql.exec(`INSERT INTO meta (k, v) VALUES ('unflushed_http_ms', ?) ON CONFLICT (k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + ? AS TEXT)`, String(Math.round(result.durationMs)), Math.round(result.durationMs));
@@ -563,12 +629,122 @@ export class AgentJobs extends DurableObject<Env> {
     }
   }
 
-  /** One alarm, at the earliest next_at, lease expiry or retry. */
+  // ── events: prompt and store triggers (JB-9) ────────────
+
+  /** Match one event against every live job; fire now or open/join a window. */
+  private async onEvent(req: JobEventCall): Promise<{ accepted: boolean; fired: FireSummary[]; waiting: string[] }> {
+    const fact = eventFact(req.kind, req.facts);
+    if (!fact) throw new JobsError("invalid", "An event's facts are a prompt answer or a store write.");
+    const now = this.clock();
+    const fired: FireSummary[] = [];
+    const waiting: string[] = [];
+    const jobs = this.sql.exec(`SELECT * FROM jobs WHERE enabled = 1 AND deleted = 0`).toArray() as unknown as JobRowDo[];
+    for (const job of jobs) {
+      const spec = JSON.parse(job.spec) as JobSpec;
+      const hits = matchingTriggers(spec, fact).filter((t) => t.kind !== "store" || this.whereHolds(t.where, req.value));
+      if (!hits.length) continue;
+      // The own-run rule: a write by a run this job started.
+      let depth = 0;
+      if (fact.kind === "store") {
+        const chain = this.sql.exec(`SELECT depth FROM chains WHERE marker = ? AND job_id = ?`, fact.by, job.job_id).toArray()[0];
+        if (chain) {
+          const d = Number(chain.depth);
+          if (d >= (spec.policy?.max_chain ?? 0)) continue;
+          depth = d + 1;
+        }
+      }
+      const debounceMs = Math.max(...hits.map(debounceSeconds)) * 1000;
+      if (debounceMs > 0) {
+        this.joinWindow(job.job_id, fact, depth, debounceMs, now);
+        waiting.push(job.job_id);
+        continue;
+      }
+      const summary = await this.fire(job, {
+        slot: eventSlot(fact),
+        reason: fact.kind,
+        labels: [],
+        params: {},
+        events: [fact],
+        depth,
+        dryRun: spec.policy?.dry_run ?? false,
+        by: null,
+        at: now,
+      });
+      if (summary) fired.push(summary);
+    }
+    return { accepted: true, fired, waiting };
+  }
+
+  /** A store trigger's `where` over the new value: the datastore's own SQL, run here. */
+  private whereHolds(where: unknown, value: unknown): boolean {
+    if (!Array.isArray(where) || where.length === 0) return true;
+    // A delete or an expiry has no new value to filter.
+    if (value === undefined) return false;
+    try {
+      const w = compileWhere(where);
+      const row = this.sql.exec(`WITH v (value) AS (SELECT ?) SELECT (${w.sql}) AS m FROM v`, JSON.stringify(value), ...w.params).toArray()[0];
+      return Boolean(row && Number(row.m));
+    } catch {
+      return false;
+    }
+  }
+
+  private joinWindow(jobId: string, fact: EventFact, depth: number, debounceMs: number, now: number): void {
+    const row = this.sql.exec(`SELECT opened_at, events FROM pending WHERE job_id = ?`, jobId).toArray()[0];
+    if (!row) {
+      const w: Window = { reason: fact.kind, events: [fact], dropped: 0, depth, debounceMs };
+      this.sql.exec(`INSERT INTO pending (job_id, opened_at, events, labels) VALUES (?, ?, ?, '[]')`, jobId, now, JSON.stringify(w));
+      return;
+    }
+    const w = JSON.parse(String(row.events)) as Window;
+    const next = appendEvent(w.events, w.dropped, fact);
+    const merged: Window = { ...w, events: next.events, dropped: next.dropped, depth: Math.max(w.depth, depth) };
+    this.sql.exec(`UPDATE pending SET events = ? WHERE job_id = ?`, JSON.stringify(merged), jobId);
+  }
+
+  private windows(): Array<{ jobId: string; openedAt: number; dueAt: number; w: Window }> {
+    return this.sql
+      .exec(`SELECT job_id, opened_at, events FROM pending`)
+      .toArray()
+      .map((r) => {
+        const w = JSON.parse(String(r.events)) as Window;
+        return { jobId: String(r.job_id), openedAt: Number(r.opened_at), dueAt: Number(r.opened_at) + (w.debounceMs ?? 0), w };
+      });
+  }
+
+  /** Fire every window whose debounce has run out, once, with all its events. */
+  private async closeWindows(now: number): Promise<FireSummary[]> {
+    const fired: FireSummary[] = [];
+    for (const { jobId, openedAt, dueAt, w } of this.windows()) {
+      if (dueAt > now) continue;
+      this.sql.exec(`DELETE FROM pending WHERE job_id = ?`, jobId);
+      const job = this.job(jobId);
+      if (!job || job.deleted || !job.enabled) continue;
+      const spec = JSON.parse(job.spec) as JobSpec;
+      const summary = await this.fire(job, {
+        slot: `${w.reason}:window:${openedAt}`,
+        reason: w.reason,
+        labels: [],
+        params: {},
+        events: w.events,
+        eventsDropped: w.dropped,
+        depth: w.depth,
+        dryRun: spec.policy?.dry_run ?? false,
+        by: null,
+        at: dueAt,
+      });
+      if (summary) fired.push(summary);
+    }
+    return fired;
+  }
+
+  /** One alarm, at the earliest next_at, lease expiry, retry or debounce window. */
   private async arm(): Promise<void> {
     const next = this.sql.exec(`SELECT MIN(next_at) AS t FROM jobs WHERE enabled = 1 AND deleted = 0`).toArray()[0]?.t as number | null | undefined;
     const lease = this.sql.exec(`SELECT MIN(lease_until) AS t FROM inflight`).toArray()[0]?.t as number | null | undefined;
     const retry = this.sql.exec(`SELECT MIN(due_at) AS t FROM retries`).toArray()[0]?.t as number | null | undefined;
-    const times = [next, lease, retry].filter((t): t is number => typeof t === "number");
+    const windows = this.windows().map((w) => w.dueAt);
+    const times = [next, lease, retry, ...windows].filter((t): t is number => typeof t === "number");
     if (times.length) await this.ctx.storage.setAlarm(Math.min(...times));
     else await this.ctx.storage.deleteAlarm();
   }

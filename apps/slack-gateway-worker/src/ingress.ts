@@ -6,6 +6,7 @@ import { createAgentMcpRepository, createAgentsRepository, createPromptsReposito
 import { createSqlExecutor } from "@saas/db/d1";
 import { toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { reportPromptAnswer } from "./job-events.js";
 import { checkQuota, monthOf, overQuotaText, type QuotaVerdict } from "./quota.js";
 
 // THE PUBLIC INGRESS — Slack's Events API, slash commands and interactivity.
@@ -263,7 +264,7 @@ export async function handleCommand(request: Request, env: Env, ctx: ExecutionCo
 
 interface BlockActions {
   type?: string;
-  user?: { id?: string };
+  user?: { id?: string; name?: string; username?: string };
   team?: { id?: string };
   response_url?: string;
   actions?: { action_id?: string; value?: string; action_ts?: string }[];
@@ -383,6 +384,15 @@ export async function handlePromptClick(
     await createRelaysRepository(db).addEvent({ relayId: answered.askedBy.slice("relay:".length), kind: "answer", slackUser: user, text: option.label, promptId: answered.id, ts: action.action_ts ?? null });
   }
   // An MCP client asked: the answer stays on the prompt, for that connection only.
+  // The agent's prompt jobs (JB-9): the click is an event for them.
+  await reportPromptAnswer(env, {
+    orgId: inst.orgId,
+    prompt: answered,
+    choice: option.value,
+    user,
+    userName: payload.user?.username ?? payload.user?.name ?? null,
+    at: answered.answeredAt ?? new Date().toISOString(),
+  });
   return "answered";
 }
 

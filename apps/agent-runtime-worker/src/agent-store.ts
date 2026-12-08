@@ -37,7 +37,7 @@ import {
   compileSchema,
   enforceSchema,
 } from "@saas/agent-core/datastore";
-import { createDatastoreRepository, createStoreWatchesRepository, type StoreChangeEvent } from "@saas/db/agents";
+import { createDatastoreRepository, createJobsRepository, createStoreWatchesRepository, type StoreChangeEvent } from "@saas/db/agents";
 import { createSqlExecutor } from "@saas/db/d1";
 import { createMeteringRepository } from "@saas/db/metering";
 import type { Env } from "./env.js";
@@ -122,6 +122,8 @@ export class AgentStore extends DurableObject<Env> {
   private schemas = new Map<string, { version: number; check: SchemaCheck | null }>();
   /** Whether a relay watches a store (DS-10), as last read from D1; at most a minute old. */
   private watched = new Map<string, { watched: boolean; at: number }>();
+  /** Whether this agent has a job with a store trigger (JB-9), as last read. */
+  private storeJobs: { has: boolean; at: number } | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -216,6 +218,7 @@ export class AgentStore extends DurableObject<Env> {
         if (req.op !== "create_store") {
           const version = req.op === "delete" ? Number((result as DeleteResult).version ?? 0) : (result as WriteResult).item.version;
           await this.emitChange(req.store, { key: req.key, op: req.op, version, by: req.by });
+          await this.reportToJobs(req.store, { key: req.key, op: req.op, version, by: req.by }, req.op === "delete" ? undefined : (result as WriteResult).item.value);
         }
         break;
       }
@@ -619,6 +622,34 @@ export class AgentStore extends DurableObject<Env> {
     }
   }
 
+  /**
+   * agentdesk-agent-jobs JB-9: one committed change, to the agent's store
+   * jobs. The catalog says at most once a minute whether the agent has an
+   * enabled job with a store trigger; only then does jobs-worker get the
+   * facts and, for its `where` filters only, the new value. A failure here
+   * never fails the write.
+   */
+  private async reportToJobs(store: string, change: { key: string; op: "put" | "update" | "delete" | "expire"; version: number; by: string }, value: unknown): Promise<void> {
+    const db = this.env.PLATFORM_DB;
+    const orgId = this.meta("org_id");
+    const projectId = this.meta("project_id");
+    if (!db || !this.env.JOBS_WORKER || !orgId || !projectId) return;
+    try {
+      const now = Date.now();
+      if (!this.storeJobs || now - this.storeJobs.at >= WATCH_CHECK_MS) {
+        this.storeJobs = { has: await createJobsRepository(createSqlExecutor(db)).hasEventJobs(orgId, projectId, "store"), at: now };
+      }
+      if (!this.storeJobs.has) return;
+      await this.env.JOBS_WORKER.fetch("https://jobs-worker.internal/internal/jobs/event", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orgId, projectId, kind: "store", facts: { kind: "store", store, ...change }, ...(value === undefined ? {} : { value }) }),
+      });
+    } catch (e) {
+      console.error("agent-store: job event not sent", e instanceof Error ? e.message : "error");
+    }
+  }
+
   /** Mark the store deleting and clear its items; the alarm finishes a large one. */
   // ── Schemas (design §9) ─────────────────────────────────────────
 
@@ -716,11 +747,13 @@ export class AgentStore extends DurableObject<Env> {
 
   override async alarm(): Promise<void> {
     const now = Date.now();
+    let gone: ItemRow[] = [];
     const more = this.ctx.storage.transactionSync(() => {
       const expired = this.sql
         .exec(`SELECT * FROM items WHERE expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at LIMIT ?`, now, BATCH)
         .toArray() as unknown as ItemRow[];
       for (const row of expired) this.removeRow(row, "expire", "system:expiry", now);
+      gone = expired;
       if (expired.length) this.setMeta("usage_dirty", "1");
       const deleting = this.sql.exec(`SELECT name FROM stores WHERE deleting = 1`).toArray() as Array<{ name: string }>;
       let unfinished = false;
@@ -729,6 +762,8 @@ export class AgentStore extends DurableObject<Env> {
       this.pruneChanges(now);
       return expired.length === BATCH || unfinished;
     });
+    // An expiry is a change the agent's store jobs can listen for (JB-9).
+    for (const row of gone) await this.reportToJobs(row.store, { key: row.key, op: "expire", version: Number(row.version), by: "system:expiry" }, undefined);
     const last = Number(this.meta("flushed_at") ?? 0);
     if (now >= last + FLUSH_EVERY_MS) await this.flush(now);
     if (more) {

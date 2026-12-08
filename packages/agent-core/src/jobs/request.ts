@@ -24,6 +24,8 @@ export interface FireVarsInput {
     slot: string;
     labels: string[];
     events?: unknown[];
+    /** Events past the 50 a fire carries (design §2.2). */
+    eventsDropped?: number;
     firstToday?: boolean;
   };
   params?: Record<string, unknown>;
@@ -51,6 +53,7 @@ export function fireVars(i: FireVarsInput): Record<string, unknown> {
       labels: i.fire.labels,
       first_today: i.fire.firstToday ?? true,
       events,
+      events_dropped: i.fire.eventsDropped ?? 0,
     },
     event: events[0] ?? null,
     params: i.params ?? {},
