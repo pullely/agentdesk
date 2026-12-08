@@ -10,6 +10,7 @@ import {
   resolveModel,
   runAgent,
   storeTools,
+  unattendedLine,
   type AskChoice,
   type Grants,
   type PendingApproval,
@@ -78,7 +79,7 @@ export interface TurnInput {
   orgId: string;
   projectId: string;
   env: string;
-  source: "slack" | "playground" | "api";
+  source: "slack" | "playground" | "api" | "job";
   messages: ModelMessage[];
   userName?: string | undefined;
   channelName?: string | undefined;
@@ -91,6 +92,14 @@ export interface TurnInput {
   pauseOnApproval?: boolean;
   /** Post a question with buttons in this Slack thread (AD-43); absent off Slack. */
   askChoice?: AskChoice;
+  /** A job's agent run (JB-11): the fire it records and the unattended system line. */
+  job?: { id: string; name: string; fireId: string; reason: string; channel?: string | null };
+  /** The run's step cap; else the config's. */
+  maxSteps?: number;
+  /** Stops the run; the run is recorded timed_out (a job's max_minutes). */
+  abortSignal?: AbortSignal;
+  /** Told the run's id as soon as it is recorded. */
+  onStart?: (runId: string) => void | Promise<void>;
 }
 
 /** A user-scoped connector the person must connect before it can act as them (AD-9). */
@@ -108,7 +117,7 @@ export interface TurnResult {
   authLinks: AuthLink[];
   runId: string;
   reply: string;
-  status: "completed" | "failed" | "suspended";
+  status: "completed" | "failed" | "suspended" | "timed_out";
   error?: string;
   steps: RunStep[];
   tokensIn: number;
@@ -170,7 +179,9 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
     threadTs: input.threadTs ?? null,
     slackUserId: input.slackUserId ?? null,
     model: bot.version.modelRef,
+    jobFireId: input.job?.fireId ?? null,
   });
+  if (input.onStart) await Promise.resolve(input.onStart(runId)).catch(() => undefined);
 
   let result: TurnResult;
   const authLinks: AuthLink[] = [];
@@ -207,7 +218,7 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       },
     }, { db, runId });
 
-    const system = buildSystemPrompt({
+    const base = buildSystemPrompt({
       botPrompt: bot.version.systemPrompt,
       vars: {
         bot_name: bot.displayName,
@@ -216,6 +227,9 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       },
       toolNames: Object.keys(tools),
     });
+    const system = input.job
+      ? `${base}\n\n${unattendedLine({ id: toPublicId("job", input.job.id), name: input.job.name }, { id: toPublicId("jf", input.job.fireId), reason: input.job.reason }, { channel: input.job.channel ?? null })}`
+      : base;
 
     const run = (m: typeof model) => runAgent({
       model: m.model,
@@ -229,11 +243,12 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
         ...(input.slackUserId ? { userId: input.slackUserId } : {}),
         grants,
       },
-      maxSteps: bot.version.params.maxSteps ?? 8,
+      maxSteps: input.maxSteps ?? bot.version.params.maxSteps ?? 8,
       ...(bot.version.params.temperature !== undefined ? { temperature: bot.version.params.temperature } : {}),
       ...(bot.version.params.maxOutputTokens !== undefined ? { maxOutputTokens: bot.version.params.maxOutputTokens } : {}),
       ...(input.onText ? { onText: input.onText } : {}),
       ...(input.pauseOnApproval ? { pauseOnApproval: true } : {}),
+      ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
     });
     let agent: Awaited<ReturnType<typeof run>>;
     try {
@@ -248,6 +263,8 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       model = direct();
       agent = await run(model);
     }
+    // A stopped stream may end quietly: the time limit is a timeout all the same.
+    if (input.abortSignal?.aborted) throw new Error("the run took longer than its time limit");
 
     result = {
       pending: agent.pending,
@@ -263,14 +280,17 @@ export async function runTurn(env: Env, bot: LoadedBot, input: TurnInput): Promi
       model: `${model.provider}:${model.id}`,
     };
   } catch (e) {
-    const message = (e as Error).message?.slice(0, 300) || "error";
+    const timedOut = input.abortSignal?.aborted === true;
+    const message = timedOut ? "the run took longer than its time limit" : (e as Error).message?.slice(0, 300) || "error";
     result = {
       pending: [],
       responseMessages: [],
       authLinks,
       runId,
-      reply: "⚠️ I couldn't answer that — the run failed. An admin can see why in agentdesk (Runs).",
-      status: "failed",
+      reply: timedOut
+        ? "⌛ I stopped: this run took longer than its time limit."
+        : "⚠️ I couldn't answer that — the run failed. An admin can see why in agentdesk (Runs).",
+      status: timedOut ? "timed_out" : "failed",
       error: message,
       steps: [],
       tokensIn: 0,

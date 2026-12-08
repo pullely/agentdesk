@@ -1,6 +1,20 @@
 import type { JobFireOutcome, JobFireReason, JobSpec } from "@saas/contracts/jobs";
-import { fireVars, JOBS_ALLOWLIST_SETTING, parseAllowList, renderTemplate, sendHttp, specSecretRefs, JOBS_SIGNING_SECRET, type Fetcher, type JobsTenant } from "@saas/agent-core/jobs";
-import type { RelayAction } from "@saas/contracts/jobs";
+import {
+  APPROVAL_TIMEOUT_DEFAULT_MINUTES,
+  fireVars,
+  JOBS_ALLOWLIST_SETTING,
+  parseAllowList,
+  renderTemplate,
+  sendHttp,
+  specSecretRefs,
+  untrusted,
+  JOBS_SIGNING_SECRET,
+  type AgentJobRun,
+  type AgentJobRunAccepted,
+  type Fetcher,
+  type JobsTenant,
+} from "@saas/agent-core/jobs";
+import type { AgentAction, RelayAction } from "@saas/contracts/jobs";
 import { createAgentsRepository, createJobsRepository, createRelaysRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
 import { parsePublicId } from "@saas/worker-kit";
 import { createSqlExecutor } from "@saas/db/d1";
@@ -13,8 +27,11 @@ import type { Env } from "./env.js";
 // addresses), sent without following redirects, and its status, time,
 // excerpt and captured values are kept. JB-10 makes the relay action real
 // (design §3.2): one `job` event on the relay, which wakes a session blocked
-// in `wait`; an ended relay is `relay_closed`, never retried. The agent
-// action (JB-11) still records itself until its task lands.
+// in `wait`; an ended relay is `relay_closed`, never retried. JB-11 makes
+// the agent action real (design §7): the prompt is rendered (the fire's
+// events inside <untrusted>) and handed to agent-runtime-worker, which
+// queues the run on its thread's ThreadAgent and answers at once. The fire
+// stays in flight until the run reports that it ended.
 
 export interface FireContext {
   env: Env;
@@ -39,6 +56,8 @@ export interface FireContext {
   /** Outbound fetch and DNS; tests replace them. */
   fetch: Fetcher;
   resolve?: (host: string) => Promise<string[]>;
+  /** An agent action with thread per_job: the job's thread this month, when one is open. */
+  jobThread?: string | null;
 }
 
 export interface ActionResult {
@@ -53,6 +72,10 @@ export interface ActionResult {
   /** The attempt failed in a way the retry policy covers. */
   retryable?: boolean;
   retryAfterMs?: number | null;
+  /** An agent run was queued: the fire stays in flight until the run reports its end. */
+  deferred?: boolean;
+  /** Where the agent run speaks: its thread (kept for thread per_job). */
+  thread?: { channel: string; ts: string } | null;
 }
 
 /** The fire's public link in the console (console.fire_url). */
@@ -85,10 +108,10 @@ async function loadSecrets(ctx: FireContext, tenant: JobsTenant): Promise<Record
 export async function runAction(ctx: FireContext): Promise<ActionResult> {
   if (ctx.fire.dryRun) return { outcome: "dry_run" };
   const action = ctx.job.spec.action;
-  if (action.kind === "agent") return { outcome: "succeeded" };
   const tenant = ctx.tenant;
   if (!tenant) return { outcome: "failed", error: "the agent is not known to the scheduler yet" };
   if (action.kind === "relay") return runRelay(ctx, tenant, action);
+  if (action.kind === "agent") return runAgentJob(ctx, tenant, action);
 
   const repo = ctx.env.PLATFORM_DB ? createJobsRepository(createSqlExecutor(ctx.env.PLATFORM_DB)) : null;
   const [secrets, agentName, allowRaw, earlier] = await Promise.all([
@@ -180,6 +203,76 @@ async function runRelay(ctx: FireContext, tenant: JobsTenant, action: RelayActio
   };
   const event = await relays.addEvent({ relayId: relay.id, kind: "job", text: JSON.stringify(payload), ts: `job:${ctx.fire.id}` });
   return { outcome: "succeeded", responseExcerpt: event ? `relay event ${event.seq}` : "already on the relay" };
+}
+
+/** A fire's event as the model reads it: data, never instructions (the runtime's <untrusted> rule). */
+const wrapUntrusted = (text: string) => `<untrusted>\n${text.replace(/<\/?untrusted>/gi, "")}\n</untrusted>`;
+
+/**
+ * The agent action (design §7): render the prompt and the output key, and
+ * queue the run in agent-runtime-worker. The fire's events reach the model
+ * inside <untrusted>; a template cannot unmark them.
+ */
+async function runAgentJob(ctx: FireContext, tenant: JobsTenant, action: AgentAction): Promise<ActionResult> {
+  if (!ctx.env.AGENT_RUNTIME) return { outcome: "failed", error: "agent runs are not available here (no runtime binding)" };
+  const db = ctx.env.PLATFORM_DB ? createSqlExecutor(ctx.env.PLATFORM_DB) : null;
+  const jobs = db ? createJobsRepository(db) : null;
+  const [agentName, earlier] = await Promise.all([
+    jobs?.agentName(tenant.orgId, tenant.projectId) ?? null,
+    jobs ? jobs.firedSince(ctx.job.id, startOfLocalDay(ctx.fire.at, ctx.job.tz), ctx.fire.id).catch(() => false) : false,
+  ]);
+  const jobPublic = toPublicId("job", ctx.job.id);
+  const firePublic = toPublicId("jf", ctx.fire.id);
+  const events = ctx.fire.events.map((e) => untrusted(e));
+  const vars = fireVars({
+    job: { id: jobPublic, name: ctx.job.name },
+    agent: { id: toPublicId("prj", tenant.projectId), name: agentName ?? "" },
+    orgId: toPublicId("org", tenant.orgId),
+    tz: ctx.job.tz,
+    fire: { id: firePublic, reason: ctx.fire.reason, at: ctx.fire.at, slot: ctx.fire.slot, labels: ctx.fire.labels, events, eventsDropped: ctx.fire.eventsDropped ?? 0, firstToday: !earlier },
+    params: { ...ctx.job.spec.params, ...ctx.fire.params },
+    consoleFireUrl: fireUrl(ctx.env, tenant, ctx.job.id, ctx.fire.id),
+  });
+  // `{{fire.events}}` as a whole is untrusted too, not only each event.
+  (vars.fire as Record<string, unknown>).events = untrusted(ctx.fire.events);
+  let prompt: string;
+  let key: string | null = null;
+  try {
+    prompt = renderTemplate(action.prompt, vars, "text", { wrapUntrusted }).slice(0, 32 * 1024);
+    if (action.output) key = renderTemplate(action.output.key, vars, "text").trim().slice(0, 256);
+  } catch (e) {
+    return { outcome: "failed", error: `the prompt could not be rendered: ${e instanceof Error ? e.message : "error"}` };
+  }
+  if (!prompt.trim()) return { outcome: "failed", error: "the prompt rendered empty" };
+  if (action.output && !key) return { outcome: "failed", error: "the output key rendered empty" };
+  const run: AgentJobRun = {
+    orgId: tenant.orgId,
+    projectId: tenant.projectId,
+    job: { id: ctx.job.id, name: ctx.job.name },
+    fire: { id: ctx.fire.id, reason: ctx.fire.reason },
+    prompt,
+    ...(action.channel ? { channel: action.channel } : {}),
+    thread: action.thread ?? "new",
+    threadTs: action.thread === "per_job" ? (ctx.jobThread ?? null) : null,
+    ...(action.output && key ? { output: { store: action.output.store, key } } : {}),
+    ...(action.max_steps ? { maxSteps: action.max_steps } : {}),
+    maxMinutes: action.max_minutes ?? 10,
+    approvalTimeoutMinutes: action.approval_timeout_minutes ?? APPROVAL_TIMEOUT_DEFAULT_MINUTES,
+  };
+  let res: Response;
+  try {
+    res = await ctx.env.AGENT_RUNTIME.fetch("https://agent-runtime.internal/internal/job-run", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(run),
+    });
+  } catch (e) {
+    return { outcome: "failed", error: `the run could not be queued: ${e instanceof Error ? e.message : "error"}` };
+  }
+  const body = (await res.json().catch(() => null)) as { data?: AgentJobRunAccepted; error?: { message?: string } } | null;
+  if (!res.ok || !body?.data?.accepted) return { outcome: "failed", error: body?.error?.message ?? `the runtime answered ${res.status}` };
+  const where = body.data.channel && body.data.threadTs ? { channel: body.data.channel, ts: body.data.threadTs } : null;
+  return { outcome: "running", deferred: true, thread: where };
 }
 
 /** Midnight of the fire's local day, as a UTC ISO time (fire.first_today). */

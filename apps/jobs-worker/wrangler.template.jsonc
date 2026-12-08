@@ -5,7 +5,8 @@
 //
 // agentdesk-agent-jobs (JB-3): one AgentJobs Durable Object (SQLite) per
 // agent fires its jobs on its alarm; the minute cron is the sweeper, which
-// only nudges a DO whose alarm looks lost.
+// only nudges a DO whose alarm looks lost. An agent action (JB-11) runs in
+// agent-runtime-worker (AGENT_RUNTIME), which reports the run's end back.
 {
   "name": "agentdesk-jobs-worker",
   "compatibility_date": "2025-05-01",
@@ -52,6 +53,7 @@
           "database_id": "@@wiring(cloudflare-d1/stage:d1_database_id)@@"
         }
       ],
+      "services": [{ "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-stage" }],
       "durable_objects": {
         "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
       },
@@ -74,6 +76,7 @@
           "database_id": "@@wiring(cloudflare-d1/prod:d1_database_id)@@"
         }
       ],
+      "services": [{ "binding": "AGENT_RUNTIME", "service": "agentdesk-agent-runtime-worker-prod" }],
       "durable_objects": {
         "bindings": [{ "name": "AGENT_JOBS", "class_name": "AgentJobs" }]
       },

@@ -16,7 +16,7 @@ import type { Env } from "./env.js";
 /** Outcomes that count as a failure: they are job.failed and they count towards the auto-pause. */
 export const FAILED_OUTCOMES: ReadonlySet<JobFireOutcome> = new Set(["failed", "timed_out", "relay_closed"]);
 /** Outcomes of a fire that ran (or rendered, dry): job.fired. Skips are in history only. */
-const FIRED_OUTCOMES: ReadonlySet<JobFireOutcome> = new Set(["succeeded", "dry_run"]);
+const FIRED_OUTCOMES: ReadonlySet<JobFireOutcome> = new Set(["succeeded", "dry_run", "denied"]);
 /** A job's failure notice is posted at most this often. */
 export const NOTICE_EVERY_MS = 3600_000;
 

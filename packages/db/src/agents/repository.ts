@@ -332,13 +332,13 @@ export interface AgentRun {
   projectId: string;
   configVersionId: string | null;
   env: string;
-  source: "slack" | "playground" | "api";
+  source: "slack" | "playground" | "api" | "job";
   teamId: string | null;
   channelId: string | null;
   threadTs: string | null;
   slackUserId: string | null;
   model: string | null;
-  status: "running" | "completed" | "failed" | "suspended";
+  status: "running" | "completed" | "failed" | "suspended" | "timed_out";
   tokensIn: number;
   tokensOut: number;
   costMicros: number;
@@ -346,6 +346,8 @@ export interface AgentRun {
   error: string | null;
   startedAt: string;
   finishedAt: string | null;
+  /** The job fire that started it (source job), else null. */
+  jobFireId: string | null;
 }
 
 export interface AgentRunStep {
@@ -378,6 +380,7 @@ function mapRun(r: SqlRow): AgentRun {
     error: str(r.error),
     startedAt: String(r.started_at),
     finishedAt: str(r.finished_at),
+    jobFireId: str(r.job_fire_id),
   };
 }
 
@@ -392,10 +395,12 @@ export interface StartRunInput {
   threadTs?: string | null;
   slackUserId?: string | null;
   model?: string | null;
+  /** The job fire that started this run (source job, JB-11). */
+  jobFireId?: string | null;
 }
 
 export interface FinishRunInput {
-  status: "completed" | "failed" | "suspended";
+  status: "completed" | "failed" | "suspended" | "timed_out";
   tokensIn: number;
   tokensOut: number;
   costMicros?: number;
@@ -957,9 +962,9 @@ export function createAgentsRepository(db: SqlExecutor) {
     async startRun(input: StartRunInput): Promise<string> {
       const id = uuid();
       await db.execute(
-        `INSERT INTO agent_runs (id, org_id, project_id, config_version_id, env, source, team_id, channel_id, thread_ts, slack_user_id, model, status)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running')`,
-        [id, input.orgId, input.projectId, input.configVersionId, input.env, input.source, input.teamId ?? null, input.channelId ?? null, input.threadTs ?? null, input.slackUserId ?? null, input.model ?? null],
+        `INSERT INTO agent_runs (id, org_id, project_id, config_version_id, env, source, team_id, channel_id, thread_ts, slack_user_id, model, status, job_fire_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'running',$12)`,
+        [id, input.orgId, input.projectId, input.configVersionId, input.env, input.source, input.teamId ?? null, input.channelId ?? null, input.threadTs ?? null, input.slackUserId ?? null, input.model ?? null, input.jobFireId ?? null],
       );
       return id;
     },

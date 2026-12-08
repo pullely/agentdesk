@@ -38,6 +38,18 @@ export function buildSystemPrompt(opts: {
   return `${PLATFORM_PREAMBLE}\n\n${bot}${identity}${tools}`;
 }
 
+/**
+ * The system line of a job's agent run (agentdesk-agent-jobs JB-11, design
+ * §7): nobody is reading as it runs, and which job and fire started it.
+ */
+export function unattendedLine(job: { name: string; id: string }, fire: { id: string; reason: string }, where: { channel?: string | null } = {}): string {
+  const name = job.name.replace(/[\r\n]+/g, " ").slice(0, 120);
+  const speak = where.channel
+    ? "Your final answer is posted in a new Slack thread; people may reply there later."
+    : "Nothing you write is shown to anyone as it runs; only your final answer is kept.";
+  return `This run is unattended: the job "${name}" (${job.id}) started it (fire ${fire.id}, ${fire.reason}). No person is reading as it runs, so do not ask questions you need answered to finish; do the task, then give your final answer. ${speak}`;
+}
+
 /** Mark a tool result or third-party text as untrusted for the model. */
 export function untrusted(value: unknown): string {
   const s = typeof value === "string" ? value : JSON.stringify(value);
