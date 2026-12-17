@@ -11,7 +11,8 @@ checks for before it carries on.
   Email Service from `no-reply@mail.desky.work` (AD-49). desky.work is a
   zone in the openproduct Cloudflare account; mail is delivered once
   `mail.desky.work` is onboarded to Email Sending (DKIM/SPF) on the active
-  zone. No OAuth provider has credentials yet. Every console
+  zone. Prod has Google and GitHub sign-in (Dec 17: "Desky" clients,
+  secrets in Orunbase agentdesk/prod); stage has no OAuth credentials. Every console
   page and authenticated API needs a session.
 - **Pick one (or both):**
   1. **GitHub sign-in:** github.com → Settings → Developer settings → OAuth
