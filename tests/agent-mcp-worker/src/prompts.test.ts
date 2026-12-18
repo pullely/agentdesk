@@ -1,6 +1,7 @@
 import { jest } from "@jest/globals";
 import type { DatabaseSync } from "node:sqlite";
 import worker from "@agent-mcp-worker/index";
+import { recoverLeakedArguments } from "@agent-mcp-worker/tools";
 import type { Env } from "@agent-mcp-worker/env";
 import { sha256Hex } from "@agent-mcp-worker/mcp";
 import { createAgentMcpRepository, createAgentsRepository, createPromptsRepository, createVault, kekRingFromEnv } from "@saas/db/agents";
@@ -111,6 +112,43 @@ describe("MCP questions with buttons (AD-44)", () => {
     } finally {
       t.restore();
     }
+  });
+
+  it("buttons a model wrote into the text as markup are taken back out and still ask", async () => {
+    const t = await setup();
+    try {
+      const claude = await t.connect("Claude");
+      // What a slipped tool call leaves: the text, a stray quote, then the next argument's tag and value.
+      const tag = (name: string) => `<${"parameter"} name="${name}">`;
+      const buttons = '[{"label": "Approve & send", "value": "approve", "style": "primary"}, {"label": "Request changes", "value": "revise"}, {"label": "Skip", "value": "skip", "style": "danger"}]';
+      const text = `*Draft* v1\n\nHi Sam,\n\n<https://claude.ai/code/x|Claude chat>"\n${tag("buttons")}${buttons}`;
+      const posted = await call(t.env, claude, "message_post", { channel: "C1", text, only: ["U0123ABCD"] });
+      expect(posted.isError).toBe(false);
+      expect(posted.value.prompt).toMatch(/^mpr_/);
+      expect(posted.value.note).toMatch(/buttons/);
+      const sent = t.slack.find((s) => s.method === "chat.postMessage")!.body;
+      expect(sent.text).toBe("*Draft* v1\n\nHi Sam,\n\n<https://claude.ai/code/x|Claude chat>\n_via Claude (MCP)_");
+      expect(JSON.stringify(sent.blocks)).toMatch(/agentdesk_prompt_0.*agentdesk_prompt_1.*agentdesk_prompt_2/);
+      expect(JSON.stringify(sent.blocks)).not.toContain("parameter");
+      const row = t.db.prepare("SELECT question, options_json, allowed_users_json FROM agent_prompts").get() as { question: string; options_json: string; allowed_users_json: string };
+      expect(row.question.endsWith("|Claude chat>")).toBe(true);
+      expect(JSON.parse(row.options_json).map((o: { value: string }) => o.value)).toEqual(["approve", "revise", "skip"]);
+      expect(JSON.parse(row.allowed_users_json)).toEqual(["U0123ABCD"]);
+    } finally {
+      t.restore();
+    }
+  });
+
+  it("leaked markup with closing tags and several arguments; unknown tags are left alone", () => {
+    const tag = (name: string) => `<${"parameter"} name="${name}">`;
+    const close = `</${"parameter"}>`;
+    expect(recoverLeakedArguments(`Pick one${close}\n${tag("buttons")}["A","B"]${close}\n${tag("expires_in_minutes")}60${close}`, ["buttons", "expires_in_minutes"])).toEqual({
+      text: "Pick one",
+      args: { buttons: '["A","B"]', expires_in_minutes: "60" },
+    });
+    // A tag for something this tool does not take, or no tag at all: the text stays as it is.
+    expect(recoverLeakedArguments(`See ${tag("query")}x`, ["buttons"])).toBeNull();
+    expect(recoverLeakedArguments('He said "hi"', ["buttons"])).toBeNull();
   });
 
   it("prompt_status waits for a click that lands within the wait", async () => {
