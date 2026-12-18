@@ -155,6 +155,38 @@ export async function grantedTools(env: Env, orgId: string, projectId: string): 
   }
 }
 
+/**
+ * A model can slip while writing a call and put the call's next argument into
+ * the text it was writing: the text ends `…|Claude chat>"`, then a line with a
+ * parameter tag for `buttons` and the buttons' JSON. Slack then shows that
+ * markup and the message has no buttons. When every such tag names another
+ * argument of this tool, take them back out: the text before the first tag
+ * (without the stray quote or closing tag), and each argument's own value.
+ * Anything else is left alone.
+ */
+const LEAKED_TAG = /<\/?parameter\s+name="([A-Za-z_][A-Za-z0-9_]*)"\s*>/g;
+const TRAILING_CLOSERS = /(?:\s*<\/[A-Za-z_:]+\s*>)+\s*$/;
+export function recoverLeakedArguments(text: string, known: readonly string[]): { text: string; args: Record<string, string> } | null {
+  const tags = [...text.matchAll(LEAKED_TAG)].filter((m) => !m[0].startsWith("</"));
+  if (!tags.length || tags.some((m) => !known.includes(m[1]!))) return null;
+  const head = text
+    .slice(0, tags[0]!.index)
+    .replace(TRAILING_CLOSERS, "")
+    .replace(/\s+$/, "")
+    .replace(/"$/, "")
+    .replace(/\s+$/, "");
+  const args: Record<string, string> = {};
+  tags.forEach((m, i) => {
+    const end = i + 1 < tags.length ? tags[i + 1]!.index : text.length;
+    const value = text.slice(m.index! + m[0].length, end).replace(TRAILING_CLOSERS, "").trim();
+    if (!(m[1]! in args)) args[m[1]!] = value;
+  });
+  return { text: head, args };
+}
+
+/** message_post's own arguments that a slip can leave inside its text. */
+const MESSAGE_POST_LEAKABLE = ["buttons", "only", "expires_in_minutes", "thread_ts", "channel", "agent"] as const;
+
 const str = (v: unknown, name: string, max = 4000): string => {
   if (typeof v !== "string" || !v.trim()) throw new ToolError(`${name} is required`);
   if (v.length > max) throw new ToolError(`${name} is too long`);
@@ -198,6 +230,10 @@ export async function runTool(
       return messages.map((m) => ({ ts: m.ts, author: m.user ?? m.bot_id ?? "unknown", bot: Boolean(m.bot_id), text: untrusted(m.text ?? "") }));
     }
     case "message_post": {
+      // Arguments the model wrote into the text by mistake go back where they belong;
+      // an argument also given on its own wins.
+      const leak = typeof args.text === "string" ? recoverLeakedArguments(args.text, MESSAGE_POST_LEAKABLE) : null;
+      if (leak) args = { ...leak.args, ...Object.fromEntries(Object.entries(args).filter(([, v]) => v !== undefined)), text: leak.text };
       const channel = str(args.channel, "channel", 40);
       const text = str(args.text, "text");
       const where = await inChannel(channel);
@@ -233,7 +269,13 @@ export async function runTool(
       }
       if (prompt) await ctx.prompts.setPromptMessage(prompt.id, String(out.ts), threadTs ?? String(out.ts));
       await mcp.recordInbox({ orgId, projectId: agent.projectId, teamId: where.teamId, channelId: channel, ts: String(out.ts), threadTs: typeof args.thread_ts === "string" && args.thread_ts ? args.thread_ts : String(out.ts), author: "agent", kind: "reply" });
-      return { posted: true, channel, ts: out.ts, ...(prompt ? { prompt: toPublicId("mpr", prompt.id), next: "Read the answer with prompt_status (it waits up to 25 s for a click)." } : {}) };
+      return {
+        posted: true,
+        channel,
+        ts: out.ts,
+        ...(prompt ? { prompt: toPublicId("mpr", prompt.id), next: "Read the answer with prompt_status (it waits up to 25 s for a click)." } : {}),
+        ...(leak ? { note: `The text held ${Object.keys(leak.args).join(", ")} as markup; they were used as arguments and taken out of the text. Pass each argument on its own.` } : {}),
+      };
     }
     case "reaction_add": {
       const channel = str(args.channel, "channel", 40);
