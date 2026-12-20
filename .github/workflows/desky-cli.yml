@@ -53,6 +53,26 @@ jobs:
           shellcheck apps/landing/public/install.sh
           sh -n apps/landing/public/install.sh
 
+  # The installer as people run it: `curl … | sh`. On macOS, /bin/sh is bash
+  # 3.2, which differs from Linux shells in ways sh -n and shellcheck miss.
+  install-script:
+    name: desky CLI · install.sh on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Run the installer with /bin/sh
+        env:
+          DESKY_INSTALL_DIR: ${{ runner.temp }}/desky-bin
+        run: |
+          set -eu
+          /bin/sh --version 2>/dev/null | head -n1 || true
+          /bin/sh apps/landing/public/install.sh
+          "$DESKY_INSTALL_DIR/desky" --version
+
   build:
     name: desky CLI · build ${{ matrix.target }}
     needs: check
