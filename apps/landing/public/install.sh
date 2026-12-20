@@ -53,7 +53,10 @@ case "$VERSION" in
 esac
 
 tmp="$(mktemp -d 2>/dev/null || mktemp -d -t desky)"
-trap 'rm -rf "$tmp"' EXIT INT TERM
+trap 'rm -rf "$tmp"' EXIT
+# Ctrl-C or a kill stops here, cleans up and says so. (A trap that only
+# cleaned up let the script carry on to tar with the download gone.)
+trap 'printf '"'"'\nerror: stopped before desky was installed\n'"'"' >&2; exit 130' INT TERM
 
 # Fail rather than hang on a stalled connection: 20 s to connect, and the
 # download is abandoned if it moves under 1 KB/s for 60 s.
@@ -86,7 +89,7 @@ if curl $CURL_OPTS -sS -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; then
   fi
 fi
 
-tar -xzf "$tmp/$archive" -C "$tmp"
+tar -xzf "$tmp/$archive" -C "$tmp" || fail "could not unpack $archive; nothing was installed"
 [ -f "$tmp/desky" ] || fail "the archive did not contain desky"
 
 mkdir -p "$INSTALL_DIR"
