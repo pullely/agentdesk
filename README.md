@@ -1,9 +1,9 @@
 # Desky
 
 <!-- orunbase:about:start -->
-> **Built with [Orunbase](https://orunbase.com)**, the foundation for your software factory. This product started from an Orunbase baseline, a well-architected starting point for its stack and business logic. Its standards, guardrails and pipelines are written down as intent with [orun](https://github.com/sourceplane/orun), platform discipline as code, so coding agents get full context and work within the platform's standards.
+> **Built with [Orunbase](https://orunbase.com)**, the foundation for your software factory. This product started from the [Cirrus baseline](https://orunbase.com/baselines/cirrus-baseline/) ([source on GitHub](https://github.com/sourceplane/cirrus-baseline)), a well-architected starting point for its stack and business logic. Its standards, guardrails and pipelines are written down as intent with [orun](https://github.com/sourceplane/orun), platform discipline as code, so coding agents get full context and work within the platform's standards.
 >
-> [Orunbase baselines](https://orunbase.com/baselines/) · [orun docs](https://orun.dev/)
+> **[Start from the Cirrus baseline →](https://orunbase.com/baselines/cirrus-baseline/)** · [Browse all baselines](https://orunbase.com/baselines/) · [orun docs](https://orun.dev/)
 <!-- orunbase:about:end -->
 
 A multi-tenant SaaS on Cloudflare alone, kept as an
