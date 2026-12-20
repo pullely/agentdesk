@@ -1,0 +1,185 @@
+name: desky CLI
+
+# The Rust CLI in cli/ (CLI-1). It is not an Orun component: nothing deploys,
+# it ships as GitHub release binaries that https://desky.work/install.sh and
+# install.ps1 download. A pull request that touches it is checked and built
+# for every platform. A push to main whose cli/Cargo.toml version has no
+# release yet publishes desky-cli-v<version>; bump the version to release.
+
+on:
+  pull_request:
+    paths:
+      - "cli/**"
+      - "apps/landing/public/install.sh"
+      - "apps/landing/public/install.ps1"
+      - ".github/workflows/desky-cli.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cli/**"
+      - "apps/landing/public/install.sh"
+      - "apps/landing/public/install.ps1"
+      - ".github/workflows/desky-cli.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: desky-cli-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: desky CLI · check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: Lint the install scripts
+        working-directory: .
+        run: |
+          shellcheck apps/landing/public/install.sh
+          sh -n apps/landing/public/install.sh
+
+  build:
+    name: desky CLI · build ${{ matrix.target }}
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, run: true }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, run: true }
+          - { target: aarch64-apple-darwin, os: macos-latest, run: true }
+          - { target: x86_64-apple-darwin, os: macos-latest, run: false }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, run: true }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: cli
+          key: ${{ matrix.target }}
+      - name: Install musl tools
+        if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - name: Build
+        working-directory: cli
+        shell: bash
+        run: cargo build --release --locked --target "${{ matrix.target }}"
+      - name: Package
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          bin="cli/target/$TARGET/release/desky"
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "$bin.exe" dist/desky.exe
+            (cd dist && 7z a "desky-$TARGET.zip" desky.exe >/dev/null && rm desky.exe)
+          else
+            cp "$bin" dist/desky
+            chmod 0755 dist/desky
+            tar -czf "dist/desky-$TARGET.tar.gz" -C dist desky
+            rm dist/desky
+          fi
+          ls -l dist
+      - name: Smoke test
+        if: matrix.run
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          bin="cli/target/$TARGET/release/desky"
+          [[ "$TARGET" == *windows* ]] && bin="$bin.exe"
+          "$bin" --version
+          "$bin" --help >/dev/null
+          # Not signed in: exit 3, with no network needed.
+          set +e
+          DESKY_CONFIG_DIR="$RUNNER_TEMP/desky-smoke" "$bin" agent list
+          code=$?
+          set -e
+          test "$code" -eq 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desky-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
+  release:
+    name: desky CLI · release
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Version
+        id: version
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' cli/Cargo.toml | head -n1)"
+          tag="desky-cli-v${version}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "$tag is already released; bump cli/Cargo.toml to release again."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.exists == 'false'
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        if: steps.version.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum desky-* > SHA256SUMS
+          cat SHA256SUMS
+          cat > notes.md <<EOF
+          The Desky command-line client, version ${VERSION}.
+
+          Install on macOS or Linux:
+
+              curl -fsSL https://desky.work/install.sh | sh
+
+          On Windows (PowerShell):
+
+              irm https://desky.work/install.ps1 | iex
+
+          Then run \`desky login\`. Docs: https://desky.work/cli
+          EOF
+          gh release create "$TAG" desky-* SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "desky CLI v${VERSION}" \
+            --notes-file notes.md \
+            --latest

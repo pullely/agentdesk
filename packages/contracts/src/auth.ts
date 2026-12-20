@@ -122,3 +122,43 @@ export interface ApiErrorEnvelope {
     requestId: string;
   };
 }
+
+// --- CLI-1: the desky CLI's device sign-in ---
+
+/** POST /v1/auth/cli/device/start body. Both fields are labels the CLI reports about itself. */
+export interface CliDeviceStartRequest {
+  clientName?: string;
+  host?: string;
+}
+
+export interface CliDeviceStartResponse {
+  /** Secret: only the CLI holds it, and polls with it. */
+  deviceCode: string;
+  /** Shown to the person, as XXXX-XXXX. */
+  userCode: string;
+  /** The console page the person approves on; null when the server knows no console. */
+  verificationUri: string | null;
+  verificationUriComplete: string | null;
+  expiresAt: string;
+  expiresIn: number;
+  /** Seconds between polls. */
+  interval: number;
+}
+
+export type CliDevicePollResponse =
+  | { status: "pending" | "denied" | "expired"; interval: number }
+  | { status: "complete"; token: string; tokenType: "bearer"; expiresAt: string; user: AuthUser };
+
+/** What the console shows before the person approves a CLI sign-in. */
+export interface CliDeviceRequest {
+  userCode: string;
+  clientName: string | null;
+  clientHost: string | null;
+  status: "pending" | "approved" | "denied" | "redeemed";
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface CliDeviceRequestResponse {
+  request: CliDeviceRequest;
+}

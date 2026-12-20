@@ -1,5 +1,9 @@
 # `@saas/cli`
 
+> The CLI people install is the Rust `desky` client in [`cli/`](../../cli/README.md)
+> (`curl -fsSL https://desky.work/install.sh | sh`), with browser sign-in.
+> This TypeScript package is the starter's internal CLI and is not published.
+
 `agentdesk` — first-class TypeScript CLI for the Desky control
 plane. Wraps `@saas/sdk` (the only transport allowed) and surfaces a
 small set of read-only commands today; write commands land in Task 0101.

@@ -24,13 +24,24 @@ previous page.
 
 ## Verify
 
-The lane's smoke fetches `/`, checks the MCP endpoint is on it, and fetches
-`/favicon.svg`. By hand:
+The lane's smoke fetches `/`, checks the MCP endpoint is on it, fetches
+`/favicon.svg`, checks that `/install.sh` is a shell script and that `/cli/`
+answers. By hand:
 
 ```bash
 curl -sI https://desky.work/ | grep -i content-security-policy
 curl -s https://desky.work/robots.txt
+curl -fsSL https://desky.work/install.sh | head -n 3
 ```
+
+## The CLI installers
+
+`install.sh` and `install.ps1` download the newest `desky-cli-v<version>`
+GitHub release of `pullely/agentdesk` (`releases/latest`). If an install
+fails with a 404, check that the release exists and has the archive for that
+platform (`desky-<target>.tar.gz`, `desky-x86_64-pc-windows-msvc.zip`) and
+`SHA256SUMS`; `.github/workflows/desky-cli.yml` publishes them when
+`cli/Cargo.toml`'s version changes on main.
 
 ## Common failures
 

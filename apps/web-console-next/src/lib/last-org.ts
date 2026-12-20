@@ -88,6 +88,10 @@ interface PostAuthClient {
  * session context's client may not have it yet on this tick.
  */
 export async function resolvePostAuthDestination(client: PostAuthClient): Promise<string> {
+  // CLI-1: a page that sent a signed-out person to /login (the desky CLI's
+  // /cli approval, an MCP client's consent) gets them back once signed in.
+  const returnTo = consumeReturnTo();
+  if (returnTo) return returnTo;
   try {
     const { user } = await client.auth.getProfile();
     const serverSlug = user.lastOrgSlug ?? null;
@@ -108,4 +112,33 @@ export async function resolvePostAuthDestination(client: PostAuthClient): Promis
     /* fall back to the local cache */
   }
   return defaultOrgDestination(readLastOrgSlug());
+}
+
+// CLI-1: where to go back to after sign-in. Session storage, so it belongs to
+// this tab only; a same-origin path only, never a full URL.
+const returnToKey = (): string => `${appConfig().storagePrefix}.return-to`;
+const RETURN_TO_RE = /^\/(?:cli|mcp\/authorize)(?:[/?#]|$)/;
+
+export function isSafeReturnTo(path: string): boolean {
+  return RETURN_TO_RE.test(path) && !path.startsWith("//") && !path.includes("\\");
+}
+
+export function rememberReturnTo(path: string): void {
+  if (typeof window === "undefined" || !isSafeReturnTo(path)) return;
+  try {
+    window.sessionStorage.setItem(returnToKey(), path);
+  } catch {
+    /* storage unavailable: the person lands on the default page */
+  }
+}
+
+export function consumeReturnTo(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const path = window.sessionStorage.getItem(returnToKey());
+    window.sessionStorage.removeItem(returnToKey());
+    return path && isSafeReturnTo(path) ? path : null;
+  } catch {
+    return null;
+  }
 }

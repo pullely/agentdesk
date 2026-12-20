@@ -29,6 +29,9 @@ describe("the job webhook route (JB-10)", () => {
   it("a webhook trigger's :rotate goes to bots-worker with the other job routes", () => {
     expect(isAgentsRoute("/v1/organizations/org_1/projects/prj_1/jobs/job_1/triggers/jt_hook0001:rotate")).toBe(true);
     expect(isAgentsRoute("/v1/organizations/org_1/projects/prj_1/jobs/job_1/triggers/jt_hook0001")).toBe(false);
+    // CLI-2: a relay's answers for `desky relay wait`.
+    expect(isAgentsRoute("/v1/organizations/org_1/mcp/relays/rly_abc123/events")).toBe(true);
+    expect(isAgentsRoute("/v1/organizations/org_1/mcp/relays/rly_abc123")).toBe(false);
   });
 
   it("forwards the raw body and the signature headers to jobs-worker, and its answer back", async () => {

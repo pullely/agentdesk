@@ -3,6 +3,7 @@
 import * as React from "react";
 import type { ApiResult } from "@/lib/api";
 import { useSession, readStoredToken } from "@/lib/session";
+import { rememberReturnTo } from "@/lib/last-org";
 
 export interface AsyncState<T> {
   data: T | null;
@@ -65,6 +66,7 @@ export function useRequireAuth(): boolean {
     setReady(true);
     if (typeof window === "undefined") return;
     if (!token && !readStoredToken()) {
+      rememberReturnTo(window.location.pathname + window.location.search);
       window.location.href = "/login";
     }
   }, [token]);

@@ -44,6 +44,7 @@
           <li><a href="#features">Features</a></li>
           <li><a href="#how">How it works</a></li>
           <li><a href="#mcp">MCP</a></li>
+          <li><a href="#cli">CLI</a></li>
           <li><a href="https://app.desky.work">Console</a></li>
         </ul>
       </nav>
@@ -123,6 +124,21 @@
         <p>Add it to your client and sign in. Your browser opens Desky, and you pick the organization and the agents the client may act as. For Claude Code:</p>
         <pre><code>claude mcp add --transport http desky https://mcp.desky.work/mcp</code></pre>
         <p>For headless use, create an API key on the agent's MCP tab instead. Each capability (reading where the agent is present, posting as it, asking it, using its tools, reading or changing its datastore) is Off, Allow or Ask first. A client can never do more than the person who connected it.</p>
+      </div>
+    </section>
+
+    <section id="cli" class="section alt" aria-labelledby="cli-title">
+      <div class="wrap narrow">
+        <h2 id="cli-title">Use the command line</h2>
+        <p>The <code>desky</code> CLI manages everything the console does over the Desky API: agents, runs, jobs, datastores, connectors, API keys and more. Install it on macOS or Linux:</p>
+        <pre><code>curl -fsSL https://desky.work/install.sh | sh</code></pre>
+        <p>On Windows, in PowerShell:</p>
+        <pre><code>irm https://desky.work/install.ps1 | iex</code></pre>
+        <p>Then sign in. Your browser opens Desky, you check the code and approve it, and the CLI is signed in as you:</p>
+        <pre><code>desky login
+desky org use &lt;your-org&gt;
+desky agent list</code></pre>
+        <p>Claude sessions that relay over Slack can wait for answers with <code>desky relay wait</code> instead of polling. See <a href="/cli/">the CLI guide</a> for every command.</p>
       </div>
     </section>
   </main>

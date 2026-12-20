@@ -5,6 +5,7 @@ import type { Env } from "./env.js";
 import { sha256Hex } from "./mcp.js";
 import { decideMcpApproval } from "./approvals.js";
 import { publicAgentId } from "./tools.js";
+import { relayEventsFor } from "./wait.js";
 
 // The MCP tab (through api-edge): what MCP clients may do with an agent, its
 // API keys, the clients that can act as it, and the posts waiting for their
@@ -22,10 +23,12 @@ const ORG_APPROVALS = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals$/;
 const ORG_APPROVAL = /^\/v1\/organizations\/([^/]+)\/mcp\/approvals\/([^/]+)$/;
 // SR-8: the org's relays (Claude sessions' threads in Slack).
 const ORG_RELAYS = /^\/v1\/organizations\/([^/]+)\/mcp\/relays$/;
+// CLI-2: a relay's answers for the desky CLI (`desky relay wait`).
+const RELAY_EVENTS = /^\/v1\/organizations\/([^/]+)\/mcp\/relays\/([^/]+)\/events$/;
 const MODES: McpMode[] = ["off", "allow", "approve"];
 
 export function isAdminRoute(pathname: string): boolean {
-  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT, ORG_APPROVALS, ORG_APPROVAL, ORG_RELAYS].some((re) => re.test(pathname));
+  return [AGENT, KEYS, AGENT_CLIENT, APPROVAL, ORG_CLIENTS, ORG_CLIENT, ORG_APPROVALS, ORG_APPROVAL, ORG_RELAYS, RELAY_EVENTS].some((re) => re.test(pathname));
 }
 
 export const publicClient = (c: McpClient) => ({
@@ -192,6 +195,29 @@ export async function handleAdmin(request: Request, env: Env, requestId: string)
             })),
             requestId,
           );
+        },
+      ],
+      [
+        "GET",
+        RELAY_EVENTS,
+        async (m) => {
+          // Only the person who connected the Claude session that owns the
+          // relay reads its answers here, with their own (CLI) session.
+          const orgId = parsePublicId(m[1], "org");
+          const relayId = parsePublicId(m[2], "rly");
+          if (!orgId || !relayId || actor.subjectType !== "user") return notFound(requestId);
+          if (!(await authorize(env, actor, "project.list", { orgId }, requestId))) return notFound(requestId);
+          const relay = await createRelaysRepository(db).getRelayById(relayId);
+          if (!relay || relay.orgId !== orgId) return notFound(requestId);
+          const client = await mcp.getClient(orgId, relay.clientId);
+          if (!client || client.grantedBy !== actorUuid(actor)) return notFound(requestId);
+          const url = new URL(request.url);
+          const rawCursor = url.searchParams.get("cursor");
+          const cursor = rawCursor !== null && /^\d{1,15}$/.test(rawCursor) ? Number(rawCursor) : null;
+          if (rawCursor !== null && cursor === null) return invalid(requestId, { cursor: ["a cursor from an earlier call"] });
+          const rawHold = Number(url.searchParams.get("hold") ?? "25");
+          const holdMs = Number.isFinite(rawHold) ? Math.max(0, Math.min(rawHold, 25)) * 1000 : 25_000;
+          return ok(await relayEventsFor(db, relay, { cursor, holdMs }), requestId);
         },
       ],
       [
