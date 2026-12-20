@@ -17,6 +17,17 @@ Edit `public/index.html` or `public/styles.css`, then run
 (`public/favicon.svg`), run `apps/landing/brand/render.sh` on a Mac with
 Google Chrome to regenerate the PNGs and `favicon.ico`, and commit them.
 
+## Adding a guide or use-case page
+
+Copy an existing page in `public/guides/` or `public/use-cases/` to a new
+directory and change its title, description, canonical, `og:url`, JSON-LD and
+body. Then add it to `public/sitemap.xml`, `public/llms.txt` and the section's
+index page, and link it from the home page if it should be found from there.
+The check fails if the sitemap or `llms.txt` misses it, if the canonical does
+not match its path, or if it links to a site outside `CITED_ORIGINS`. Each
+fact from outside Desky in a guide cites its primary source in the page's
+Sources list.
+
 ## Rollback
 
 Revert the offending commit on `main`; the next convergence deploys the

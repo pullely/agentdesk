@@ -2,10 +2,34 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://desky.work/</loc>
-    <lastmod>2026-12-08</lastmod>
+    <lastmod>2026-12-20</lastmod>
   </url>
   <url>
     <loc>https://desky.work/cli/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/use-cases/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/use-cases/slack-ai-agent-for-customer-support/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/use-cases/slack-ai-agent-for-on-call/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/guides/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/</loc>
+    <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/guides/approve-ai-agent-actions-in-slack/</loc>
     <lastmod>2026-12-20</lastmod>
   </url>
 </urlset>

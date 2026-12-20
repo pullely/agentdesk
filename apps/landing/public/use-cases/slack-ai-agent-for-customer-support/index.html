@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI agent for support triage in Slack | Desky</title>
+  <meta name="description" content="Put an AI agent in your Slack support channel: it summarises each request, judges urgency, finds similar issues and drafts a reply for a person to send.">
+  <link rel="canonical" href="https://desky.work/use-cases/slack-ai-agent-for-customer-support/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/use-cases/slack-ai-agent-for-customer-support/">
+  <meta property="og:title" content="AI agent for support triage in Slack | Desky">
+  <meta property="og:description" content="Put an AI agent in your Slack support channel: it summarises each request, judges urgency, finds similar issues and drafts a reply for a person to send.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AI agent for support triage in Slack | Desky">
+  <meta name="twitter:description" content="Put an AI agent in your Slack support channel: it summarises each request, judges urgency, finds similar issues and drafts a reply for a person to send.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://desky.work/use-cases/slack-ai-agent-for-customer-support/#webpage",
+        "url": "https://desky.work/use-cases/slack-ai-agent-for-customer-support/",
+        "name": "AI agent for support triage in Slack | Desky",
+        "description": "Put an AI agent in your Slack support channel: it summarises each request, judges urgency, finds similar issues and drafts a reply for a person to send.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://desky.work/#website"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "breadcrumb": {
+          "@id": "https://desky.work/use-cases/slack-ai-agent-for-customer-support/#breadcrumb"
+        },
+        "dateModified": "2026-12-20"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Use cases",
+            "item": "https://desky.work/use-cases/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "An AI agent for support triage in Slack",
+            "item": "https://desky.work/use-cases/slack-ai-agent-for-customer-support/"
+          }
+        ],
+        "@id": "https://desky.work/use-cases/slack-ai-agent-for-customer-support/#breadcrumb"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/use-cases/">Use cases</a></li><li><span aria-current="page">An AI agent for support triage in Slack</span></li></ol></nav>
+        <h1 id="page-title">An AI agent for support triage in Slack</h1>
+        <p class="lede">A Desky agent can sit in your support channel, read each new request, say how urgent it looks, find similar issues you have already seen, and draft a reply for a person to check and send. It never writes to a customer by itself.</p>
+
+        <h2 id="problem">The job it takes off your plate</h2>
+        <p>In many teams, support requests end up in Slack: forwarded from a help desk, posted by account managers, or raised by colleagues in a shared channel. Someone has to read each one, decide whether it is urgent, look for a similar issue from last month, and write a first reply. None of those steps is hard, but together they eat the first hour of every shift, and they are easy to get wrong when the channel is busy.</p>
+        <p>Triage is a good first job for an AI agent because the work is mostly reading and searching, and the one step that reaches a customer, sending the reply, can stay with a person. You get the time back without handing a model the keys to your customer conversations.</p>
+
+        <h2 id="what-it-does">What the support triage agent does</h2>
+        <p>Desky ships a <strong>Support triage</strong> starter. When you create an agent from it, its instructions tell it to do four things for each request:</p>
+        <ol>
+          <li>Summarise the customer's problem in one line.</li>
+          <li>Say how urgent it looks, and why.</li>
+          <li>List up to three similar past issues, with links.</li>
+          <li>Suggest a reply in a friendly, plain tone, clearly marked as a draft.</li>
+        </ol>
+        <p>The same instructions tell it what not to do: never send anything to a customer itself, never promise fixes, dates or refunds, and, when it cannot tell what the customer needs, say what to ask them instead of guessing. You can edit every line of these instructions before you publish.</p>
+        <p>The starter comes with two tools: your issue tracker (it expects GitHub, and allows every GitHub tool) and Desky's built-in web search. Before you publish, set any GitHub tool that writes, such as creating an issue or commenting, to Ask first; the next sections show how.</p>
+
+        <h2 id="setup">Set it up</h2>
+        <h3>1. Connect Slack</h3>
+        <p>In the <a href="https://app.desky.work">Desky console</a>, go to <strong>Connections &rarr; Slack &rarr; Add to Slack</strong>. This installs the shared Desky app in your workspace once for the whole organization. Every agent can answer through it, each with its own name and icon.</p>
+        <h3>2. Add your tracker as a connector</h3>
+        <p>Desky reaches other systems through MCP servers, which it calls connectors. Under <strong>Connections &rarr; Connectors</strong>, add the remote MCP server of the tool where your past issues live, by URL. GitHub, for example, hosts one at <code>https://api.githubcopilot.com/mcp/</code>, and Linear hosts one at <code>https://mcp.linear.app/mcp</code>.</p>
+        <p>Pick how Desky signs in to it:</p>
+        <ul>
+          <li><strong>No sign-in</strong> or a <strong>bearer token</strong>, for servers that need nothing more.</li>
+          <li><strong>OAuth with one organization account</strong>: you sign in once, and every agent granted its tools acts with that account.</li>
+          <li><strong>OAuth with each person's account</strong>: the first time the agent needs the tool for someone in Slack, that person gets a private link to connect their own account, and the agent then acts as them.</li>
+        </ul>
+        <p>Add the connector before you create the agent, and name it <code>github</code>: the starter grants the tools of a connector with that name if your organization already has one. Tools from a connector with another name, or one added later, you grant yourself on the agent's <strong>Tools</strong> tab.</p>
+        <p>For triage, where the agent mostly searches, one organization account is usually enough. Choose each person's account if your tracker's permissions differ by person and you want the agent to see only what the asker can see.</p>
+        <h3>3. Create the agent from the starter</h3>
+        <p>Go to <strong>Agents &rarr; New agent</strong>, pick <strong>Support triage</strong>, name it, and choose the channel it answers in. The agent opens in its builder, where you set its instructions and model. The model is Workers AI by default; you can bring your own OpenAI or Anthropic key instead, and tokens on your own key do not count toward your plan.</p>
+        <h3>4. Decide where it listens</h3>
+        <p>On the <strong>Channels</strong> tab, choose how the agent is reached in each channel: when someone @mentions it, on every message in the channel, in DMs, or with <code>/agent &lt;name&gt;</code>. For an intake channel where every message is a new request, answering every message works well. For a busy team channel, @mentions keep it quiet until someone asks.</p>
+        <p>Each channel runs either the published version or the draft. Point a private test channel at the draft while you tune the instructions.</p>
+        <h3>5. Try it, then publish</h3>
+        <p>The test chat beside the builder runs the draft. Paste in a few real (anonymised) requests and check the summaries, the urgency calls and the drafts. When you are happy, <strong>Publish</strong> shows exactly what changes, in the instructions, the model and the tools, before it goes live. New Slack threads use the new version at once; a thread already running keeps the version it started on. If a change goes wrong, <strong>Versions &rarr; Roll back to this</strong> makes an earlier version live again, and your draft is kept.</p>
+
+        <h2 id="control">Keep it on a short leash</h2>
+        <p>Every tool an agent can see has one of three settings on its <strong>Tools</strong> tab:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Setting</th><th scope="col">What happens</th><th scope="col">Good for, in triage</th></tr></thead>
+          <tbody>
+            <tr><td>Allow</td><td>The agent uses the tool without asking.</td><td>Searching issues, reading an issue, web search.</td></tr>
+            <tr><td>Ask first</td><td>The agent pauses and posts Approve and Deny buttons in the thread, showing what it wants to run.</td><td>Filing a new issue, adding a label, commenting.</td></tr>
+            <tr><td>Deny</td><td>The agent never uses the tool.</td><td>Anything that closes, deletes or messages a customer.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>When a tool is set to Ask first, only the person who asked the agent can approve or deny it. Approve runs that one call and the agent carries on; Deny means it never runs, and the agent answers without it. A request nobody answers expires after 15 minutes. The <a href="/guides/approve-ai-agent-actions-in-slack/">guide to approvals in Slack</a> covers this in detail.</p>
+        <p>Two more protections apply without any setup. If a connector's tool changes its description, Desky stops offering that tool until you grant it again, which guards against a server quietly changing what a tool claims to do. And every run is recorded on the agent's <strong>Runs</strong> tab, with each step, tool call and policy decision, so you can see why the agent called something urgent.</p>
+
+        <h2 id="memory">Let it remember what it has seen</h2>
+        <p>Each agent has a small datastore of named stores holding JSON items. A triage agent can use it to keep a running list of open themes, or the requests it has already summarised, so it does not repeat itself across threads. The datastore tools (<code>storeGet</code>, <code>storeList</code>, <code>storePut</code>, <code>storeUpdate</code>, <code>storeDelete</code>) are granted one by one on the Tools tab; a new agent has none, and granting every tool with <code>*</code> does not include them.</p>
+        <p>Anything the agent reads back from a store reaches the model marked as untrusted content, since anyone who can write to the store may have written it. A value that looks like a key, token or password is refused, so secrets stay in connectors and model keys.</p>
+
+        <h2 id="digest">Add a daily summary</h2>
+        <p>A job can run the agent on a schedule without anyone asking. For example, a job with the cron schedule <code>0 9 * * 1-5</code> in your timezone and the prompt "Summarise yesterday's support threads in this channel" posts a short morning summary in the channel, in a thread of its own, where people can reply to follow up. You can also write the summary to a store, keyed by date, for another system to pick up.</p>
+        <p>Jobs that run the agent need the Pro plan or above. On the Free plan, jobs can call a URL or wake a relay, but not run the agent.</p>
+
+        <h2 id="limits">What it does not do</h2>
+        <ul>
+          <li>It does not reply to customers. The draft is for a person to read, edit and send from your help desk.</li>
+          <li>It has no built-in help desk integration. It reaches other systems only through the MCP servers you add, so a help desk without one is out of its reach.</li>
+          <li>It knows only what its tools return. If your past issues are not in a system it can search, it cannot find similar ones, and its instructions tell it to say so rather than invent them.</li>
+        </ul>
+
+        <h2 id="faq">Common questions</h2>
+        <h3>Can several teams have their own triage agent?</h3>
+        <p>Yes. Each agent has its own instructions, model, tools and channels, so the billing team's agent can search a different tracker from the platform team's, in a different channel.</p>
+        <h3>Can it have its own name in Slack?</h3>
+        <p>On the shared Desky app it answers with its own name and icon. If you want a separate @handle, avatar and DMs, <strong>Channels &rarr; Its own Slack app</strong> gives the agent a Slack app of its own.</p>
+        <h3>How many requests can it handle?</h3>
+        <p>Each answer is an agent run. The Free plan includes 300 runs a month, Pro 5,000 and Business 50,000. Past the limit, agents stop answering in Slack until the next month or an upgrade, and each person is told once.</p>
+
+        <h2 id="next">Next steps</h2>
+        <p>Open the <a href="https://app.desky.work">console</a> and create an agent from the Support triage starter, or read <a href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">how to add an AI agent to Slack with MCP tools</a> for the full walk-through. If your team also runs production systems, see the <a href="/use-cases/slack-ai-agent-for-on-call/">on-call copilot</a>.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>GitHub's hosted MCP server address: <a href="https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md">github/github-mcp-server, remote server docs</a>.</li>
+          <li>Linear's MCP server address: <a href="https://linear.app/docs/mcp">Linear docs, MCP server</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI on-call copilot in Slack for DevOps teams | Desky</title>
+  <meta name="description" content="An AI agent in your Slack incident channel that reads failing runs, logs and recent changes, quotes its evidence, and files issues only after approval.">
+  <link rel="canonical" href="https://desky.work/use-cases/slack-ai-agent-for-on-call/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/use-cases/slack-ai-agent-for-on-call/">
+  <meta property="og:title" content="AI on-call copilot in Slack for DevOps teams | Desky">
+  <meta property="og:description" content="An AI agent in your Slack incident channel that reads failing runs, logs and recent changes, quotes its evidence, and files issues only after approval.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AI on-call copilot in Slack for DevOps teams | Desky">
+  <meta name="twitter:description" content="An AI agent in your Slack incident channel that reads failing runs, logs and recent changes, quotes its evidence, and files issues only after approval.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": "https://desky.work/use-cases/slack-ai-agent-for-on-call/#webpage",
+        "url": "https://desky.work/use-cases/slack-ai-agent-for-on-call/",
+        "name": "AI on-call copilot in Slack for DevOps teams | Desky",
+        "description": "An AI agent in your Slack incident channel that reads failing runs, logs and recent changes, quotes its evidence, and files issues only after approval.",
+        "inLanguage": "en",
+        "isPartOf": {
+          "@id": "https://desky.work/#website"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "breadcrumb": {
+          "@id": "https://desky.work/use-cases/slack-ai-agent-for-on-call/#breadcrumb"
+        },
+        "dateModified": "2026-12-20"
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Use cases",
+            "item": "https://desky.work/use-cases/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "An AI on-call copilot in Slack",
+            "item": "https://desky.work/use-cases/slack-ai-agent-for-on-call/"
+          }
+        ],
+        "@id": "https://desky.work/use-cases/slack-ai-agent-for-on-call/#breadcrumb"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/use-cases/">Use cases</a></li><li><span aria-current="page">An AI on-call copilot in Slack</span></li></ol></nav>
+        <h1 id="page-title">An AI on-call copilot in Slack</h1>
+        <p class="lede">When a deploy fails or an alert fires, the first ten minutes go on the same questions: what failed, what changed, and has this happened before. A Desky agent can answer them in the Slack thread where your team is already talking, show the evidence it used, and file an issue only when someone asks.</p>
+
+        <h2 id="problem">Why put an on-call copilot in Slack</h2>
+        <p>Incidents are discussed in Slack, but the facts live elsewhere: the CI system has the failing run and its logs, the repository has the recent changes, the issue tracker has last month's similar incident. The person on call spends the first minutes of every page switching between tabs and pasting links back into the thread.</p>
+        <p>An agent with read access to those systems can do that gathering in the thread itself, in a few seconds, and leave the judgement to the people on call. The useful property is not that it is clever, but that it is fast, always looks in the same places first, and quotes what it found.</p>
+
+        <h2 id="what-it-does">What the on-call copilot does</h2>
+        <p>Desky ships an <strong>On-call copilot</strong> starter. Its instructions tell the agent, when someone asks about a failure, to:</p>
+        <ol>
+          <li>Look at the latest runs and their logs first, then recent deploys and related issues.</li>
+          <li>Say what failed, the most likely cause, and the one next step, in that order.</li>
+          <li>Quote the log line or link the run it relied on, and say so when the evidence is thin instead of guessing.</li>
+          <li>File an issue only when the person asks for one, drafting its title and body in the thread first.</li>
+          <li>Keep answers under eight lines, and use the team's own names for services and environments.</li>
+        </ol>
+        <p>The starter expects three connectors: the run history of your delivery pipeline (it is written for Orun runs), GitHub, and Linear. It allows every Orun and GitHub tool, and sets every Linear tool to <strong>Ask first</strong>, so creating an issue there always waits for a person to press Approve. Before you publish, look at the GitHub tools too: you will probably want the ones that write, such as commenting or opening an issue, on Ask first as well. You can swap any connector for the MCP server of a tool you actually use, and edit every line of the instructions.</p>
+
+        <h2 id="setup">Set it up</h2>
+        <ol>
+          <li><strong>Connect Slack.</strong> In the <a href="https://app.desky.work">console</a>, <strong>Connections &rarr; Slack &rarr; Add to Slack</strong> installs the shared Desky app once for your organization.</li>
+          <li><strong>Add your connectors.</strong> Under <strong>Connections &rarr; Connectors</strong>, add each remote MCP server by URL: for example Linear's at <code>https://mcp.linear.app/mcp</code> (Linear also offers a read-only address, <code>https://mcp.linear.app/mcp/readonly</code>) and GitHub's hosted server at <code>https://api.githubcopilot.com/mcp/</code>. Choose a sign-in for each: none, a bearer token, OAuth with one organization account, or OAuth with each person's own account. The starter picks up connectors you have already added under the names <code>orun</code>, <code>github</code> and <code>linear</code>; tools from connectors with other names, or added later, you grant yourself on the agent's <strong>Tools</strong> tab.</li>
+          <li><strong>Create the agent.</strong> <strong>Agents &rarr; New agent &rarr; On-call copilot</strong>, then name it and pick your incident or deploys channel.</li>
+          <li><strong>Choose how it is reached.</strong> In an incident channel, answering @mentions keeps it out of the way until someone asks. You can also reach it with <code>/agent &lt;name&gt;</code> or in a DM.</li>
+          <li><strong>Test, then publish.</strong> The test chat runs the draft. Ask it about a failure you already understand and check that it looks in the right places and quotes real evidence. <strong>Publish</strong> shows exactly what changes before it goes live, and any earlier version can be rolled back to.</li>
+        </ol>
+        <div class="note">
+          <p>Use OAuth with each person's account when your repositories or projects have different permissions per person. The agent then acts as whoever asked, and sees only what they can see. The first time it needs a tool for someone, that person gets a private link in Slack to connect their account.</p>
+        </div>
+
+        <h2 id="permissions">Permissions that fit on-call work</h2>
+        <p>On-call is where you most want an agent to be quick at reading and slow at changing things. Each tool has one of three settings:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Kind of tool</th><th scope="col">Suggested setting</th><th scope="col">Why</th></tr></thead>
+          <tbody>
+            <tr><td>Read runs, logs, commits, issues</td><td>Allow</td><td>This is the work you want done fast.</td></tr>
+            <tr><td>Create an issue, comment, add a label</td><td>Ask first</td><td>Visible to others; a person should check the wording.</td></tr>
+            <tr><td>Re-run a pipeline, roll back a deploy</td><td>Ask first, or Deny</td><td>It changes production. Many teams keep these with people.</td></tr>
+            <tr><td>Delete, close, change settings</td><td>Deny</td><td>Rarely needed during an incident, hard to undo.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>When an agent hits an Ask first tool in a thread, it posts Approve and Deny buttons showing what it wants to run. Only the person who asked can decide, and the request expires after 15 minutes if nobody does. Later messages in that thread wait until then. See <a href="/guides/approve-ai-agent-actions-in-slack/">approvals for AI agent actions in Slack</a> for the full rules.</p>
+        <p>Every run is recorded on the agent's <strong>Runs</strong> tab with each step, tool call and policy decision, which is useful in a post-incident review when you want to know what the agent looked at and when.</p>
+
+        <h2 id="jobs">Let it act before anyone asks</h2>
+        <p>A <strong>job</strong> tells an agent when to act and what to do, with no outside system keeping the clock. For on-call, two patterns are common.</p>
+        <h3>A morning summary of failures</h3>
+        <p>A schedule such as <code>0 9 * * 1-5</code> in your team's timezone, with the <strong>Run the agent</strong> action and a prompt like "List yesterday's failed runs and deploys, with the likely cause of each". The run posts in your channel and answers in its own thread, where people can reply to dig into any item. Each fire is kept in the job's history for 30 days, and a schedule slot fires at most once, even after a restart or an outage.</p>
+        <h3>An alert that starts the investigation</h3>
+        <p>A <strong>Webhook</strong> trigger gives the job its own URL. Your alerting system sends a signed <code>POST</code> to it, and the agent runs with a prompt that reads the alert's body as <code>{{event.body}}</code>. That body reaches the model marked as untrusted content, so text inside an alert cannot give the agent new instructions. By the time someone opens the thread, the first look at runs and recent changes is already there.</p>
+        <p>Unattended runs follow the same grants as conversations. A tool set to Ask first posts its approval card to the run's thread, where anyone may decide; if nobody does within the approval wait (60 minutes by default), the call is denied and the run carries on without it. A run stops after its step limit (at most 50) or its time limit (1 to 30 minutes, 10 by default), and it always acts as the agent, never as the person who made the job.</p>
+        <p>A job that keeps failing posts one warning line to the agent's management channel, at most once an hour, and pauses itself after five failures in a row by default. Jobs that run the agent need the Pro plan or above.</p>
+
+        <h2 id="limits">What it is not</h2>
+        <ul>
+          <li>It is not a paging or incident management tool. It does not wake anyone up, track incident status or run your rota; keep those in the tools you already use.</li>
+          <li>It only knows what its connectors return. If your logs or metrics have no MCP server it can reach, it cannot read them, and its instructions tell it to say the evidence is thin.</li>
+          <li>It does not fix production on its own. Anything that changes a system can be set to Ask first or Deny, and the starter files issues only after approval.</li>
+        </ul>
+
+        <h2 id="faq">Common questions</h2>
+        <h3>Which model does it use?</h3>
+        <p>Workers AI by default. You can set your own OpenAI or Anthropic key per agent; tokens on your own key do not count toward your plan.</p>
+        <h3>Can I use it from Claude Code during an incident?</h3>
+        <p>Yes. Every Desky agent is also an MCP server at <code>https://mcp.desky.work/mcp</code>, so you can ask it questions, or read its mentions, DMs and threads, from Claude Code, Cursor or another MCP client, with the same tools and grants. See <a href="/#mcp">Connect over MCP</a>.</p>
+        <h3>Can it remember past incidents?</h3>
+        <p>Each agent has a datastore of JSON items that persists between threads. You can grant it the datastore tools so it keeps short notes, such as known flaky tests, that it checks before blaming a change.</p>
+
+        <h2 id="next">Next steps</h2>
+        <p>Create an agent from the On-call copilot starter in the <a href="https://app.desky.work">console</a>, or follow <a href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">how to add an AI agent to Slack with MCP tools</a> step by step. Support teams may want the <a href="/use-cases/slack-ai-agent-for-customer-support/">support triage agent</a> too.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>Linear's MCP server addresses, including the read-only one: <a href="https://linear.app/docs/mcp">Linear docs, MCP server</a>.</li>
+          <li>GitHub's hosted MCP server address: <a href="https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md">github/github-mcp-server, remote server docs</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

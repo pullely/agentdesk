@@ -3,8 +3,11 @@
 // checks what ships instead (zero dependencies). It fails on a missing meta
 // tag, a broken local link or anchor, an image without alt text, a script or
 // a third-party asset, an icon of the wrong size, or a colour pair in
-// styles.css under WCAG AA contrast (4.5:1), in light and in dark.
-import { readFileSync, existsSync } from "node:fs";
+// styles.css under WCAG AA contrast (4.5:1), in light and in dark. It also
+// checks the search metadata: each page's canonical URL, its structured data
+// (JSON-LD, the one <script> a page may hold: data, never run), and that the
+// sitemap and llms.txt list every page.
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -18,7 +21,7 @@ for (const f of [
   "index.html", "404.html", "styles.css", "robots.txt", "sitemap.xml", "_headers",
   "site.webmanifest", "favicon.svg", "favicon.ico", "favicon-32.png",
   "apple-touch-icon.png", "icon-512.png", "og-image.png",
-  "install.sh", "install.ps1", "cli/index.html",
+  "install.sh", "install.ps1", "cli/index.html", "llms.txt",
 ]) {
   if (!existsSync(join(root, f))) fail(`missing public/${f}`);
 }
@@ -40,7 +43,43 @@ for (const [f, w, h] of [
 
 // ---- HTML pages
 const ALLOWED_ORIGINS = ["https://desky.work", "https://app.desky.work", "https://mcp.desky.work", "https://github.com/pullely/agentdesk"];
-function checkPage(file, { full }) {
+// The guides cite their sources. A plain <a> link (never an asset) may go to
+// these sites, the primary sources the guides quote.
+const CITED_ORIGINS = [
+  "https://modelcontextprotocol.io", "https://www.anthropic.com", "https://docs.slack.dev",
+  "https://code.claude.com", "https://linear.app", "https://github.com/github/github-mcp-server",
+];
+// Every HTML page in public/, as a path (cli/index.html).
+const walk = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
+  const rel = dir ? `${dir}/${e.name}` : e.name;
+  return e.isDirectory() ? walk(rel) : e.name.endsWith(".html") ? [rel] : [];
+});
+const PAGES = walk("").sort();
+// The URL a page answers on: cli/index.html -> https://desky.work/cli/
+const urlOf = (file) => `https://desky.work/${file.replace(/(^|\/)index\.html$/, "$1")}`;
+// Pages that search engines index (404.html is marked noindex).
+const INDEXED = PAGES.filter((f) => f !== "404.html");
+
+function checkJsonLd(file, html) {
+  const blocks = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)];
+  if ((html.match(/<script/gi) || []).length !== blocks.length) fail(`${file}: unclosed <script>`);
+  const types = [];
+  for (const [, attrs, body] of blocks) {
+    if (attrs.trim() !== 'type="application/ld+json"') { fail(`${file}: has a <script> that is not JSON-LD`); continue; }
+    let data;
+    try { data = JSON.parse(body); } catch (e) { fail(`${file}: JSON-LD does not parse: ${e.message}`); continue; }
+    if (data["@context"] !== "https://schema.org") fail(`${file}: JSON-LD @context is not https://schema.org`);
+    for (const node of data["@graph"] ?? [data]) types.push(node["@type"]);
+    for (const m of body.matchAll(/"(https:\/\/desky\.work\/[^"#]*)/g)) {
+      const path = new URL(m[1]).pathname;
+      const f = path === "/" ? "index.html" : path.endsWith("/") ? `${path.slice(1)}index.html` : path.slice(1);
+      if (!existsSync(join(root, f))) fail(`${file}: JSON-LD names ${m[1]}, which is not in public/`);
+    }
+  }
+  return types;
+}
+
+function checkPage(file, { full, wantTypes = [] }) {
   const html = read(file);
   const has = (re, what) => { if (!re.test(html)) fail(`${file}: missing ${what}`); };
   has(/<html lang="en">/, "<html lang>");
@@ -49,10 +88,13 @@ function checkPage(file, { full }) {
   has(/<title>[^<]+<\/title>/, "title");
   has(/<main id="main"/, "<main id=main>");
   if ((html.match(/<h1[\s>]/g) || []).length !== 1) fail(`${file}: want exactly one <h1>`);
-  if (/<script/i.test(html)) fail(`${file}: has a <script>`);
+  const types = checkJsonLd(file, html);
+  for (const t of wantTypes) if (!types.includes(t)) fail(`${file}: JSON-LD has no ${t}`);
   if (full) {
+    const canonical = urlOf(file);
     has(/<meta name="description" content="[^"]{50,160}">/, "description (50-160 chars)");
-    has(/<link rel="canonical" href="https:\/\/desky\.work\/">/, "canonical");
+    has(new RegExp(`<link rel="canonical" href="${canonical}">`), `canonical ${canonical}`);
+    has(new RegExp(`<meta property="og:url" content="${canonical}">`), `og:url ${canonical}`);
     for (const p of ["og:type", "og:url", "og:title", "og:description", "og:image", "og:image:alt"]) {
       has(new RegExp(`<meta property="${p}" content="[^"]+">`), p);
     }
@@ -64,23 +106,27 @@ function checkPage(file, { full }) {
     has(/<footer[\s>]/, "<footer>");
     has(/href="https:\/\/app\.desky\.work"/, "console link");
     has(/href="mailto:hello@desky\.work"/, "contact link");
-    has(/https:\/\/mcp\.desky\.work\/mcp/, "MCP endpoint");
   }
   for (const m of html.matchAll(/<img\b[^>]*>/g)) {
     if (!/\balt="/.test(m[0])) fail(`${file}: <img> without alt: ${m[0]}`);
   }
   const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
-  for (const m of html.matchAll(/\b(?:href|src)="([^"]+)"/g)) {
-    const url = m[1];
+  for (const m of html.matchAll(/<(\w+)\b[^>]*?\b(?:href|src)="([^"]+)"/g)) {
+    const [, tag, url] = m;
     if (url.startsWith("#")) {
       if (!ids.has(url.slice(1))) fail(`${file}: anchor ${url} has no target`);
     } else if (url.startsWith("/")) {
-      const bare = url.split("#")[0];
+      const [bare, frag] = url.split("#");
       const path = bare === "/" ? "index.html" : bare.endsWith("/") ? `${bare.slice(1)}index.html` : bare.slice(1);
       if (!existsSync(join(root, path))) fail(`${file}: ${url} does not exist in public/`);
+      else if (frag && path.endsWith(".html") && !new RegExp(`\\bid="${frag}"`).test(read(path))) fail(`${file}: ${url}: no id="${frag}" in ${path}`);
     } else if (url.startsWith("mailto:")) {
       // fine
-    } else if (!ALLOWED_ORIGINS.some((o) => url === o || url.startsWith(`${o}/`))) {
+    } else if (ALLOWED_ORIGINS.some((o) => url === o || url.startsWith(`${o}/`))) {
+      // fine
+    } else if (tag === "a" && CITED_ORIGINS.some((o) => url === o || url.startsWith(`${o}/`))) {
+      // a cited source, linked, never loaded
+    } else {
       fail(`${file}: link or asset outside desky.work: ${url}`);
     }
   }
@@ -90,9 +136,16 @@ function checkPage(file, { full }) {
     if (!existsSync(join(root, path))) fail(`${file}: ${m[1]} does not exist in public/`);
   }
 }
-checkPage("index.html", { full: true });
-checkPage("404.html", { full: false });
-checkPage("cli/index.html", { full: false });
+// The home page names the product; every guide is an article; every other
+// indexed page has a breadcrumb trail back to the home page.
+for (const file of PAGES) {
+  if (file === "404.html") { checkPage(file, { full: false }); continue; }
+  const wantTypes = file === "index.html" ? ["Organization", "WebSite", "SoftwareApplication"]
+    : /^guides\/.+\/index\.html$/.test(file) ? ["BlogPosting", "BreadcrumbList"]
+    : ["BreadcrumbList"];
+  checkPage(file, { full: true, wantTypes });
+}
+if (!read("index.html").includes("https://mcp.desky.work/mcp")) fail("index.html: missing the MCP endpoint");
 
 // ---- the CLI installers (CLI-1): they fetch release assets by these names
 const installSh = read("install.sh");
@@ -107,10 +160,16 @@ if (!/desky-\$target\.zip/.test(installPs1)) fail("install.ps1: archive name cha
 const home = read("index.html");
 if (!home.includes("curl -fsSL https://desky.work/install.sh | sh")) fail("index.html: missing the install command");
 
-// ---- robots and sitemap
+// ---- robots, sitemap and llms.txt: every indexed page, nothing else
 if (!/Sitemap: https:\/\/desky\.work\/sitemap\.xml/.test(read("robots.txt"))) fail("robots.txt: no Sitemap line");
-if (!/<loc>https:\/\/desky\.work\/<\/loc>/.test(read("sitemap.xml"))) fail("sitemap.xml: no https://desky.work/");
-if (!/<loc>https:\/\/desky\.work\/cli\/<\/loc>/.test(read("sitemap.xml"))) fail("sitemap.xml: no https://desky.work/cli/");
+const sitemap = read("sitemap.xml");
+const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+if (/<lastmod>(?!\d{4}-\d{2}-\d{2}<)/.test(sitemap)) fail("sitemap.xml: a <lastmod> that is not YYYY-MM-DD");
+for (const f of INDEXED) if (!locs.includes(urlOf(f))) fail(`sitemap.xml: no ${urlOf(f)}`);
+for (const loc of locs) if (!INDEXED.some((f) => urlOf(f) === loc)) fail(`sitemap.xml: ${loc} is not a page in public/`);
+const llms = read("llms.txt");
+if (!/^# Desky\n/.test(llms)) fail("llms.txt: must start with '# Desky'");
+for (const f of INDEXED) if (!llms.includes(`(${urlOf(f)})`)) fail(`llms.txt: no link to ${urlOf(f)}`);
 JSON.parse(read("site.webmanifest"));
 
 // ---- contrast of the colour pairs styles.css uses, light and dark
