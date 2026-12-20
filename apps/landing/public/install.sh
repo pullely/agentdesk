@@ -53,12 +53,28 @@ case "$VERSION" in
 esac
 
 tmp="$(mktemp -d 2>/dev/null || mktemp -d -t desky)"
-trap 'rm -rf "$tmp"' EXIT INT TERM
+trap 'rm -rf "$tmp"' EXIT
+# Ctrl-C or a kill stops here, cleans up and says so. (A trap that only
+# cleaned up let the script carry on to tar with the download gone.)
+trap 'printf '"'"'\nerror: stopped before desky was installed\n'"'"' >&2; exit 130' INT TERM
 
-say "Downloading desky (${VERSION}) for ${target}..."
-curl -fsSL --retry 3 -o "$tmp/$archive" "$base/$archive" || fail "could not download $base/$archive"
+# Fail rather than hang on a stalled connection: 20 s to connect, and the
+# download is abandoned if it moves under 1 KB/s for 60 s.
+CURL_OPTS="-fL --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60"
+# A progress bar when someone is watching (stderr is a terminal), else quiet.
+if [ -t 2 ]; then
+  progress="--progress-bar"
+else
+  progress="-sS"
+fi
 
-if curl -fsSL --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; then
+say "Downloading desky (${VERSION}) for ${target}"
+say "  from ${base}/${archive}"
+# shellcheck disable=SC2086 # CURL_OPTS holds several options on purpose
+curl $CURL_OPTS $progress -o "$tmp/$archive" "$base/$archive" || fail "could not download ${base}/${archive}"
+
+# shellcheck disable=SC2086
+if curl $CURL_OPTS -sS -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; then
   expected="$(grep " $archive\$" "$tmp/SHA256SUMS" | awk '{print $1}')"
   if command -v sha256sum >/dev/null 2>&1; then
     actual="$(sha256sum "$tmp/$archive" | awk '{print $1}')"
@@ -73,7 +89,7 @@ if curl -fsSL --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; the
   fi
 fi
 
-tar -xzf "$tmp/$archive" -C "$tmp"
+tar -xzf "$tmp/$archive" -C "$tmp" || fail "could not unpack $archive; nothing was installed"
 [ -f "$tmp/desky" ] || fail "the archive did not contain desky"
 
 mkdir -p "$INSTALL_DIR"
