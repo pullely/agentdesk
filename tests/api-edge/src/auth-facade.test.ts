@@ -69,6 +69,16 @@ describe("api-edge auth facade", () => {
       expect(isAuthRoute("/v1/auth/profile")).toBe(true);
     });
 
+    it("matches the desky CLI's device sign-in routes (CLI-1)", () => {
+      expect(isAuthRoute("/v1/auth/cli/device/start")).toBe(true);
+      expect(isAuthRoute("/v1/auth/cli/device/poll")).toBe(true);
+      expect(isAuthRoute("/v1/auth/cli/device/BCDF-GHJK")).toBe(true);
+      expect(isAuthRoute("/v1/auth/cli/device/bcdfghjk/approve")).toBe(true);
+      expect(isAuthRoute("/v1/auth/cli/device/BCDF-GHJK/deny")).toBe(true);
+      expect(isAuthRoute("/v1/auth/cli/device/BCDF-GHJK/other")).toBe(false);
+      expect(isAuthRoute("/v1/auth/cli/device/BCD")).toBe(false);
+    });
+
     it("does not match unknown auth routes", () => {
       expect(isAuthRoute("/v1/auth/unknown")).toBe(false);
     });
@@ -123,6 +133,37 @@ describe("api-edge auth facade", () => {
       expect(response.status).toBe(200);
       expect(calls).toHaveLength(1);
       expect(calls[0]!.url).toContain("/v1/auth/login/complete");
+    });
+
+    it("forwards the desky CLI's device routes, and holds each to its method (CLI-1)", async () => {
+      const { fetcher, calls } = createFakeFetcher();
+      const env = { IDENTITY_WORKER: fetcher, ENVIRONMENT: "test" };
+      const send = (path: string, method: string) =>
+        handleAuthRoute(
+          new Request(`https://api.example.com${path}`, {
+            method,
+            headers: { "content-type": "application/json", authorization: "Bearer sps_ses_abc123.secret" },
+            ...(method === "POST" ? { body: "{}" } : {}),
+          }),
+          env,
+          "req_cli",
+          path,
+        );
+
+      expect((await send("/v1/auth/cli/device/start", "POST")).status).toBe(200);
+      expect((await send("/v1/auth/cli/device/poll", "POST")).status).toBe(200);
+      expect((await send("/v1/auth/cli/device/BCDF-GHJK", "GET")).status).toBe(200);
+      expect((await send("/v1/auth/cli/device/BCDF-GHJK/approve", "POST")).status).toBe(200);
+      expect(calls.map((c) => c.url)).toEqual([
+        expect.stringContaining("/v1/auth/cli/device/start"),
+        expect.stringContaining("/v1/auth/cli/device/poll"),
+        expect.stringContaining("/v1/auth/cli/device/BCDF-GHJK"),
+        expect.stringContaining("/v1/auth/cli/device/BCDF-GHJK/approve"),
+      ]);
+      expect((await send("/v1/auth/cli/device/BCDF-GHJK/approve", "GET")).status).toBe(405);
+      expect((await send("/v1/auth/cli/device/BCDF-GHJK", "POST")).status).toBe(405);
+      expect((await send("/v1/auth/cli/device/start", "GET")).status).toBe(405);
+      expect(calls).toHaveLength(4);
     });
 
     it("forwards GET /v1/auth/session to IDENTITY_WORKER", async () => {

@@ -445,6 +445,45 @@ describe("SR-5: relays", () => {
     });
   });
 
+  it("answers come to the desky CLI too, for its own person only, and count as delivered (CLI-2)", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      const orgPublic = `org_${ORG.replace(/-/g, "")}`;
+      expect(started.value).toMatchObject({ org: orgPublic, cli_wait: `desky relay wait ${started.value.relay} --org ${orgPublic}` });
+      expect(started.value.cli_wait_note).toMatch(/background/);
+      const events = (person: string, query = "?hold=0") =>
+        worker.fetch(
+          new Request(`https://edge.internal/v1/organizations/${orgPublic}/mcp/relays/${started.value.relay}/events${query}`, {
+            headers: { "x-actor-subject-id": `usr_${person.replace(/-/g, "")}`, "x-actor-subject-type": "user" },
+          }),
+          t.env,
+        );
+
+      // Nothing yet: an empty answer, and the wait clock is untouched (no hand-over).
+      const empty = (await (await events(PERSON)).json()) as any;
+      expect(empty.data).toMatchObject({ relay: started.value.relay, status: "open", events: [] });
+      expect((await t.relays.getRelayById(relayIdOf(started.value)))!.waitStartedAt).toBeNull();
+
+      await t.say({ type: "message", user: "UPERSON", channel: "C1", channel_type: "channel", ts: "101.1", thread_ts: "100.1", text: "ship it" });
+      const got = (await (await events(PERSON)).json()) as any;
+      expect(got.data.events).toEqual([expect.objectContaining({ kind: "reply", from: "<@UPERSON>", text: expect.stringContaining("ship it") })]);
+      expect(got.data.cursor).toMatch(/^\d+$/);
+
+      // Delivered: the MCP wait does not hand it out again.
+      const client = await t.clientOf("Claude");
+      const again = await waitForRelays(t.sqlx, ORG, client, {}, { holdMs: 0 });
+      expect(again).not.toHaveProperty("events");
+
+      // Someone else in the org cannot read it, and a bad cursor is refused.
+      expect((await events("ffffffff-0000-4000-8000-000000000009")).status).toBe(404);
+      expect((await events(PERSON, "?cursor=abc")).status).toBe(422);
+    } finally {
+      t.restore();
+    }
+  });
+
   it("the org's relays are listed for the console with who, state and open questions (SR-8)", async () => {
     const t = await setup();
     try {

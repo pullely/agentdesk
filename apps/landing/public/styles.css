@@ -110,3 +110,8 @@ nav a:hover { color: var(--text); }
   .section { padding: 52px 0; }
   nav ul { gap: 14px; }
 }
+
+/* The CLI guide (/cli/): lists and command references inside sections. */
+.section ul { margin: 0 0 16px; padding-left: 22px; }
+.section li { margin: 4px 0; }
+.section pre { margin: 0 0 16px; }

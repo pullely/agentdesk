@@ -10,6 +10,7 @@ import { handleProfile } from "./handlers/profile.js";
 import { handleOAuthProviders } from "./handlers/oauth-providers.js";
 import { handleOAuthStart } from "./handlers/oauth-start.js";
 import { handleOAuthCallback } from "./handlers/oauth-callback.js";
+import { CLI_DEVICE_CODE_RE, handleCliDeviceCode, handleCliDevicePoll, handleCliDeviceStart } from "./handlers/cli-device.js";
 import { handleCreateApiKey, handleListApiKeys, handleRevokeApiKey } from "./handlers/api-key-admin.js";
 import { errorResponse, notFound, methodNotAllowed } from "./http.js";
 
@@ -69,6 +70,21 @@ export async function route(request: Request, env: Env): Promise<Response> {
     if (url.pathname === "/v1/auth/profile") {
       if (request.method !== "GET" && request.method !== "PATCH") return methodNotAllowed(requestId);
       return handleProfile(request, env, requestId);
+    }
+
+    // CLI-1: the desky CLI's device sign-in.
+    if (url.pathname === "/v1/auth/cli/device/start") {
+      if (request.method !== "POST") return methodNotAllowed(requestId);
+      return handleCliDeviceStart(request, env, requestId);
+    }
+
+    if (url.pathname === "/v1/auth/cli/device/poll") {
+      if (request.method !== "POST") return methodNotAllowed(requestId);
+      return handleCliDevicePoll(request, env, requestId);
+    }
+
+    if (CLI_DEVICE_CODE_RE.test(url.pathname)) {
+      return handleCliDeviceCode(request, env, requestId, url.pathname);
     }
 
     // OAuth sign-in (pre-organization, identity-owned). Browser-redirect flow.

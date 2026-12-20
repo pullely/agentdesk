@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>The desky CLI | Desky</title>
+  <meta name="description" content="Install the desky command-line client, sign in with your browser, and manage Desky agents, runs, jobs and datastores from your terminal or scripts.">
+  <link rel="canonical" href="https://desky.work/cli/">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="section" aria-labelledby="cli-title">
+      <div class="wrap narrow">
+        <h1 id="cli-title">The desky CLI</h1>
+        <p class="lede">Manage Desky from your terminal and your scripts: agents, runs, jobs, datastores, connectors, API keys, usage and the audit log. It is one binary with no dependencies, for macOS, Linux and Windows.</p>
+      </div>
+    </section>
+
+    <section id="install" class="section alt" aria-labelledby="install-title">
+      <div class="wrap narrow">
+        <h2 id="install-title">Install</h2>
+        <p>macOS and Linux (x86_64 and arm64):</p>
+        <pre><code>curl -fsSL https://desky.work/install.sh | sh</code></pre>
+        <p>It puts <code>desky</code> in <code>~/.local/bin</code> after checking the download against the release's checksums. Set <code>DESKY_INSTALL_DIR</code> to install somewhere else, or <code>DESKY_VERSION</code> (for example <code>0.1.0</code>) for a particular version.</p>
+        <p>Windows, in PowerShell:</p>
+        <pre><code>irm https://desky.work/install.ps1 | iex</code></pre>
+        <p>The binaries and their checksums are also on the <a href="https://github.com/pullely/agentdesk/releases">GitHub releases page</a>. To update, run the installer again.</p>
+      </div>
+    </section>
+
+    <section id="sign-in" class="section" aria-labelledby="sign-in-title">
+      <div class="wrap narrow">
+        <h2 id="sign-in-title">Sign in</h2>
+        <pre><code>desky login</code></pre>
+        <p>The CLI shows a code and opens Desky in your browser. Check that the page shows the same code, then press Approve. The CLI gets a session of its own, which lasts 30 days. It can do what you can do in the console, and nothing more.</p>
+        <ul>
+          <li><code>desky login --no-browser</code> prints the link instead of opening it, for a remote machine.</li>
+          <li><code>desky whoami</code> shows who you are signed in as.</li>
+          <li><code>desky logout</code> ends the session on the server and forgets it here.</li>
+        </ul>
+        <p>For CI and scripts, use an API key instead of a browser sign-in: set <code>DESKY_TOKEN</code>, or pipe it in with <code>echo "$KEY" | desky login --with-token</code>.</p>
+        <p>Then choose the organization to work in. With only one, the CLI chooses it for you.</p>
+        <pre><code>desky org list
+desky org use &lt;org&gt;</code></pre>
+      </div>
+    </section>
+
+    <section id="commands" class="section alt" aria-labelledby="commands-title">
+      <div class="wrap narrow">
+        <h2 id="commands-title">Commands</h2>
+        <p>An agent can be named by its id (<code>prj_…</code>) or by its name. Add <code>--json</code> to any command for JSON instead of a table, and <code>--org</code> to act in another organization for one command.</p>
+        <h3>Agents and runs</h3>
+        <pre><code>desky agent list
+desky agent get "Inbox Ops"
+desky agent create "Release Digest" --template &lt;template&gt;
+desky agent versions "Inbox Ops"
+desky agent publish "Inbox Ops"
+desky agent rollback "Inbox Ops" 3
+desky agent ask "Inbox Ops" "What is waiting for me?"
+desky run list --agent "Inbox Ops"
+desky run get &lt;run&gt;</code></pre>
+        <h3>Jobs</h3>
+        <pre><code>desky job list "Inbox Ops"
+desky job run "Inbox Ops" &lt;job&gt;
+desky job pause "Inbox Ops" &lt;job&gt;
+desky job resume "Inbox Ops" &lt;job&gt;
+desky job fires "Inbox Ops" &lt;job&gt;</code></pre>
+        <h3>Datastore</h3>
+        <pre><code>desky store list "Inbox Ops"
+desky store items "Inbox Ops" drafts --prefix 2026-
+desky store get "Inbox Ops" drafts &lt;key&gt;
+desky store put "Inbox Ops" drafts &lt;key&gt; '{"status":"sent"}' --if-version 3
+desky store export "Inbox Ops" drafts &gt; drafts.jsonl</code></pre>
+        <h3>The organization</h3>
+        <pre><code>desky org members
+desky connector list
+desky model-key list
+desky slack installations
+desky mcp clients
+desky api-key list
+desky usage
+desky billing
+desky audit --limit 100</code></pre>
+        <h3>Any API call</h3>
+        <p><code>desky api</code> calls any endpoint, signed in as you, and prints the JSON. <code>{org}</code> stands for the organization in use.</p>
+        <pre><code>desky api GET /v1/organizations/{org}/agents
+desky api POST /v1/organizations/{org}/agents -f name="Support Triage"</code></pre>
+        <p>Run <code>desky --help</code> or <code>desky &lt;command&gt; --help</code> for every option, and <code>desky completion zsh</code> (or bash, fish, powershell) for tab completion.</p>
+      </div>
+    </section>
+
+    <section id="relay" class="section" aria-labelledby="relay-title">
+      <div class="wrap narrow">
+        <h2 id="relay-title">Faster Claude relays</h2>
+        <p>A Claude session that relays over Slack (with the Desky MCP connector) normally polls for answers, and after ten minutes switches to a check every ten minutes. With the CLI installed and signed in as the same person, the session can instead run <code>desky relay wait</code> in the background. It exits the moment someone replies or clicks in the thread, so the session carries on at once, with no polling and no scheduled checks.</p>
+        <pre><code>desky relay wait rly_… --org org_…</code></pre>
+        <p>Nothing needs setting up: <code>relay_start</code> hands the session this command, and a session that cannot run it keeps using the MCP <code>wait</code> tool exactly as before.</p>
+      </div>
+    </section>
+
+    <section id="reference" class="section alt" aria-labelledby="reference-title">
+      <div class="wrap narrow">
+        <h2 id="reference-title">Settings and exit codes</h2>
+        <ul>
+          <li><code>DESKY_TOKEN</code>: use this token instead of the stored sign-in.</li>
+          <li><code>DESKY_ORG</code>: the organization (id, slug or name).</li>
+          <li><code>DESKY_API_URL</code>: the API, <code>https://api.desky.work</code> by default.</li>
+          <li><code>DESKY_CONFIG_DIR</code>: where the settings and the sign-in are kept, <code>~/.config/desky</code> by default. The sign-in file is readable by you only.</li>
+        </ul>
+        <p>Exit codes: 0 done, 1 error, 2 wrong usage, 3 not signed in, 4 the API refused, 5 no organization chosen.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <ul>
+        <li><a href="https://app.desky.work">Console</a></li>
+        <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

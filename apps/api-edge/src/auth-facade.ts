@@ -12,6 +12,9 @@ const AUTH_ROUTES: Record<string, string> = {
   "/v1/auth/resolve": "GET",
   "/v1/auth/logout": "POST",
   "/v1/auth/security-events": "GET",
+  // CLI-1: the desky CLI's device sign-in (no session on these two).
+  "/v1/auth/cli/device/start": "POST",
+  "/v1/auth/cli/device/poll": "POST",
 };
 
 const AUTH_MULTI_METHOD_ROUTES: Record<string, Set<string>> = {
@@ -24,6 +27,14 @@ const AUTH_MULTI_METHOD_ROUTES: Record<string, Set<string>> = {
 const OAUTH_PROVIDERS_PATH = "/v1/auth/oauth/providers";
 const OAUTH_START_RE = /^\/v1\/auth\/oauth\/[^/]+\/start$/;
 const OAUTH_CALLBACK_RE = /^\/v1\/auth\/oauth\/[^/]+\/callback$/;
+
+// CLI-1: the console reads and decides a CLI sign-in by its user code
+// (GET, and POST …/approve or …/deny), with the person's session.
+const CLI_DEVICE_CODE_RE = /^\/v1\/auth\/cli\/device\/[A-Za-z]{4}-?[A-Za-z]{4}(\/(approve|deny))?$/;
+
+function isCliDeviceCodeRoute(pathname: string): boolean {
+  return CLI_DEVICE_CODE_RE.test(pathname);
+}
 
 function isOAuthRoute(pathname: string): boolean {
   return (
@@ -45,7 +56,12 @@ const FORWARDED_HEADERS = [
 ];
 
 export function isAuthRoute(pathname: string): boolean {
-  return pathname in AUTH_ROUTES || pathname in AUTH_MULTI_METHOD_ROUTES || isOAuthRoute(pathname);
+  return (
+    pathname in AUTH_ROUTES ||
+    pathname in AUTH_MULTI_METHOD_ROUTES ||
+    isOAuthRoute(pathname) ||
+    isCliDeviceCodeRoute(pathname)
+  );
 }
 
 export async function handleAuthRoute(
@@ -57,12 +73,18 @@ export async function handleAuthRoute(
   const expectedMethod = AUTH_ROUTES[pathname];
   const allowedMethods = AUTH_MULTI_METHOD_ROUTES[pathname];
   const oauth = isOAuthRoute(pathname);
+  const cliDeviceCode = isCliDeviceCodeRoute(pathname);
 
-  if (!expectedMethod && !allowedMethods && !oauth) {
+  if (!expectedMethod && !allowedMethods && !oauth && !cliDeviceCode) {
     return errorResponse("not_found", `Route not found: ${pathname}`, 404, requestId);
   }
 
-  if (oauth) {
+  if (cliDeviceCode) {
+    const wantsDecision = /\/(approve|deny)$/.test(pathname);
+    if (request.method !== (wantsDecision ? "POST" : "GET")) {
+      return errorResponse("unsupported", "Method not allowed", 405, requestId);
+    }
+  } else if (oauth) {
     if (request.method !== "GET") {
       return errorResponse("unsupported", "Method not allowed", 405, requestId);
     }

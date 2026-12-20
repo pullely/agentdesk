@@ -188,3 +188,37 @@ export async function waitForRelays(
   }
   return { open: true, cursor };
 }
+
+/**
+ * CLI-2: the same answers as wait, for the desky CLI (`desky relay wait`),
+ * over REST with the person's own session. A Claude session that can run a
+ * background command waits there instead of polling wait: the command exits
+ * the moment someone answers, so there is no hand-over and no scheduled check.
+ * Events handed out here count as given, exactly as wait's do, so a later wait
+ * over MCP does not repeat them. It never changes the relay's wait state.
+ */
+export async function relayEventsFor(
+  db: SqlExecutor,
+  relay: Relay,
+  args: { cursor: number | null; holdMs: number },
+  opts: { nowMs?: () => number; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<Record<string, unknown>> {
+  const nowMs = opts.nowMs ?? (() => Date.now());
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const repo = createRelaysRepository(db);
+  const after = args.cursor ?? relay.deliveredSeq;
+  const until = nowMs() + Math.max(0, Math.min(args.holdMs, WAIT_HOLD_MS));
+  for (;;) {
+    const events = await repo.eventsAfter([relay.id], after);
+    if (events.length) {
+      const top = Math.max(...events.map((e) => e.seq));
+      if (top > relay.deliveredSeq) await repo.markDelivered(relay.id, top);
+      const now = await repo.getRelayById(relay.id);
+      return { relay: publicRelayId(relay.id), status: now?.status ?? relay.status, events: events.map(publicEvent), cursor: String(top) };
+    }
+    if (nowMs() >= until) break;
+    await sleep(1000);
+  }
+  const now = await repo.getRelayById(relay.id);
+  return { relay: publicRelayId(relay.id), status: now?.status ?? relay.status, events: [], cursor: String(after) };
+}

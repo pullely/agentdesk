@@ -435,5 +435,14 @@ export const manifest: MigrationManifest = {
       description:
         "Agent runs started by a job: source job, the fire id, and timed_out (JB-11)",
     },
+    {
+      id: "480_identity_cli_device_grants",
+      context: "identity",
+      path: "480_identity_cli_device_grants/up.sql",
+      checksum:
+        "14b5d37372e7e08b7e6772cad0d92dc147ffbac5eacd7a52ad4574df3f3cd2fc",
+      description:
+        "Device grants for the desky CLI sign-in: user code, approval, one-time redemption (CLI-1)",
+    },
   ],
 };

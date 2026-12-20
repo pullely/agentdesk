@@ -1,4 +1,5 @@
 import type {
+  CliDeviceRequestResponse,
   LoginCompleteRequest,
   LoginCompleteResponse,
   LoginStartRequest,
@@ -92,6 +93,22 @@ export class AuthClient {
     );
     url.searchParams.set("return_to", returnTo);
     return url.toString();
+  }
+
+  /** GET /v1/auth/cli/device/{userCode} — what a desky CLI sign-in waiting on this code is (CLI-1). */
+  getCliDeviceRequest(userCode: string, opts: RequestOptions = {}): Promise<CliDeviceRequestResponse> {
+    return this.transport.request<CliDeviceRequestResponse>(
+      { method: "GET", path: `/v1/auth/cli/device/${encodeURIComponent(userCode)}` },
+      opts,
+    );
+  }
+
+  /** POST /v1/auth/cli/device/{userCode}/approve|deny — the signed-in person decides a CLI sign-in (CLI-1). */
+  decideCliDeviceRequest(userCode: string, approve: boolean, opts: RequestOptions = {}): Promise<CliDeviceRequestResponse> {
+    return this.transport.request<CliDeviceRequestResponse>(
+      { method: "POST", path: `/v1/auth/cli/device/${encodeURIComponent(userCode)}/${approve ? "approve" : "deny"}` },
+      opts,
+    );
   }
 
   /** GET /v1/auth/session */

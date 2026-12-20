@@ -18,6 +18,7 @@ for (const f of [
   "index.html", "404.html", "styles.css", "robots.txt", "sitemap.xml", "_headers",
   "site.webmanifest", "favicon.svg", "favicon.ico", "favicon-32.png",
   "apple-touch-icon.png", "icon-512.png", "og-image.png",
+  "install.sh", "install.ps1", "cli/index.html",
 ]) {
   if (!existsSync(join(root, f))) fail(`missing public/${f}`);
 }
@@ -38,7 +39,7 @@ for (const [f, w, h] of [
 }
 
 // ---- HTML pages
-const ALLOWED_ORIGINS = ["https://desky.work", "https://app.desky.work", "https://mcp.desky.work"];
+const ALLOWED_ORIGINS = ["https://desky.work", "https://app.desky.work", "https://mcp.desky.work", "https://github.com/pullely/agentdesk"];
 function checkPage(file, { full }) {
   const html = read(file);
   const has = (re, what) => { if (!re.test(html)) fail(`${file}: missing ${what}`); };
@@ -74,7 +75,8 @@ function checkPage(file, { full }) {
     if (url.startsWith("#")) {
       if (!ids.has(url.slice(1))) fail(`${file}: anchor ${url} has no target`);
     } else if (url.startsWith("/")) {
-      const path = url === "/" ? "index.html" : url.slice(1);
+      const bare = url.split("#")[0];
+      const path = bare === "/" ? "index.html" : bare.endsWith("/") ? `${bare.slice(1)}index.html` : bare.slice(1);
       if (!existsSync(join(root, path))) fail(`${file}: ${url} does not exist in public/`);
     } else if (url.startsWith("mailto:")) {
       // fine
@@ -90,10 +92,25 @@ function checkPage(file, { full }) {
 }
 checkPage("index.html", { full: true });
 checkPage("404.html", { full: false });
+checkPage("cli/index.html", { full: false });
+
+// ---- the CLI installers (CLI-1): they fetch release assets by these names
+const installSh = read("install.sh");
+const installPs1 = read("install.ps1");
+if (!/^#!\/bin\/sh/.test(installSh)) fail("install.sh: must start with #!/bin/sh");
+for (const [f, text] of [["install.sh", installSh], ["install.ps1", installPs1]]) {
+  if (!text.includes("pullely/agentdesk")) fail(`${f}: does not download from pullely/agentdesk releases`);
+  if (!text.includes("desky-cli-v")) fail(`${f}: does not know the desky-cli-v<version> tags`);
+}
+if (!/desky-\$\{target\}\.tar\.gz/.test(installSh)) fail("install.sh: archive name changed (desky-<target>.tar.gz)");
+if (!/desky-\$target\.zip/.test(installPs1)) fail("install.ps1: archive name changed (desky-<target>.zip)");
+const home = read("index.html");
+if (!home.includes("curl -fsSL https://desky.work/install.sh | sh")) fail("index.html: missing the install command");
 
 // ---- robots and sitemap
 if (!/Sitemap: https:\/\/desky\.work\/sitemap\.xml/.test(read("robots.txt"))) fail("robots.txt: no Sitemap line");
 if (!/<loc>https:\/\/desky\.work\/<\/loc>/.test(read("sitemap.xml"))) fail("sitemap.xml: no https://desky.work/");
+if (!/<loc>https:\/\/desky\.work\/cli\/<\/loc>/.test(read("sitemap.xml"))) fail("sitemap.xml: no https://desky.work/cli/");
 JSON.parse(read("site.webmanifest"));
 
 // ---- contrast of the colour pairs styles.css uses, light and dark

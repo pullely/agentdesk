@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createSqlExecutor, type D1Binding } from "@saas/db/d1";
-import { createIdentityRepository } from "@saas/db/identity";
+import { createCliDeviceRepository, createIdentityRepository } from "@saas/db/identity";
 import { createMembershipRepository } from "@saas/db/membership";
 import { createProjectsRepository } from "@saas/db/projects";
 import { createMeteringRepository } from "@saas/db/metering";
@@ -741,6 +741,66 @@ describe("420_agent_store_schemas (DS-9)", () => {
     expect(await repo.setSchema(ORG, A, "nope", "{}")).toBeNull();
     await repo.markDeleted(ORG, A, "settings");
     expect(await repo.setSchema(ORG, A, "settings", "{}")).toBeNull();
+    db.close();
+  });
+});
+
+describe("480_identity_cli_device_grants (CLI-1)", () => {
+  const at = new Date("2026-12-20T12:00:00.000Z");
+  const later = new Date("2026-12-20T12:10:00.000Z");
+  const input = (id: string, userCode: string, hash: string) => ({
+    id,
+    deviceCodeHash: hash,
+    userCode,
+    clientName: "desky 0.1.0",
+    clientHost: "laptop",
+    createdAt: at,
+    expiresAt: later,
+  });
+
+  it("decides a pending grant once and redeems an approved grant once", async () => {
+    const db = migratedDatabase();
+    const repo = createCliDeviceRepository(createSqlExecutor(d1Over(db)));
+    const created = await repo.create(input("g1", "BCDFGHJK", "h1"));
+    expect(created.ok && created.value.status).toBe("pending");
+
+    const pending = await repo.getPendingByUserCode("BCDFGHJK");
+    expect(pending.ok && pending.value.id).toBe("g1");
+
+    // Pending cannot be redeemed.
+    expect((await repo.redeem("g1", "s1", at)).ok).toBe(false);
+
+    const approved = await repo.decide("g1", "approved", "u1", at);
+    expect(approved.ok && approved.value.userId).toBe("u1");
+    // A second decision (racing tab, or a deny after approve) loses.
+    expect((await repo.decide("g1", "denied", "u2", at)).ok).toBe(false);
+    // No longer pending, so the code no longer resolves.
+    expect((await repo.getPendingByUserCode("BCDFGHJK")).ok).toBe(false);
+
+    const redeemed = await repo.redeem("g1", "s1", at);
+    expect(redeemed.ok && redeemed.value.status).toBe("redeemed");
+    expect((await repo.redeem("g1", "s2", at)).ok).toBe(false);
+
+    const byHash = await repo.getByDeviceCodeHash("h1");
+    expect(byHash.ok && byHash.value.sessionId).toBe("s1");
+    db.close();
+  });
+
+  it("keeps user codes unique among pending grants only, and drops expired ones", async () => {
+    const db = migratedDatabase();
+    const repo = createCliDeviceRepository(createSqlExecutor(d1Over(db)));
+    expect((await repo.create(input("g1", "BCDFGHJK", "h1"))).ok).toBe(true);
+    const dup = await repo.create(input("g2", "BCDFGHJK", "h2"));
+    expect(!dup.ok && dup.error.kind).toBe("conflict");
+    const dupHash = await repo.create(input("g3", "CDFGHJKL", "h1"));
+    expect(!dupHash.ok && dupHash.error.kind).toBe("conflict");
+
+    await repo.decide("g1", "denied", "u1", at);
+    expect((await repo.create(input("g4", "BCDFGHJK", "h4"))).ok).toBe(true);
+
+    const removed = await repo.deleteExpired(new Date("2026-12-21T00:00:00.000Z"));
+    expect(removed.ok && removed.value).toBe(2);
+    expect(() => db.prepare("INSERT INTO identity_cli_device_grants (id, device_code_hash, user_code, status, created_at, expires_at) VALUES ('x', 'hx', 'AAAA', 'done', 'a', 'b')").run()).toThrow(/CHECK/);
     db.close();
   });
 });

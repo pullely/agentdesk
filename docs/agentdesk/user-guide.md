@@ -267,3 +267,20 @@ A save past a limit is refused with the limit named, such as `limit.job_agent_ru
    - channel: the agent's channel;
    - output: store `digests`, key `{{fire.date}}`.
 5. **Let another system kick the agent.** A **Webhook** trigger and **Run the agent**, with the prompt reading `{{event.body}}`. That text reaches the model marked as untrusted. The caller signs its request with the secret shown when the job was saved.
+
+## 11. The desky CLI
+
+The `desky` command-line client does what the console does, over the same API, from a terminal or a script. The full guide is at [desky.work/cli](https://desky.work/cli/).
+
+**Install**
+- macOS and Linux: `curl -fsSL https://desky.work/install.sh | sh` (installs to `~/.local/bin`).
+- Windows (PowerShell): `irm https://desky.work/install.ps1 | iex`.
+
+**Sign in:** `desky login` shows a code and opens the console's `/cli` page. Check that the code matches and press **Approve**; the CLI gets its own session (30 days) that can do what you can do. Signing in only works from a browser where you are signed in to Desky; if you are not, the console asks you to sign in and then brings you back to the code. `desky logout` ends that session. For CI, use an API key: `DESKY_TOKEN=… desky …` or `echo "$KEY" | desky login --with-token`.
+
+**Use it**
+- `desky org use <org>`, then `desky agent list`, `desky agent publish "<agent>"`, `desky run list`, `desky job list "<agent>"`, `desky store items "<agent>" <store>`, `desky connector list`, `desky api-key list`, `desky audit`.
+- `desky api GET /v1/organizations/{org}/agents` calls any endpoint; `{org}` is the organization in use.
+- `--json` on any command prints JSON for scripts.
+
+**Faster relays for Claude sessions:** `relay_start` returns a `cli_wait` command (`desky relay wait rly_… --org org_…`). A session that can run shell commands in the background, with the CLI signed in as the person who connected it, runs that instead of polling `wait`: it exits the moment someone answers, so there is no hand-over to ten-minute checks. Without the CLI nothing changes: `wait` works as before. Only the person who connected the Claude session can read its relay's answers this way.
