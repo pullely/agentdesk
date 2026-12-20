@@ -55,7 +55,7 @@ esac
 tmp="$(mktemp -d 2>/dev/null || mktemp -d -t desky)"
 trap 'rm -rf "$tmp"' EXIT INT TERM
 
-say "Downloading desky ($VERSION) for $target…"
+say "Downloading desky (${VERSION}) for ${target}..."
 curl -fsSL --retry 3 -o "$tmp/$archive" "$base/$archive" || fail "could not download $base/$archive"
 
 if curl -fsSL --retry 3 -o "$tmp/SHA256SUMS" "$base/SHA256SUMS" 2>/dev/null; then

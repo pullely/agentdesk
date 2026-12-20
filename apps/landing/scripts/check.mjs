@@ -98,6 +98,12 @@ checkPage("cli/index.html", { full: false });
 const installSh = read("install.sh");
 const installPs1 = read("install.ps1");
 if (!/^#!\/bin\/sh/.test(installSh)) fail("install.sh: must start with #!/bin/sh");
+// macOS runs `sh` as bash 3.2, which reads a non-ASCII byte right after a
+// variable as part of its name (`$target…` → "unbound variable" under set -u).
+for (const [f, text] of [["install.sh", installSh], ["install.ps1", installPs1]]) {
+  const bad = [...text].findIndex((c) => c.charCodeAt(0) > 127);
+  if (bad >= 0) fail(`${f}: has a non-ASCII character at offset ${bad}; keep the installers plain ASCII`);
+}
 for (const [f, text] of [["install.sh", installSh], ["install.ps1", installPs1]]) {
   if (!text.includes("pullely/agentdesk")) fail(`${f}: does not download from pullely/agentdesk releases`);
   if (!text.includes("desky-cli-v")) fail(`${f}: does not know the desky-cli-v<version> tags`);
