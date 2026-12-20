@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How to add an AI agent to Slack with MCP tools | Desky</title>
+  <meta name="description" content="Step by step: connect Slack, add remote MCP servers as tools, set each tool to Allow, Ask first or Deny, choose channels, then test and publish an AI agent.">
+  <link rel="canonical" href="https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/">
+  <meta property="og:title" content="How to add an AI agent to Slack with MCP tools | Desky">
+  <meta property="og:description" content="Step by step: connect Slack, add remote MCP servers as tools, set each tool to Allow, Ask first or Deny, choose channels, then test and publish an AI agent.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="How to add an AI agent to Slack with MCP tools | Desky">
+  <meta name="twitter:description" content="Step by step: connect Slack, add remote MCP servers as tools, set each tool to Allow, Ask first or Deny, choose channels, then test and publish an AI agent.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": "https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/#article",
+        "mainEntityOfPage": "https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/",
+        "url": "https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/",
+        "headline": "How to add an AI agent to Slack with MCP tools",
+        "description": "Step by step: connect Slack, add remote MCP servers as tools, set each tool to Allow, Ask first or Deny, choose channels, then test and publish an AI agent.",
+        "image": "https://desky.work/og-image.png",
+        "datePublished": "2026-12-20",
+        "dateModified": "2026-12-20",
+        "inLanguage": "en",
+        "author": {
+          "@id": "https://desky.work/#organization"
+        },
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "isPartOf": {
+          "@id": "https://desky.work/guides/#blog"
+        },
+        "wordCount": 1523
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Guides",
+            "item": "https://desky.work/guides/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "How to add an AI agent to Slack with MCP tools",
+            "item": "https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/"
+          }
+        ],
+        "@id": "https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/#breadcrumb"
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://desky.work/#organization",
+        "name": "Desky",
+        "legalName": "Sourceplane Technologies Private Limited",
+        "url": "https://desky.work/",
+        "logo": "https://desky.work/icon-512.png",
+        "email": "hello@desky.work"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/guides/">Guides</a></li><li><span aria-current="page">How to add an AI agent to Slack with MCP tools</span></li></ol></nav>
+        <h1 id="page-title">How to add an AI agent to Slack with MCP tools</h1>
+        <p class="byline">By the Desky team · <time datetime="2026-12-20">20 December 2026</time></p>
+        <p class="lede">This guide shows how to put an AI agent in your Slack workspace that can use tools from any remote MCP server, with you deciding which tools it may use on its own, which need a person's approval, and which it may never touch. It uses Desky, and takes about fifteen minutes.</p>
+
+        <h2 id="mcp-basics">MCP in two paragraphs</h2>
+        <p>The Model Context Protocol (MCP) is, in Anthropic's words when it introduced it in November 2024, "an open standard for connecting AI assistants to the systems where data lives". In December 2025 Anthropic donated it to the Agentic AI Foundation, a directed fund under the Linux Foundation. Many products now run an MCP server: an address that lists tools an AI model can call, such as "search issues" or "create a page".</p>
+        <p>Under the hood, a client asks a server which tools it has with a <code>tools/list</code> request, and runs one with a <code>tools/call</code> request. Each tool comes with a name, a description written for the model, and a JSON Schema for its inputs. The model reads the descriptions and decides which tool to call; the client, here Desky, decides whether that call is allowed to happen.</p>
+
+        <h2 id="two-directions">Two different things called "Slack and MCP"</h2>
+        <p>Searches for Slack and MCP turn up two ideas that are easy to mix up:</p>
+        <ul>
+          <li><strong>An MCP server for Slack.</strong> Slack runs its own MCP server, which lets AI apps outside Slack "search channels, send messages, and perform other Slack actions through MCP clients". The AI lives elsewhere and reaches into Slack.</li>
+          <li><strong>An agent that lives in Slack and uses MCP tools.</strong> The agent answers in your channels and threads, and calls tools from other systems (your tracker, your docs, your CI) through their MCP servers. This guide is about this one.</li>
+        </ul>
+        <p>Desky does the second, and adds a third piece: every Desky agent is also an MCP server, so you can use the same agent from Claude Code or another MCP client. The last step covers that.</p>
+
+        <h2 id="before">Before you start</h2>
+        <ul>
+          <li>A Slack workspace where you can install apps, or an admin who can approve the install.</li>
+          <li>The address of at least one remote MCP server you want the agent to use, such as Linear's at <code>https://mcp.linear.app/mcp</code> or GitHub's hosted server at <code>https://api.githubcopilot.com/mcp/</code>, and whatever sign-in it needs.</li>
+          <li>A Desky account. Sign in at <a href="https://app.desky.work">app.desky.work</a>. The Free plan includes 300 agent runs a month.</li>
+        </ul>
+
+        <h2 id="step-1">Step 1: Connect Slack</h2>
+        <p>In the console, go to <strong>Connections &rarr; Slack &rarr; Add to Slack</strong>. Slack asks you to allow the shared Desky app in your workspace. You do this once per organization; every agent you build can then answer through that app, each with its own name and icon.</p>
+
+        <h2 id="step-2">Step 2: Add an MCP server as a connector</h2>
+        <p>Go to <strong>Connections &rarr; Connectors</strong> and add the server by URL. Then choose how Desky signs in to it:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Sign-in</th><th scope="col">How it works</th><th scope="col">Use it when</th></tr></thead>
+          <tbody>
+            <tr><td>No sign-in</td><td>Desky calls the server as is.</td><td>Public or internal servers that need no credentials.</td></tr>
+            <tr><td>Bearer token</td><td>Desky sends a token you paste in.</td><td>Servers that take an API key.</td></tr>
+            <tr><td>OAuth: one org account</td><td>You sign in to the provider once. Every agent granted its tools acts with that authorization.</td><td>Shared, read-mostly access is fine for everyone.</td></tr>
+            <tr><td>OAuth: each person's account</td><td>You sign in once so Desky can list the tools. In Slack, each person connects their own account through a private link the first time an agent needs it, and the agent then acts as them.</td><td>Permissions differ by person, or actions should be attributed to whoever asked.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Desky then lists the server's tools. Nothing is granted to any agent yet.</p>
+
+        <h2 id="step-3">Step 3: Create the agent</h2>
+        <p>Go to <strong>Agents &rarr; New agent</strong>. You can start from a template (On-call copilot, Support triage, Docs Q&amp;A, Release notes) or from scratch. Name it, and optionally choose the channel it answers in. The agent opens in its builder.</p>
+        <p>On the <strong>Instructions &amp; model</strong> tab, write what the agent is for. Good instructions are short and specific: what to look at first, what a good answer contains, what never to do. Choose the model: Workers AI by default, or your own OpenAI or Anthropic key. Tokens on your own key do not count toward your plan.</p>
+
+        <h2 id="step-4">Step 4: Grant tools, one setting each</h2>
+        <p>On the <strong>Tools</strong> tab, every tool from every connector gets one of three settings:</p>
+        <ul>
+          <li><strong>Allow</strong>: the agent calls it without asking.</li>
+          <li><strong>Ask first</strong>: the agent pauses and posts Approve and Deny buttons in the Slack thread, showing what it wants to run. Only the person who asked the agent can decide.</li>
+          <li><strong>Deny</strong>: the agent never calls it.</li>
+        </ul>
+        <p>A simple rule works well to start with: allow tools that only read, ask first for tools that write anything other people will see, and deny tools that delete or that you cannot undo. The <a href="/guides/approve-ai-agent-actions-in-slack/">approvals guide</a> goes deeper.</p>
+        <p>Desky also pins each grant to the tool's description. If a server changes a tool's description later, the tool stops being offered to the agent until you grant it again. This matters because the model trusts descriptions: the MCP specification itself says clients must treat tool annotations as untrusted unless they come from trusted servers.</p>
+        <p>Desky's built-in tools, such as web search and the agent's own datastore, are granted on the same tab. The datastore tools are not included when you grant every tool with <code>*</code>; you grant them one by one.</p>
+
+        <h2 id="step-5">Step 5: Choose where it answers</h2>
+        <p>On the <strong>Channels</strong> tab, add the channels the agent answers in and how it is reached in each:</p>
+        <ul>
+          <li><strong>@mentions</strong> in a channel, for a shared team channel.</li>
+          <li><strong>Every message</strong> in a channel, for an intake or requests channel.</li>
+          <li><strong>DMs</strong>, for one-to-one questions.</li>
+          <li><strong><code>/agent &lt;name&gt;</code></strong>, from anywhere.</li>
+        </ul>
+        <p>Each channel runs either the published version or the draft. Point a private test channel at the draft so you can try changes in real Slack before anyone else sees them.</p>
+
+        <h2 id="step-6">Step 6: Test, publish, and roll back if needed</h2>
+        <p>The test chat beside the builder runs the draft. Ask it the questions your team will ask, including ones it should refuse, and check the tool calls it makes. The <strong>Runs</strong> tab records every answer, with each step, tool call and policy decision.</p>
+        <p>When it behaves, press <strong>Publish</strong>. It shows exactly what changes in the instructions, the model and the tools. Publishing freezes that version, grants included. New Slack threads use it at once; a thread already running keeps the version it started on. If something goes wrong, <strong>Versions &rarr; Roll back to this</strong> makes an earlier version live again, and your draft is kept.</p>
+
+        <h2 id="step-7">Step 7 (optional): Give the agent its own Slack app</h2>
+        <p>On the shared app, the agent answers with its own name and icon. If you want a separate @handle, avatar and DMs, use <strong>Channels &rarr; Its own Slack app</strong>. Desky generates a Slack app manifest for the agent (Slack describes manifests as YAML or JSON configuration bundles for apps). You then either paste a Slack app configuration token, which Desky uses once and does not keep, or open Slack with the manifest prefilled and paste the new app's credentials. Slack's configuration tokens expire 12 hours after they are generated, so create one just before you need it. <strong>Remove</strong> returns the agent to the shared app.</p>
+
+        <h2 id="step-8">Step 8 (optional): Use the same agent from Claude Code</h2>
+        <p>Every Desky agent is also an MCP server, at <code>https://mcp.desky.work/mcp</code>. In Claude Code, add it as a remote HTTP server:</p>
+        <pre><code>claude mcp add --transport http desky https://mcp.desky.work/mcp</code></pre>
+        <p>Then run <code>/mcp</code> in Claude Code to sign in. Your browser opens Desky, where you pick the organization and the agents the client may act as. Each capability (reading the agent's mentions and threads, posting as it, asking it, using its tools, reading or changing its datastore) is Off, Allow or Ask first, and a client can never do more than the person who connected it. For headless use, create an API key on the agent's <strong>MCP</strong> tab instead.</p>
+
+        <h2 id="checklist">A short checklist</h2>
+        <ul>
+          <li>Every write tool is on Ask first or Deny, not Allow.</li>
+          <li>Connectors that should act as the asker use OAuth with each person's account.</li>
+          <li>The instructions say what to do when the tools return nothing useful.</li>
+          <li>A test channel runs the draft; real channels run the published version.</li>
+          <li>You have looked at a few runs on the Runs tab before telling the team.</li>
+        </ul>
+        <p>For worked examples, see the <a href="/use-cases/slack-ai-agent-for-customer-support/">support triage agent</a> and the <a href="/use-cases/slack-ai-agent-for-on-call/">on-call copilot</a>.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>MCP's introduction and the quoted description: <a href="https://www.anthropic.com/news/model-context-protocol">Anthropic, "Introducing the Model Context Protocol" (25 November 2024)</a>.</li>
+          <li>MCP's move to the Agentic AI Foundation: <a href="https://www.anthropic.com/news/donating-the-model-context-protocol-and-establishing-of-the-agentic-ai-foundation">Anthropic, "Donating MCP to the Agentic AI Foundation" (9 December 2025)</a>.</li>
+          <li><code>tools/list</code>, <code>tools/call</code> and untrusted tool annotations: <a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools">MCP specification, Tools (2025-11-25)</a>.</li>
+          <li>What Slack's own MCP server does: <a href="https://docs.slack.dev/ai/mcp-server/">Slack developer docs, Slack MCP server overview</a>.</li>
+          <li>App manifests and configuration token expiry: <a href="https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests/">Slack developer docs, configuring apps with app manifests</a>.</li>
+          <li>Adding a remote HTTP server and signing in with <code>/mcp</code>: <a href="https://code.claude.com/docs/en/mcp">Claude Code docs, MCP</a>.</li>
+          <li>Linear's and GitHub's MCP server addresses: <a href="https://linear.app/docs/mcp">Linear docs</a>, <a href="https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md">github/github-mcp-server</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

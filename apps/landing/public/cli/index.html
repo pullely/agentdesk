@@ -7,10 +7,53 @@
   <meta name="description" content="Install the desky command-line client, sign in with your browser, and manage Desky agents, runs, jobs and datastores from your terminal or scripts.">
   <link rel="canonical" href="https://desky.work/cli/">
   <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
   <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/cli/">
+  <meta property="og:title" content="The desky CLI | Desky">
+  <meta property="og:description" content="Install the desky command-line client, sign in with your browser, and manage Desky agents, runs, jobs and datastores from your terminal or scripts.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="The desky CLI | Desky">
+  <meta name="twitter:description" content="Install the desky command-line client, sign in with your browser, and manage Desky agents, runs, jobs and datastores from your terminal or scripts.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://desky.work/cli/#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "The desky CLI",
+            "item": "https://desky.work/cli/"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -25,6 +68,7 @@
         <ul>
           <li><a href="/#features">Features</a></li>
           <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
           <li><a href="/cli/">CLI</a></li>
           <li><a href="https://app.desky.work">Console</a></li>
         </ul>
@@ -139,10 +183,15 @@ desky api POST /v1/organizations/{org}/agents -f name="Support Triage"</code></p
   <footer class="site-footer">
     <div class="wrap bar">
       <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
-      <ul>
-        <li><a href="https://app.desky.work">Console</a></li>
-        <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
-      </ul>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
     </div>
   </footer>
 </body>

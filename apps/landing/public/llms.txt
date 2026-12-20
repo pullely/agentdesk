@@ -1,0 +1,29 @@
+# Desky
+
+> Desky lets a team build AI agents and use them in Slack and from any MCP client. Each agent has its own instructions, model and tools. It answers only where it is put, and does only what it is allowed.
+
+Key facts:
+
+- Agents answer in Slack on @mentions, DMs, every message in a channel, or `/agent <name>`, through the shared Desky app or an agent's own Slack app.
+- Tools come from remote MCP servers added by URL (no sign-in, a bearer token, or OAuth for the organization or for each person). Every tool is Allow, Ask first or Deny; Ask first posts Approve and Deny buttons in Slack.
+- Every agent is also an MCP server at https://mcp.desky.work/mcp, for Claude Code, claude.ai, Cursor and other MCP clients.
+- Each agent has a datastore of versioned JSON items, and jobs that run on a schedule, at a set time, on a signed webhook, on a button press or on a datastore change.
+- Models: Workers AI by default, or the organization's own OpenAI or Anthropic key.
+- The console is at https://app.desky.work. Contact: hello@desky.work.
+
+## Product
+
+- [Desky home page](https://desky.work/): what Desky does, how it works, connecting over MCP, and the CLI.
+- [The desky CLI](https://desky.work/cli/): install, sign in, every command, and `desky relay wait` for Claude sessions.
+
+## Use cases
+
+- [Use cases](https://desky.work/use-cases/): what teams use Desky agents for.
+- [An AI agent for support triage in Slack](https://desky.work/use-cases/slack-ai-agent-for-customer-support/): summaries, urgency, similar issues and draft replies a person sends.
+- [An AI on-call copilot in Slack](https://desky.work/use-cases/slack-ai-agent-for-on-call/): failing runs, logs and recent changes, with evidence, and issues filed only after approval.
+
+## Guides
+
+- [Guides](https://desky.work/guides/): all guides.
+- [How to add an AI agent to Slack with MCP tools](https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/): the full setup, step by step.
+- [Human-in-the-loop approvals for AI agent actions in Slack](https://desky.work/guides/approve-ai-agent-actions-in-slack/): how Ask first works in threads, in scheduled runs and for MCP clients.

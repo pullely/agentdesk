@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Human-in-the-loop approvals for AI agents in Slack | Desky</title>
+  <meta name="description" content="How to make an AI agent ask before it acts: Approve and Deny buttons in Slack threads, approvals for scheduled runs and MCP clients, and what to gate.">
+  <link rel="canonical" href="https://desky.work/guides/approve-ai-agent-actions-in-slack/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/guides/approve-ai-agent-actions-in-slack/">
+  <meta property="og:title" content="Human-in-the-loop approvals for AI agents in Slack | Desky">
+  <meta property="og:description" content="How to make an AI agent ask before it acts: Approve and Deny buttons in Slack threads, approvals for scheduled runs and MCP clients, and what to gate.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Human-in-the-loop approvals for AI agents in Slack | Desky">
+  <meta name="twitter:description" content="How to make an AI agent ask before it acts: Approve and Deny buttons in Slack threads, approvals for scheduled runs and MCP clients, and what to gate.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": "https://desky.work/guides/approve-ai-agent-actions-in-slack/#article",
+        "mainEntityOfPage": "https://desky.work/guides/approve-ai-agent-actions-in-slack/",
+        "url": "https://desky.work/guides/approve-ai-agent-actions-in-slack/",
+        "headline": "Human-in-the-loop approvals for AI agent actions in Slack",
+        "description": "How to make an AI agent ask before it acts: Approve and Deny buttons in Slack threads, approvals for scheduled runs and MCP clients, and what to gate.",
+        "image": "https://desky.work/og-image.png",
+        "datePublished": "2026-12-20",
+        "dateModified": "2026-12-20",
+        "inLanguage": "en",
+        "author": {
+          "@id": "https://desky.work/#organization"
+        },
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "isPartOf": {
+          "@id": "https://desky.work/guides/#blog"
+        },
+        "wordCount": 1231
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Guides",
+            "item": "https://desky.work/guides/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Human-in-the-loop approvals for AI agent actions in Slack",
+            "item": "https://desky.work/guides/approve-ai-agent-actions-in-slack/"
+          }
+        ],
+        "@id": "https://desky.work/guides/approve-ai-agent-actions-in-slack/#breadcrumb"
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://desky.work/#organization",
+        "name": "Desky",
+        "legalName": "Sourceplane Technologies Private Limited",
+        "url": "https://desky.work/",
+        "logo": "https://desky.work/icon-512.png",
+        "email": "hello@desky.work"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/guides/">Guides</a></li><li><span aria-current="page">Human-in-the-loop approvals for AI agent actions in Slack</span></li></ol></nav>
+        <h1 id="page-title">Human-in-the-loop approvals for AI agent actions in Slack</h1>
+        <p class="byline">By the Desky team · <time datetime="2026-12-20">20 December 2026</time></p>
+        <p class="lede">An AI agent that can only read is safe but limited. One that can write is useful but needs a check before it acts. This guide explains how to put a person in the loop for an agent's tool calls, using Slack buttons, and how to decide which calls need one.</p>
+
+        <h2 id="why">Why approvals belong in the protocol, not just the prompt</h2>
+        <p>Telling a model "always ask before you delete anything" in its instructions is a request, not a control. Models follow instructions most of the time, and text the agent reads from a tool, a web page or a message can try to change its mind. A real check sits outside the model, in the software that runs the tool call.</p>
+        <p>The Model Context Protocol says as much. Its specification for tools states that "there SHOULD always be a human in the loop with the ability to deny tool invocations", and that clients should "prompt for user confirmation on sensitive operations" and "show tool inputs to the user before calling the server". In Desky, the client that calls MCP servers is the agent runtime, so that is where the check lives.</p>
+
+        <h2 id="modes">Three settings for every tool</h2>
+        <p>Each tool an agent can see, from a connector or built in, has one setting on the agent's <strong>Tools</strong> tab:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Setting</th><th scope="col">What the agent does</th></tr></thead>
+          <tbody>
+            <tr><td>Allow</td><td>Calls the tool without asking anyone.</td></tr>
+            <tr><td>Ask first</td><td>Pauses, and asks a person to approve this one call.</td></tr>
+            <tr><td>Deny</td><td>Never calls the tool. It answers without it.</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Grants are part of the agent's published version. Publishing freezes them, and a Slack thread keeps the version it started on, so a change you publish mid-conversation does not alter what an agent already running in that thread may do.</p>
+
+        <h2 id="in-a-thread">What an approval looks like in a Slack thread</h2>
+        <p>When someone asks an agent for something and the agent decides to call a tool set to Ask first, this happens:</p>
+        <ol>
+          <li>The agent stops before the call and posts a card in the thread with <strong>Approve</strong> and <strong>Deny</strong> buttons, showing the tool and what it wants to run.</li>
+          <li>The card names who can decide. In a conversation, that is only the person who asked the agent. A colleague passing through the thread cannot approve on their behalf.</li>
+          <li><strong>Approve</strong> runs that one call, and the agent carries on with the result. It does not approve the next call to the same tool.</li>
+          <li><strong>Deny</strong> means the call never runs. The agent is told it was denied and answers without it.</li>
+          <li>If nobody decides within 15 minutes, the request expires and is treated as denied. Later messages in that thread wait until the request is decided or expires.</li>
+        </ol>
+        <p>The card is then updated to show who approved or denied it, or that it expired, so the thread keeps a record. The agent's <strong>Runs</strong> tab keeps the full one: every step, tool call and policy decision of every run.</p>
+
+        <h2 id="unattended">Approvals when no one asked</h2>
+        <p>Agents can also act on their own, through <strong>jobs</strong>: on a schedule, at a set time, when a datastore item changes, when someone presses a button on a message the agent posted, or when another system sends a signed webhook. There is no requester in that case, so the rules change slightly:</p>
+        <ul>
+          <li>The approval card is posted in the run's own thread, or in the agent's management channel if the run is silent.</li>
+          <li>Anyone in that thread or channel may decide.</li>
+          <li>The wait is longer: 60 minutes by default. If nobody decides, the call is denied, the run carries on with the refusal, and the fire is recorded as <strong>Denied</strong>.</li>
+        </ul>
+        <p>An unattended run always acts as the agent, with the agent's own grants, never as the person who created the job. An agent cannot create jobs for itself from a chat.</p>
+
+        <h2 id="mcp-clients">Approvals for MCP clients</h2>
+        <p>Every Desky agent is also an MCP server, so Claude Code, Cursor or another MCP client can act through it. Those clients get their own Ask first, set per capability on the agent's <strong>MCP</strong> tab:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Capability</th><th scope="col">Default</th></tr></thead>
+          <tbody>
+            <tr><td>Read where the agent is present (its mentions, DMs and threads)</td><td>Allow</td></tr>
+            <tr><td>Post as the agent</td><td>Ask first</td></tr>
+            <tr><td>Ask the agent</td><td>Allow</td></tr>
+            <tr><td>Use its tools (under the agent's own grants)</td><td>Allow</td></tr>
+            <tr><td>Read the datastore</td><td>Allow</td></tr>
+            <tr><td>Change the datastore</td><td>Ask first</td></tr>
+            <tr><td>Read jobs</td><td>Allow</td></tr>
+            <tr><td>Change jobs</td><td>Ask first</td></tr>
+            <tr><td>Run jobs now</td><td>Ask first</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>A client's Ask first request waits on the agent's MCP tab under <em>Waiting for you</em>, and only the person who connected that client can approve it. The cards show what matters for each kind of change: a datastore write shows the store, the key and the value; a job change shows the next five times it will fire and the host it will call. Setting a job secret always asks first, and its value is never shown, not even on the card. A client can never do more than the person who connected it, and if that person loses access to the agent, the client loses it at once.</p>
+
+        <h2 id="choosing">Choosing what needs approval</h2>
+        <p>Approvals only work if people read them. Ask for too many and people press Approve without looking; ask for too few and the agent does things nobody checked. A useful way to sort tools is by who could be affected and whether the action can be undone:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">The tool...</th><th scope="col">Examples</th><th scope="col">Start with</th></tr></thead>
+          <tbody>
+            <tr><td>Only reads</td><td>Search issues, read a log, fetch a doc</td><td>Allow</td></tr>
+            <tr><td>Writes something only your team sees, easily undone</td><td>Add a label, save a note to the datastore</td><td>Allow or Ask first</td></tr>
+            <tr><td>Writes something others will see</td><td>Create an issue, post a comment, message a channel</td><td>Ask first</td></tr>
+            <tr><td>Changes a running system</td><td>Re-run a pipeline, roll back a deploy, change a flag</td><td>Ask first, or Deny</td></tr>
+            <tr><td>Deletes, or cannot be undone</td><td>Delete a record, close an account, send to a customer</td><td>Deny</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>Then watch the Runs tab for a week. If a tool on Ask first is approved every time and the calls are dull, consider Allow. If you find yourself denying a tool often, the instructions probably need a line about when to use it, or the tool should be on Deny.</p>
+
+        <h2 id="other-guards">Guards that work alongside approvals</h2>
+        <ul>
+          <li><strong>Pinned tool descriptions.</strong> If an MCP server changes a tool's description, Desky stops offering that tool until you grant it again, so a changed tool cannot slip through under an old Allow.</li>
+          <li><strong>Untrusted content is marked.</strong> Web search results, datastore values and webhook bodies reach the model marked as untrusted content, so text inside them is treated as data, not instructions.</li>
+          <li><strong>Each person's own account.</strong> With a connector set to OAuth with each person's account, the agent acts as whoever asked, so it can never do more in that system than they could.</li>
+          <li><strong>Rate limits for clients.</strong> An MCP client can post as the agent at most 10 times a minute, approvals included, and make at most 120 datastore calls a minute.</li>
+        </ul>
+
+        <h2 id="try-it">Try it</h2>
+        <p>Create an agent in the <a href="https://app.desky.work">console</a>, add a connector, and set one write tool to Ask first. Ask the agent to use it in Slack, and press Deny to see how it carries on without it. The <a href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">step-by-step guide</a> covers the setup, and the <a href="/use-cases/slack-ai-agent-for-on-call/">on-call copilot</a> shows a starter that ships with an Ask first grant.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>The human-in-the-loop requirement and the client security recommendations quoted above: <a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools">MCP specification, Tools (2025-11-25), "User Interaction Model" and "Security Considerations"</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

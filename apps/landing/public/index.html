@@ -29,6 +29,66 @@
   <meta name="twitter:description" content="Build AI agents with their own instructions, model and tools. Use them in Slack and from Claude Code or any MCP client.">
   <meta name="twitter:image" content="https://desky.work/og-image.png">
   <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://desky.work/#organization",
+        "name": "Desky",
+        "legalName": "Sourceplane Technologies Private Limited",
+        "url": "https://desky.work/",
+        "logo": "https://desky.work/icon-512.png",
+        "email": "hello@desky.work"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://desky.work/#website",
+        "url": "https://desky.work/",
+        "name": "Desky",
+        "description": "AI agents for your team, in Slack and over MCP.",
+        "inLanguage": "en",
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://desky.work/#software",
+        "name": "Desky",
+        "url": "https://desky.work/",
+        "applicationCategory": "BusinessApplication",
+        "operatingSystem": "Web",
+        "description": "Build AI agents for your team and use them in Slack and from any MCP client. Each has its own instructions, model and tools, and does only what you allow.",
+        "image": "https://desky.work/og-image.png",
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        },
+        "sameAs": [
+          "https://github.com/pullely/agentdesk"
+        ],
+        "featureList": [
+          "AI agents that answer in Slack: @mentions, DMs, whole channels or /agent",
+          "Tools from any remote MCP server, each set to Allow, Ask first or Deny",
+          "Approve and Deny buttons in Slack before an agent runs a tool",
+          "A datastore of versioned JSON items per agent",
+          "Jobs on a schedule, at a set time, on a signed webhook or on a datastore change",
+          "Every agent is also an MCP server for Claude Code, Cursor and other MCP clients",
+          "Versioned publishing with rollback, and a record of every run"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "name": "Free",
+          "price": "0",
+          "priceCurrency": "USD",
+          "description": "300 agent runs and 1M Workers AI tokens a month.",
+          "url": "https://desky.work/"
+        }
+      }
+    ]
+  }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -45,6 +105,7 @@
           <li><a href="#how">How it works</a></li>
           <li><a href="#mcp">MCP</a></li>
           <li><a href="#cli">CLI</a></li>
+          <li><a href="/guides/">Guides</a></li>
           <li><a href="https://app.desky.work">Console</a></li>
         </ul>
       </nav>
@@ -141,15 +202,55 @@ desky agent list</code></pre>
         <p>Claude sessions that relay over Slack can wait for answers with <code>desky relay wait</code> instead of polling. See <a href="/cli/">the CLI guide</a> for every command.</p>
       </div>
     </section>
+    <section id="learn" class="section" aria-labelledby="learn-title">
+      <div class="wrap">
+        <h2 id="learn-title">Use cases and guides</h2>
+        <ul class="cards">
+          <li class="card">
+            <a class="card-link" href="/use-cases/slack-ai-agent-for-customer-support/">
+              <span class="kicker">Use case</span>
+              <h3>Support triage in Slack</h3>
+              <p>Summarises each request, judges urgency, finds similar issues and drafts a reply for a person to send.</p>
+            </a>
+          </li>
+          <li class="card">
+            <a class="card-link" href="/use-cases/slack-ai-agent-for-on-call/">
+              <span class="kicker">Use case</span>
+              <h3>An on-call copilot in Slack</h3>
+              <p>Reads failing runs, logs and recent changes, quotes its evidence, and files issues only after approval.</p>
+            </a>
+          </li>
+          <li class="card">
+            <a class="card-link" href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">
+              <span class="kicker">Guide</span>
+              <h3>Add an AI agent to Slack with MCP tools</h3>
+              <p>Connect Slack, add remote MCP servers, grant each tool, choose channels, then test and publish.</p>
+            </a>
+          </li>
+          <li class="card">
+            <a class="card-link" href="/guides/approve-ai-agent-actions-in-slack/">
+              <span class="kicker">Guide</span>
+              <h3>Approvals for AI agent actions</h3>
+              <p>Approve and Deny buttons in Slack, approvals for scheduled runs and MCP clients, and which tools to gate.</p>
+            </a>
+          </li>
+        </ul>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
     <div class="wrap bar">
       <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
-      <ul>
-        <li><a href="https://app.desky.work">Console</a></li>
-        <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
-      </ul>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
     </div>
   </footer>
 </body>
