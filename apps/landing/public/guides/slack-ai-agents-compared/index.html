@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slack AI agents compared: four ways to get one | Desky</title>
+  <meta name="description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <link rel="canonical" href="https://desky.work/guides/slack-ai-agents-compared/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/guides/slack-ai-agents-compared/">
+  <meta property="og:title" content="Slack AI agents compared: four ways to get one | Desky">
+  <meta property="og:description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Slack AI agents compared: four ways to get one | Desky">
+  <meta name="twitter:description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": "https://desky.work/guides/slack-ai-agents-compared/#article",
+        "mainEntityOfPage": "https://desky.work/guides/slack-ai-agents-compared/",
+        "url": "https://desky.work/guides/slack-ai-agents-compared/",
+        "headline": "Slack AI agents compared: built-in, ready-made and build your own",
+        "description": "Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.",
+        "image": "https://desky.work/og-image.png",
+        "datePublished": "2026-12-25",
+        "dateModified": "2026-12-25",
+        "inLanguage": "en",
+        "author": {
+          "@id": "https://desky.work/#organization"
+        },
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "isPartOf": {
+          "@id": "https://desky.work/guides/#blog"
+        },
+        "wordCount": 1740
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Guides",
+            "item": "https://desky.work/guides/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Slack AI agents compared: built-in, ready-made and build your own",
+            "item": "https://desky.work/guides/slack-ai-agents-compared/"
+          }
+        ],
+        "@id": "https://desky.work/guides/slack-ai-agents-compared/#breadcrumb"
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://desky.work/#organization",
+        "name": "Desky",
+        "legalName": "Sourceplane Technologies Private Limited",
+        "url": "https://desky.work/",
+        "logo": "https://desky.work/icon-512.png",
+        "email": "hello@desky.work"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/guides/">Guides</a></li><li><span aria-current="page">Slack AI agents compared: built-in, ready-made and build your own</span></li></ol></nav>
+        <h1 id="page-title">Slack AI agents compared: built-in, ready-made and build your own</h1>
+        <p class="byline">By the Desky team · <time datetime="2026-12-25">25 December 2026</time></p>
+        <p class="lede">There are four ways to get an AI agent into Slack: use Slack's own Slackbot, buy a ready-made agent, build one on Slack's developer tools, or use a builder where you set up your own agents. This guide compares one of each on setup, tools, approvals and price.</p>
+        <div class="note"><p>We make Desky, one of the four. Each section says when another option is the better choice. Facts about the others come from their own pages, linked under Sources and checked December 25, 2026.</p></div>
+
+        <h2 id="short-answer">The short answer</h2>
+        <ul>
+          <li><strong>Slackbot</strong> if you already pay for Slack's Business+ or Enterprise+ plan and want a personal assistant that knows your Slack.</li>
+          <li><strong>A ready-made agent, such as Viktor</strong>, if you want one agent for many jobs, with a large catalogue of integrations.</li>
+          <li><strong>Your own app on Slack's Bolt framework</strong> if you have engineers to build and run it, and need behaviour nobody sells.</li>
+          <li><strong>Desky</strong> if you want several narrow agents, each with its own instructions, tools and channels, and a person to approve what they write.</li>
+        </ul>
+
+        <h2 id="comparison">Side by side</h2>
+        <div class="table-scroll">
+        <table class="wide">
+          <thead><tr><th scope="col"></th><th scope="col">Slackbot</th><th scope="col">Viktor</th><th scope="col">Custom, on Bolt</th><th scope="col">Desky</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">What it is</th><td>Slack's built-in assistant</td><td>One ready-made agent</td><td>An app you write</td><td>A builder for your own agents</td></tr>
+            <tr><th scope="row">Setup</th><td>On by default where the plan includes it. Install the apps it should use; members connect their accounts</td><td>A workspace admin adds it to Slack, picks channels and connects tools</td><td>Write, host and maintain an app. Slack provides a CLI and a sample agent</td><td>Connect Slack, add MCP servers, write instructions, publish</td></tr>
+            <tr><th scope="row">Tools</th><td>Slack itself, web search if an admin turns it on, and installed apps that have an MCP server</td><td>A catalogue of 9,800+ tools by its own count, plus REST APIs and remote MCP servers</td><td>Whatever you code</td><td>Any remote MCP server by URL, and a few built-in tools</td></tr>
+            <tr><th scope="row">Approval before it acts</th><td>Each person chooses, per app or per tool: Always allow, Needs approval or Blocked</td><td>Per tool: Off, Run automatically or Ask for confirmation. Approve and Reject buttons in Slack</td><td>Yours to build</td><td>Per tool: Allow, Ask first or Deny. Approve and Deny buttons in the thread, for the person who asked</td></tr>
+            <tr><th scope="row">Price</th><td>Part of Slack. Business+ is $15 per user a month billed yearly, or $18 monthly</td><td>Free credits to start, then from $100 a month for the workspace</td><td>No licence fee for Bolt. You pay for the model, hosting and your time</td><td>Free plan with 300 agent runs a month. No public price page for paid plans yet</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <h2 id="slackbot">Built in: Slackbot</h2>
+        <p>Slackbot is now an AI assistant. It searches what you can already see in Slack, summarises, drafts, creates files and runs scheduled tasks. Through MCP it can also act in other apps you install, such as Linear, Figma or Box. Members connect their own accounts first.</p>
+        <p><strong>Approvals.</strong> When Slackbot wants to use a tool from another app, the person can choose Allow once, Always allow or Deny. They can change the setting for each app or tool later. An organization-wide rule is a different matter: Slack says admins can manage access to MCP servers and tools on Enterprise Grid and Enterprise+, and not on Pro, Business+ or Enterprise Select.</p>
+        <p><strong>Price.</strong> There is no separate charge on Business+, but there is a limit: 15 messages to Slackbot per member each week. Enterprise+ has no weekly limit, and its price is not published. Free and Pro workspaces get a trial or preview only.</p>
+        <p><strong>Choose it</strong> when each person wants their own assistant and you are on one of those plans anyway. It starts with everything you can see in Slack, with nothing to set up. <strong>Look elsewhere</strong> if you need more than the weekly limit, or an agent with instructions of its own for a team channel.</p>
+
+        <h2 id="viktor">Ready-made: Viktor</h2>
+        <p>Several companies sell a finished agent for Slack. We picked Viktor as the example because its documentation and prices are public. You mention it in a channel or send it a message, and it works through the accounts you have connected. It also runs in Microsoft Teams.</p>
+        <p><strong>Approvals.</strong> Every tool on a connected account is Off, Run automatically or Ask for confirmation. When approval is needed, Viktor posts a card with Approve and Reject buttons, and the card then shows who decided. A card for a single tool can also offer "Always approve this tool". Some actions of its own, such as joining a channel or changing workspace settings, always need approval.</p>
+        <p><strong>Price.</strong> The Team plan is listed at $100 a month for 40,000 credits, shared by the whole workspace with no charge per seat. Credits follow the work done. Viktor's own examples put a quick task at 100 to 300 credits and a complex workflow at 500 to 1,500. New workspaces start with up to $100 in free credits.</p>
+        <p><strong>Choose it</strong> when you want broad reach on day one and do not want to design agents, or when part of your company works in Teams. <strong>Look elsewhere</strong> if you would rather run small agents that each hold only a few tools, or if credits that vary with the work make budgeting hard.</p>
+
+        <h2 id="custom">Build your own: Bolt</h2>
+        <p>Bolt is Slack's open-source framework for apps, in JavaScript and Python among others. Slack's agent features sit on top of it: suggested prompts, a status while the agent works, and replies that stream in. The quickstart creates a sample IT support agent and has versions for the Claude Agent SDK, the OpenAI Agents SDK and Pydantic AI. You bring the model key.</p>
+        <p><strong>Approvals.</strong> Slack gives you the buttons, not the policy. Its governance guide recommends an approval step before an agent creates, sends or deletes anything, and confirmation for each new capability at first. You have to build that: store the waiting call, check who pressed the button, and expire old requests.</p>
+        <p><strong>Price.</strong> Bolt for JavaScript is MIT licensed. The costs are the model, somewhere to run the app, and engineering time, which does not end at launch. Slack notes that some AI features need a paid Slack plan, and offers a free developer sandbox to build in.</p>
+        <p><strong>Choose it</strong> when the agent is part of your product, must run on your own infrastructure, or needs logic no tool offers. <strong>Look elsewhere</strong> if the job is a common one and nobody wants to be on call for the bot.</p>
+
+        <h2 id="desky">A builder: Desky</h2>
+        <p>In Desky you create as many agents as you have jobs for. Each has instructions, a model (Workers AI by default, or your own OpenAI or Anthropic key), a list of tools and the channels it answers in. People reach it with an @mention, a DM or <code>/agent</code>, or it can read every message in a channel you choose. There is a draft and a published version, so you can change one without disturbing the team.</p>
+        <p><strong>Tools.</strong> You add remote MCP servers by URL, and grant tools to each agent. There is no large catalogue of ready connections: if a system has no remote MCP server, a Desky agent cannot reach it. Each agent is also an MCP server, so Claude Code, Cursor and other clients can use it. Viktor has an MCP server too, so this is not unique to us. <a href="/guides/slack-mcp-server-or-slack-ai-agent/">Slack MCP server or Slack AI agent</a> explains when that matters.</p>
+        <p><strong>Approvals.</strong> A tool set to Ask first stops the agent and shows the call in the thread. In a conversation, only the person who asked the agent can approve, an approval covers only what its card shows, and an unanswered request expires after 15 minutes. For a scheduled run, where nobody asked, anyone in the thread may decide. The <a href="/guides/approve-ai-agent-actions-in-slack/">approvals guide</a> has the full rules.</p>
+        <p><strong>Price.</strong> The Free plan includes 300 agent runs and 1 million Workers AI tokens a month; tokens on your own model key do not count. Pro includes 5,000 runs and Business 50,000. We do not have a public price page for those yet, so this guide gives no figure for them. You can ask at <a href="mailto:hello@desky.work">hello@desky.work</a>.</p>
+        <p><strong>Choose it</strong> when you want a separate agent for each job, limited to the tools that job needs. <strong>Look elsewhere</strong> if you want a personal assistant that searches all of Slack, need Microsoft Teams, or depend on systems without an MCP server.</p>
+
+        <h2 id="questions-to-ask">Four questions to ask of any of them</h2>
+        <ol>
+          <li><strong>Whose account does it use?</strong> A shared account can show someone data they could not open themselves. An agent that acts as each person cannot go beyond what they may do.</li>
+          <li><strong>Who can approve?</strong> The person who asked, anyone in the channel, or an admin? The right answer depends on the action. Nobody should approve their own access request.</li>
+          <li><strong>What happens when it is wrong?</strong> Look for a record of each run and an easy way to take a tool away.</li>
+          <li><strong>What does a busy month cost?</strong> Per seat, per credit and per run grow in different ways. Price your heaviest month, not a demo.</li>
+        </ol>
+
+        <h2 id="start">Where to start with Desky</h2>
+        <p>These pages show an agent for one job, with instructions and tool settings: <a href="/use-cases/slack-ai-agent-for-customer-support/">support triage</a>, <a href="/use-cases/slack-ai-agent-for-on-call/">an on-call copilot</a> and <a href="/use-cases/slack-ai-agent-for-it-help-desk/">an IT help desk</a>. For the setup itself, follow <a href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">how to add an AI agent to Slack with MCP tools</a>.</p>
+
+        <h2 id="faq">Common questions</h2>
+        <h3>Can I use more than one?</h3>
+        <p>Yes. They are separate apps in the same workspace. A common split is Slackbot for each person's own questions, and a dedicated agent in the channels where a team handles requests.</p>
+        <h3>Do I need a paid Slack plan?</h3>
+        <p>For Slackbot beyond a trial, yes: Business+ or Enterprise+. Slack's help pages say third-party agents can be used on every plan, while its pricing page lists AI assistant apps from Pro up, so check with your own workspace first.</p>
+        <h3>Which one costs least to try?</h3>
+        <p>If you are already on Business+ or Enterprise+, Slackbot costs nothing more. Otherwise Viktor starts with free credits and Desky has a Free plan, so you can put one real job through either before paying.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>Slackbot: <a href="https://slack.com/pricing">Slack pricing</a>, <a href="https://slack.com/help/articles/53579676130195-Slackbot-limits-and-credit-usage">message limits</a>, <a href="https://slack.com/help/articles/202026038-How-to-use-Slackbot">what it can do</a>, <a href="https://slack.com/help/articles/52414744085139-Connect-Slackbot-to-other-apps-with-MCP">connecting apps and admin controls</a>, <a href="https://slack.com/help/articles/52462803708819-Use-Slackbot-to-work-with-other-apps-from-Slack">approval settings</a>, and <a href="https://docs.slack.dev/ai/slackbot-mcp-client/">what it asks before a tool call</a>.</li>
+          <li>Agents on Slack plans: <a href="https://slack.com/help/articles/33076000248851-Work-with-AI-agents-in-Slack">Slack help, Work with AI agents in Slack</a>.</li>
+          <li>Viktor: <a href="https://viktor.com/pricing">pricing</a>, <a href="https://viktor.com/docs/add-viktor-to-slack">adding it to Slack</a>, <a href="https://viktor.com/docs/integration-permissions">integration permissions</a>, <a href="https://viktor.com/docs/approvals">approvals</a>, <a href="https://viktor.com/docs/custom-integrations">custom integrations</a>, and <a href="https://viktor.com/docs/mcp-server">its MCP server</a>.</li>
+          <li>Building your own: Slack's <a href="https://docs.slack.dev/ai/agent-quickstart/">agent quickstart</a>, <a href="https://docs.slack.dev/ai/developing-agents/">developing an agent</a> and <a href="https://docs.slack.dev/ai/agent-governance/">governance guide</a>, and <a href="https://github.com/slackapi/bolt-js/">Bolt for JavaScript</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
