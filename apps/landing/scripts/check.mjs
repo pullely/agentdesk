@@ -46,7 +46,7 @@ const ALLOWED_ORIGINS = ["https://desky.work", "https://app.desky.work", "https:
 // The guides cite their sources. A plain <a> link (never an asset) may go to
 // these sites, the primary sources the guides quote.
 const CITED_ORIGINS = [
-  "https://modelcontextprotocol.io", "https://www.anthropic.com", "https://docs.slack.dev",
+  "https://modelcontextprotocol.io", "https://www.anthropic.com", "https://docs.slack.dev", "https://slack.com",
   "https://code.claude.com", "https://linear.app", "https://github.com/github/github-mcp-server",
 ];
 // Every HTML page in public/, as a path (cli/index.html).

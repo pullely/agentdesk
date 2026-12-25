@@ -26,7 +26,7 @@
   </url>
   <url>
     <loc>https://desky.work/guides/</loc>
-    <lastmod>2026-12-20</lastmod>
+    <lastmod>2026-12-25</lastmod>
   </url>
   <url>
     <loc>https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/</loc>
@@ -35,5 +35,9 @@
   <url>
     <loc>https://desky.work/guides/approve-ai-agent-actions-in-slack/</loc>
     <lastmod>2026-12-20</lastmod>
+  </url>
+  <url>
+    <loc>https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/</loc>
+    <lastmod>2026-12-25</lastmod>
   </url>
 </urlset>

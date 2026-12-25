@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Slack MCP server or AI agent: which do you need? | Desky</title>
+  <meta name="description" content="An MCP server lets AI apps like Claude reach into Slack. An agent answers inside Slack. When to use each, whose permissions apply, and how they fit together.">
+  <link rel="canonical" href="https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="stylesheet" href="/styles.css">
+
+  <meta property="og:type" content="article">
+  <meta property="og:site_name" content="Desky">
+  <meta property="og:url" content="https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/">
+  <meta property="og:title" content="Slack MCP server or AI agent: which do you need? | Desky">
+  <meta property="og:description" content="An MCP server lets AI apps like Claude reach into Slack. An agent answers inside Slack. When to use each, whose permissions apply, and how they fit together.">
+  <meta property="og:image" content="https://desky.work/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Slack MCP server or AI agent: which do you need? | Desky">
+  <meta name="twitter:description" content="An MCP server lets AI apps like Claude reach into Slack. An agent answers inside Slack. When to use each, whose permissions apply, and how they fit together.">
+  <meta name="twitter:image" content="https://desky.work/og-image.png">
+  <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BlogPosting",
+        "@id": "https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/#article",
+        "mainEntityOfPage": "https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/",
+        "url": "https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/",
+        "headline": "Slack MCP server or Slack AI agent: which one do you need?",
+        "description": "An MCP server lets AI apps like Claude reach into Slack. An agent answers inside Slack. When to use each, whose permissions apply, and how they fit together.",
+        "image": "https://desky.work/og-image.png",
+        "datePublished": "2026-12-25",
+        "dateModified": "2026-12-25",
+        "inLanguage": "en",
+        "author": {
+          "@id": "https://desky.work/#organization"
+        },
+        "publisher": {
+          "@id": "https://desky.work/#organization"
+        },
+        "about": {
+          "@id": "https://desky.work/#software"
+        },
+        "isPartOf": {
+          "@id": "https://desky.work/guides/#blog"
+        },
+        "wordCount": 1599
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Desky",
+            "item": "https://desky.work/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Guides",
+            "item": "https://desky.work/guides/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "Slack MCP server or Slack AI agent: which one do you need?",
+            "item": "https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/"
+          }
+        ],
+        "@id": "https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/#breadcrumb"
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://desky.work/#organization",
+        "name": "Desky",
+        "legalName": "Sourceplane Technologies Private Limited",
+        "url": "https://desky.work/",
+        "logo": "https://desky.work/icon-512.png",
+        "email": "hello@desky.work"
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <a class="brand" href="/" aria-label="Desky home">
+        <img src="/favicon.svg" alt="" width="28" height="28">
+        <span>Desky</span>
+      </a>
+      <nav aria-label="Main">
+        <ul>
+          <li><a href="/#features">Features</a></li>
+          <li><a href="/#mcp">MCP</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <article class="section article" aria-labelledby="page-title">
+      <div class="wrap narrow">
+        <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/guides/">Guides</a></li><li><span aria-current="page">Slack MCP server or Slack AI agent: which one do you need?</span></li></ol></nav>
+        <h1 id="page-title">Slack MCP server or Slack AI agent: which one do you need?</h1>
+        <p class="byline">By the Desky team · <time datetime="2026-12-25">25 December 2026</time></p>
+        <p class="lede">If you work in an AI app outside Slack, such as Claude or Cursor, and want it to search channels or send messages for you, you need an MCP server for Slack. If your team should ask a question in a channel and get the answer there, you need an AI agent in Slack.</p>
+        <p>Many teams end up with both. This guide shows what each one does, whose permissions it uses, where the data goes, and how the two fit together. Desky is our product, so its section says what it does not do as well. Facts about Slack were checked December 25, 2026.</p>
+
+        <h2 id="difference">The difference</h2>
+        <p>An MCP server is a set of tools with an address. It does nothing until an AI app calls it. An agent is the part that reads a request, decides what to do and calls tools. So the real question is where the AI should sit.</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col"></th><th scope="col">Slack's MCP server</th><th scope="col">An AI agent in Slack</th></tr></thead>
+          <tbody>
+            <tr><td>You type in</td><td>Claude, Cursor or another AI app</td><td>A Slack channel, thread or DM</td></tr>
+            <tr><td>Who sees the answer</td><td>You, unless you have it post</td><td>Everyone in the channel or thread</td></tr>
+            <tr><td>Slack is</td><td>The thing being read and written</td><td>The place people ask</td></tr>
+            <tr><td>Acts in Slack as</td><td>The person who signed in</td><td>An app, with its own name</td></tr>
+            <tr><td>Set up by</td><td>Each person, once an admin has approved the AI app</td><td>One person, for the whole team</td></tr>
+            <tr><td>Reaches other systems</td><td>No, only Slack. The AI app connects to those separately</td><td>Yes, through the tools you give it</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <h2 id="slack-mcp-server">What Slack's own MCP server offers</h2>
+        <p>Slack runs an official MCP server at <code>https://mcp.slack.com/mcp</code>. Slack's docs list tools to:</p>
+        <ul>
+          <li>search messages, files, people and channels;</li>
+          <li>read channels and threads, and send, schedule or draft messages;</li>
+          <li>add reactions and pins, and create conversations;</li>
+          <li>create and update canvases, lists and to-dos, and upload files;</li>
+          <li>look up Salesforce records, for people who have connected Salesforce to Slack.</li>
+        </ul>
+        <p>You rarely need to build anything to use it. Slack's help page names partner apps that already connect, including Claude, ChatGPT, Cursor, Notion and Perplexity. In Claude Code, for example, Slack documents <code>claude plugin install slack</code> followed by a sign-in to your workspace.</p>
+        <p>Three limits matter if you want to connect a client of your own:</p>
+        <ul>
+          <li>The client must be backed by a registered Slack app. Slack allows only apps in its Marketplace and internal apps; an unlisted app cannot use the server.</li>
+          <li>It does not support Dynamic Client Registration, the step that lets an MCP client introduce itself to a server it has never met. Pasting the address into an unknown client is not enough.</li>
+          <li>Workspace admins can approve and manage the apps that connect.</li>
+        </ul>
+
+        <h2 id="agent">What an AI agent in Slack does</h2>
+        <p>An agent in Slack is an app people can mention or message. It has instructions, a model and some tools. Someone writes "@Triage has anyone reported this before?", the agent searches the tracker, and the answer lands in the thread where the rest of the team can read it, correct it or carry on.</p>
+        <p>That shared thread is the main reason to choose one. Colleagues who have never set up an AI app can use it, everyone gets the same instructions, and one person maintains them.</p>
+        <p>There are several ways to get one: Slack's own Slackbot, a ready-made product, a custom app, or a builder such as Desky.</p>
+
+        <h2 id="permissions">Whose permissions, and where the data goes</h2>
+        <h3>With Slack's MCP server</h3>
+        <p>The connection uses a Slack user token. Slack describes these tokens as having the same access to the workspace as the person, and says that writing with one looks as if that person did it. So a message your AI app sends through the server comes from you, and a search can cover what you can see, within the scopes you agreed to. Those scopes can include private channels and DMs.</p>
+        <p>What the tools return goes to the AI app you connected, and to the model it uses. That app's terms and settings apply from there. It is also the app, not Slack's server, that decides whether to ask you before a tool runs. The MCP specification says there should always be a person who can refuse a tool call, so check how your app handles sending.</p>
+        <h3>With an agent in Slack</h3>
+        <p>An agent uses a bot token, which Slack ties to the app and not to a person. It gets the scopes the app was installed with. The messages it handles go from Slack to the agent's service, then to its model and any tools it calls.</p>
+        <p>Here the risk is different. An agent in a busy channel can be asked for something by anyone there, so what matters is which tools it holds, whose account those tools use, and who must say yes before it writes.</p>
+
+        <h2 id="when">When to use each</h2>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">You want to</th><th scope="col">Use</th><th scope="col">Why</th></tr></thead>
+          <tbody>
+            <tr><td>Have Claude find the thread where a decision was made while you write</td><td>Slack's MCP server</td><td>You are already in the AI app, and the search uses your own access.</td></tr>
+            <tr><td>Let a coding tool read a bug report from a channel</td><td>Slack's MCP server</td><td>The work happens in the editor. Slack is a source.</td></tr>
+            <tr><td>Draft or schedule your own Slack messages from an AI app</td><td>Slack's MCP server</td><td>The messages should come from you.</td></tr>
+            <tr><td>Answer the same questions from many colleagues</td><td>An agent in Slack</td><td>One set of instructions, and nothing for each person to install.</td></tr>
+            <tr><td>Turn channel messages into tickets</td><td>An agent in Slack</td><td>It can listen in the channel, and a person can check the ticket in the thread.</td></tr>
+            <tr><td>Post a summary every weekday morning</td><td>An agent in Slack</td><td>It needs to run when nobody has an AI app open.</td></tr>
+            <tr><td>Let a long coding session ask the team a question</td><td>An agent that is also an MCP server</td><td>The session posts through the agent and reads the reply.</td></tr>
+          </tbody>
+        </table>
+        </div>
+
+        <h2 id="together">Do they work together?</h2>
+        <p>Yes, because they point in opposite directions. Someone can use Slack's MCP server from Claude in the morning and ask an agent in a channel in the afternoon. Neither needs the other.</p>
+        <p>MCP also turns up on the agent's side. An agent in Slack can be a <em>client</em> of other MCP servers, which is how it reaches your tracker or your docs. Slack's own Slackbot works this way too: Slack documents both a Slack MCP server, for AI apps reaching in, and a Slackbot MCP client, for Slackbot reaching out.</p>
+
+        <h2 id="desky">Where Desky fits</h2>
+        <p>Desky is the second kind: you build agents that answer in Slack and use tools from the remote MCP servers you add. Each agent is also an MCP server itself, at <code>https://mcp.desky.work/mcp</code>. That endpoint is easy to confuse with Slack's, so here is what each one lets an AI app do:</p>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">From your AI app</th><th scope="col">Slack's MCP server</th><th scope="col">Desky's MCP endpoint</th></tr></thead>
+          <tbody>
+            <tr><td>Search the workspace</td><td>Yes</td><td>No</td></tr>
+            <tr><td>Read messages</td><td>Channels and threads you can see</td><td>Only where the agent is present: its mentions, DMs and threads, and channels it watches</td></tr>
+            <tr><td>Post</td><td>As you</td><td>As the agent, only in channels it is in, with a "via" line naming your client. Ask first by default</td></tr>
+            <tr><td>Canvases, lists, files</td><td>Yes</td><td>No</td></tr>
+            <tr><td>Ask the agent a question</td><td>No</td><td>Yes, with its own instructions, model and tools</td></tr>
+            <tr><td>Use the agent's other tools</td><td>No</td><td>Yes, under the same grants it has in Slack</td></tr>
+          </tbody>
+        </table>
+        </div>
+        <p>So Desky's endpoint does not replace Slack's MCP server. If you want an AI app to search all of Slack as you, use Slack's. If you want it to use an agent your team already works with, and to post under that agent's name, use Desky's.</p>
+        <p>On the Slack side, every tool a Desky agent has is set to Allow, Ask first or Deny. A tool on Ask first pauses the agent and posts Approve and Deny buttons in the thread, and in a conversation only the person who asked can press them. The <a href="/guides/approve-ai-agent-actions-in-slack/">approvals guide</a> covers the details. To set an agent up, follow <a href="/guides/add-an-ai-agent-to-slack-with-mcp-tools/">how to add an AI agent to Slack with MCP tools</a>.</p>
+
+        <h2 id="faq">Common questions</h2>
+        <h3>Is Slack's MCP server an AI agent?</h3>
+        <p>No. It has no model and makes no decisions. It offers tools, and the AI app you connect decides when to call them.</p>
+        <h3>Can the MCP server answer my colleagues in a channel?</h3>
+        <p>Not by itself. It does not watch channels or start work. An AI app connected to it can send a reply when you ask it to, and that reply comes from you.</p>
+        <h3>Can I add Slack's MCP server to a Desky agent as a connector?</h3>
+        <p>Not with Desky's OAuth sign-in. Desky registers itself with a server using Dynamic Client Registration, and Slack's server does not support that. An agent does not need it to work in Slack: it answers through the Desky app.</p>
+        <h3>Which one is safer?</h3>
+        <p>Neither by nature. With the MCP server, look at what your AI app may do without asking, because it acts as you. With an agent, look at its tools and at who can reach it. In both cases start with reading only, and add writing one tool at a time.</p>
+
+        <h2 id="sources">Sources</h2>
+        <ul class="sources">
+          <li>Slack's MCP server, its tools, scopes and app rules: <a href="https://docs.slack.dev/ai/slack-mcp-server/">Slack developer docs, Slack MCP server</a>.</li>
+          <li>Partner apps that connect to it: <a href="https://slack.com/help/articles/48855576908307-Guide-to-MCP-in-Slack">Slack help, Guide to MCP in Slack</a>.</li>
+          <li>Setting it up in Claude: <a href="https://docs.slack.dev/ai/slack-mcp-server/connect-to-claude/">Slack developer docs, Connect to Claude</a>.</li>
+          <li>User tokens and bot tokens: <a href="https://docs.slack.dev/authentication/tokens/">Slack developer docs, Tokens</a>.</li>
+          <li>The two roles MCP plays in Slack: <a href="https://docs.slack.dev/ai/mcp-overview/">Slack developer docs, MCP overview</a>.</li>
+          <li>A person able to refuse tool calls: <a href="https://modelcontextprotocol.io/specification/2025-11-25/server/tools">MCP specification, Tools (2025-11-25)</a>.</li>
+        </ul>
+      </div>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap bar">
+      <p>&copy; 2026 Sourceplane Technologies Private Limited</p>
+      <nav aria-label="Footer">
+        <ul>
+          <li><a href="/use-cases/">Use cases</a></li>
+          <li><a href="/guides/">Guides</a></li>
+          <li><a href="/cli/">CLI</a></li>
+          <li><a href="https://app.desky.work">Console</a></li>
+          <li><a href="mailto:hello@desky.work">hello@desky.work</a></li>
+        </ul>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
