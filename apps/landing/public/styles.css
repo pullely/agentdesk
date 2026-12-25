@@ -133,6 +133,8 @@ nav a:hover { color: var(--text); }
 .article th, .article td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--border); }
 .article th { font-weight: 600; }
 .table-scroll { overflow-x: auto; }
+/* A comparison of several columns scrolls sideways on a phone, not squeezed. */
+.table-scroll table.wide { min-width: 700px; }
 .note { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 0 0 20px; }
 .note p:last-child { margin-bottom: 0; }
 .sources { font-size: 0.95rem; color: var(--muted); }

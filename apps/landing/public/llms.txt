@@ -29,3 +29,4 @@ Key facts:
 - [How to add an AI agent to Slack with MCP tools](https://desky.work/guides/add-an-ai-agent-to-slack-with-mcp-tools/): the full setup, step by step.
 - [Human-in-the-loop approvals for AI agent actions in Slack](https://desky.work/guides/approve-ai-agent-actions-in-slack/): how Ask first works in threads, in scheduled runs and for MCP clients.
 - [Slack MCP server or Slack AI agent: which one do you need?](https://desky.work/guides/slack-mcp-server-or-slack-ai-agent/): what each one does, permissions and data flow, and when to use which.
+- [Slack AI agents compared: built-in, ready-made and build your own](https://desky.work/guides/slack-ai-agents-compared/): Slackbot, Viktor, a custom build on Bolt, and Desky, on setup, tools, approvals and price.
