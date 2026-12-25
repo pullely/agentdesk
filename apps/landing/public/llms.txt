@@ -21,6 +21,7 @@ Key facts:
 - [Use cases](https://desky.work/use-cases/): what teams use Desky agents for.
 - [An AI agent for support triage in Slack](https://desky.work/use-cases/slack-ai-agent-for-customer-support/): summaries, urgency, similar issues and draft replies a person sends.
 - [An AI on-call copilot in Slack](https://desky.work/use-cases/slack-ai-agent-for-on-call/): failing runs, logs and recent changes, with evidence, and issues filed only after approval.
+- [An AI agent for your IT help desk in Slack](https://desky.work/use-cases/slack-ai-agent-for-it-help-desk/): common questions, access requests and tickets for a company's own staff, with starting instructions.
 
 ## Guides
 
