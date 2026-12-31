@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Slack AI agents compared: four ways to get one | Desky</title>
-  <meta name="description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <title>Slack AI agents compared: Claude, ChatGPT and more | Desky</title>
+  <meta name="description" content="Slackbot, Claude, ChatGPT, Viktor, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With sources.">
   <link rel="canonical" href="https://desky.work/guides/slack-ai-agents-compared/">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -18,15 +18,15 @@
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="Desky">
   <meta property="og:url" content="https://desky.work/guides/slack-ai-agents-compared/">
-  <meta property="og:title" content="Slack AI agents compared: four ways to get one | Desky">
-  <meta property="og:description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <meta property="og:title" content="Slack AI agents compared: Claude, ChatGPT and more | Desky">
+  <meta property="og:description" content="Slackbot, Claude, ChatGPT, Viktor, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With sources.">
   <meta property="og:image" content="https://desky.work/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Slack AI agents compared: four ways to get one | Desky">
-  <meta name="twitter:description" content="Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.">
+  <meta name="twitter:title" content="Slack AI agents compared: Claude, ChatGPT and more | Desky">
+  <meta name="twitter:description" content="Slackbot, Claude, ChatGPT, Viktor, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With sources.">
   <meta name="twitter:image" content="https://desky.work/og-image.png">
   <meta name="twitter:image:alt" content="The Desky logo and the line: AI agents for your team, in Slack and over MCP.">
   <script type="application/ld+json">
@@ -39,10 +39,10 @@
         "mainEntityOfPage": "https://desky.work/guides/slack-ai-agents-compared/",
         "url": "https://desky.work/guides/slack-ai-agents-compared/",
         "headline": "Slack AI agents compared: built-in, ready-made and build your own",
-        "description": "Slackbot, a ready-made agent, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With links to every source.",
+        "description": "Slackbot, Claude, ChatGPT, Viktor, a custom build on Bolt, and Desky, compared on setup, tools, approvals before they act, and price. With sources.",
         "image": "https://desky.work/og-image.png",
         "datePublished": "2026-12-25",
-        "dateModified": "2026-12-25",
+        "dateModified": "2026-12-31",
         "inLanguage": "en",
         "author": {
           "@id": "https://desky.work/#organization"
@@ -56,7 +56,7 @@
         "isPartOf": {
           "@id": "https://desky.work/guides/#blog"
         },
-        "wordCount": 1740
+        "wordCount": 2600
       },
       {
         "@type": "BreadcrumbList",
@@ -121,28 +121,29 @@
       <div class="wrap narrow">
         <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Desky</a></li><li><a href="/guides/">Guides</a></li><li><span aria-current="page">Slack AI agents compared: built-in, ready-made and build your own</span></li></ol></nav>
         <h1 id="page-title">Slack AI agents compared: built-in, ready-made and build your own</h1>
-        <p class="byline">By the Desky team · <time datetime="2026-12-25">25 December 2026</time></p>
-        <p class="lede">There are four ways to get an AI agent into Slack: use Slack's own Slackbot, buy a ready-made agent, build one on Slack's developer tools, or use a builder where you set up your own agents. This guide compares one of each on setup, tools, approvals and price.</p>
-        <div class="note"><p>We make Desky, one of the four. Each section says when another option is the better choice. Facts about the others come from their own pages, linked under Sources and checked December 25, 2026.</p></div>
+        <p class="byline">By the Desky team · <time datetime="2026-12-25">25 December 2026</time> · Updated <time datetime="2026-12-31">31 December 2026</time></p>
+        <p class="lede">There are four ways to get an AI agent into Slack: use Slack's own Slackbot, buy a ready-made agent, build one on Slack's developer tools, or use a builder where you set up your own agents. This guide compares six of them on setup, tools, approvals and price, Claude and ChatGPT included.</p>
+        <div class="note"><p>We make Desky, one of the six. Each section says when another option is the better choice. Facts about the others come from their own pages, linked under Sources. Claude and ChatGPT were checked December 31, 2026, apart from one OpenAI page read in a November copy, and the rest December 25.</p></div>
 
         <h2 id="short-answer">The short answer</h2>
         <ul>
           <li><strong>Slackbot</strong> if you already pay for Slack's Business+ or Enterprise+ plan and want a personal assistant that knows your Slack.</li>
+          <li><strong>Claude or ChatGPT</strong> if your company already pays for a business plan of one of them, and wants that same assistant to answer in channels.</li>
           <li><strong>A ready-made agent, such as Viktor</strong>, if you want one agent for many jobs, with a large catalogue of integrations.</li>
           <li><strong>Your own app on Slack's Bolt framework</strong> if you have engineers to build and run it, and need behaviour nobody sells.</li>
           <li><strong>Desky</strong> if you want several narrow agents, each with its own instructions, tools and channels, and a person to approve what they write.</li>
         </ul>
 
         <h2 id="comparison">Side by side</h2>
-        <div class="table-scroll">
-        <table class="wide">
-          <thead><tr><th scope="col"></th><th scope="col">Slackbot</th><th scope="col">Viktor</th><th scope="col">Custom, on Bolt</th><th scope="col">Desky</th></tr></thead>
+        <div class="table-scroll" role="region" aria-label="Slack AI agents side by side" tabindex="0">
+        <table class="wide wider">
+          <thead><tr><th scope="col"></th><th scope="col">Slackbot</th><th scope="col">Claude</th><th scope="col">ChatGPT</th><th scope="col">Viktor</th><th scope="col">Custom, on Bolt</th><th scope="col">Desky</th></tr></thead>
           <tbody>
-            <tr><th scope="row">What it is</th><td>Slack's built-in assistant</td><td>One ready-made agent</td><td>An app you write</td><td>A builder for your own agents</td></tr>
-            <tr><th scope="row">Setup</th><td>On by default where the plan includes it. Install the apps it should use; members connect their accounts</td><td>A workspace admin adds it to Slack, picks channels and connects tools</td><td>Write, host and maintain an app. Slack provides a CLI and a sample agent</td><td>Connect Slack, add MCP servers, write instructions, publish</td></tr>
-            <tr><th scope="row">Tools</th><td>Slack itself, web search if an admin turns it on, and installed apps that have an MCP server</td><td>A catalogue of 9,800+ tools by its own count, plus REST APIs and remote MCP servers</td><td>Whatever you code</td><td>Any remote MCP server by URL, and a few built-in tools</td></tr>
-            <tr><th scope="row">Approval before it acts</th><td>Each person chooses, per app or per tool: Always allow, Needs approval or Blocked</td><td>Per tool: Off, Run automatically or Ask for confirmation. Approve and Reject buttons in Slack</td><td>Yours to build</td><td>Per tool: Allow, Ask first or Deny. Approve and Deny buttons in the thread, for the person who asked</td></tr>
-            <tr><th scope="row">Price</th><td>Part of Slack. Business+ is $15 per user a month billed yearly, or $18 monthly</td><td>Free credits to start, then from $100 a month for the workspace</td><td>No licence fee for Bolt. You pay for the model, hosting and your time</td><td>Free plan with 300 agent runs a month. No public price page for paid plans yet</td></tr>
+            <tr><th scope="row">What it is</th><td>Slack's built-in assistant</td><td>Anthropic's assistant, as @Claude in channels</td><td>OpenAI's assistant, as @ChatGPT in channels</td><td>One ready-made agent</td><td>An app you write</td><td>A builder for your own agents</td></tr>
+            <tr><th scope="row">Setup</th><td>On by default where the plan includes it. Install the apps it should use; members connect their accounts</td><td>A Claude organization Owner and a Slack admin pair the workspace, then connect tools</td><td>A ChatGPT admin connects Slack in the admin console, and a Slack admin approves the app</td><td>A workspace admin adds it to Slack, picks channels and connects tools</td><td>Write, host and maintain an app. Slack provides a CLI and a sample agent</td><td>Connect Slack, add MCP servers, write instructions, publish</td></tr>
+            <tr><th scope="row">Tools</th><td>Slack itself, web search if an admin turns it on, and installed apps that have an MCP server</td><td>Services an admin connects with accounts of Claude's own, and remote MCP servers. For your own requests, your own Claude connectors too</td><td>Plugins and connections an admin chooses, run by a service account. Your own apps too, if you allow it</td><td>A catalogue of 9,800+ tools by its own count, plus REST APIs and remote MCP servers</td><td>Whatever you code</td><td>Any remote MCP server by URL, and a few built-in tools</td></tr>
+            <tr><th scope="row">Approval before it acts</th><td>Each person chooses, per app or per tool: Always allow, Needs approval or Blocked</td><td>Asks before it uses your own connectors, and before each use of a tool an Owner set to Always ask. For Claude's own accounts we found no approval step; admins limit what each can do</td><td>OpenAI's product page says it asks for approval before acting in connected tools</td><td>Per tool: Off, Run automatically or Ask for confirmation. Approve and Reject buttons in Slack</td><td>Yours to build</td><td>Per tool: Allow, Ask first or Deny. Approve and Deny buttons in the thread, for the person who asked</td></tr>
+            <tr><th scope="row">Price</th><td>Part of Slack. Business+ is $15 per user a month billed yearly, or $18 monthly</td><td>Needs a Team plan, from $20 a seat a month billed yearly, 2 seats or more, or Enterprise. Work in channels is charged by usage on top</td><td>Needs a Business plan, from $20 a user a month billed yearly, or Enterprise or Edu. The workspace also needs credits, which its work draws on</td><td>Free credits to start, then from $100 a month for the workspace</td><td>No licence fee for Bolt. You pay for the model, hosting and your time</td><td>Free plan with 300 agent runs a month. No public price page for paid plans yet</td></tr>
           </tbody>
         </table>
         </div>
@@ -153,8 +154,22 @@
         <p><strong>Price.</strong> There is no separate charge on Business+, but there is a limit: 15 messages to Slackbot per member each week. Enterprise+ has no weekly limit, and its price is not published. Free and Pro workspaces get a trial or preview only.</p>
         <p><strong>Choose it</strong> when each person wants their own assistant and you are on one of those plans anyway. It starts with everything you can see in Slack, with nothing to set up. <strong>Look elsewhere</strong> if you need more than the weekly limit, or an agent with instructions of its own for a team channel.</p>
 
+        <h2 id="claude">Ready-made: Claude in Slack</h2>
+        <p>Claude in Slack now means Claude Tag, which replaced the earlier Claude app in August 2026. You mention @Claude in a channel, and it works in the thread, where anyone can add to the request. It keeps notes for each channel, and it can run tasks on a schedule.</p>
+        <p><strong>Setup.</strong> An Owner of your Claude organization runs it, with a Slack workspace admin. They pair the two, choose channels, and set a monthly spend limit. For tools beyond Slack, Anthropic suggests giving Claude an account of its own in each one, so that its work shows under its own name. That takes longer than a sign-in, and is easier to audit.</p>
+        <p><strong>Approvals.</strong> The first time a request needs one of your own Claude connectors, it asks you: Allow, Allow with review, or Don't allow. With review, you see each result before the channel does. After an Allow, it doesn't ask about each tool it uses, unless an Owner has set that tool to Always ask. Tools that an admin connected with Claude's own accounts work differently. We found no approval step for them in the documentation. An admin narrows the account instead, for example to read-only.</p>
+        <p><strong>Price.</strong> It comes with the Team and Enterprise plans, not with Free, Pro, Max or Ultra. The people who tag it don't need a seat, because work in channels draws on credits the organization buys. Anthropic publishes no typical cost per task, so set the spend limit low at first.</p>
+        <p><strong>Choose it over Desky</strong> when you already have a Claude Team or Enterprise plan, want one capable assistant for many jobs, or need code work that ends in a pull request. <strong>Look elsewhere</strong> if you want a person to approve each write to a shared tool, or an agent that runs on another company's model.</p>
+
+        <h2 id="chatgpt">Ready-made: ChatGPT in Slack</h2>
+        <p>@ChatGPT answers in the Slack channels where your admin has enabled it, and in Microsoft Teams. It runs on a service account and not on yours, so it doesn't see your private channels, your files or your ChatGPT history. At launch it keeps no memory between conversations. It doesn't answer guests, or work in channels shared with other companies.</p>
+        <p><strong>Setup.</strong> A ChatGPT workspace admin connects Slack and creates the assistant, and a Slack admin approves the app. The admin can limit it to selected channels. Company tools are added as plugins, each through an account you choose.</p>
+        <p><strong>Approvals.</strong> OpenAI's product page, in a copy from November 2026, says @ChatGPT asks for your approval before it takes action in connected tools. If a request needs an app from your own account, it asks for that separately, and Slack may offer to remember the answer for a week. Try it with one harmless change first, to see who is asked and what the request shows.</p>
+        <p><strong>Price.</strong> You need a Business, Enterprise or Edu plan. Teammates without a licence may be able to use it too, depending on your settings. The workspace also needs credits: work done by the service account is charged to it, and admins can set a cap. The pages we read don't say what a typical task costs.</p>
+        <p><strong>Choose it over Desky</strong> when your company runs on ChatGPT already, or works in Slack and Teams both. <strong>Look elsewhere</strong> if you need answers in channels shared with customers, or several agents that each hold only a few tools.</p>
+
         <h2 id="viktor">Ready-made: Viktor</h2>
-        <p>Several companies sell a finished agent for Slack. We picked Viktor as the example because its documentation and prices are public. You mention it in a channel or send it a message, and it works through the accounts you have connected. It also runs in Microsoft Teams.</p>
+        <p>Several companies sell a finished agent for Slack. We picked Viktor as the independent example because its documentation and prices are public. You mention it in a channel or send it a message, and it works through the accounts you have connected. It also runs in Microsoft Teams.</p>
         <p><strong>Approvals.</strong> Every tool on a connected account is Off, Run automatically or Ask for confirmation. When approval is needed, Viktor posts a card with Approve and Reject buttons, and the card then shows who decided. A card for a single tool can also offer "Always approve this tool". Some actions of its own, such as joining a channel or changing workspace settings, always need approval.</p>
         <p><strong>Price.</strong> The Team plan is listed at $100 a month for 40,000 credits, shared by the whole workspace with no charge per seat. Credits follow the work done. Viktor's own examples put a quick task at 100 to 300 credits and a complex workflow at 500 to 1,500. New workspaces start with up to $100 in free credits.</p>
         <p><strong>Choose it</strong> when you want broad reach on day one and do not want to design agents, or when part of your company works in Teams. <strong>Look elsewhere</strong> if you would rather run small agents that each hold only a few tools, or if credits that vary with the work make budgeting hard.</p>
@@ -186,6 +201,8 @@
         <h2 id="faq">Common questions</h2>
         <h3>Can I use more than one?</h3>
         <p>Yes. They are separate apps in the same workspace. A common split is Slackbot for each person's own questions, and a dedicated agent in the channels where a team handles requests.</p>
+        <h3>Can I use Claude or ChatGPT in Slack for free?</h3>
+        <p>Not in channels. Both need a paid business plan: Team or Enterprise for Claude, and Business, Enterprise or Edu for ChatGPT.</p>
         <h3>Do I need a paid Slack plan?</h3>
         <p>For Slackbot beyond a trial, yes: Business+ or Enterprise+. Slack's help pages say third-party agents can be used on every plan, while its pricing page lists AI assistant apps from Pro up, so check with your own workspace first.</p>
         <h3>Which one costs least to try?</h3>
@@ -195,6 +212,8 @@
         <ul class="sources">
           <li>Slackbot: <a href="https://slack.com/pricing">Slack pricing</a>, <a href="https://slack.com/help/articles/53579676130195-Slackbot-limits-and-credit-usage">message limits</a>, <a href="https://slack.com/help/articles/202026038-How-to-use-Slackbot">what it can do</a>, <a href="https://slack.com/help/articles/52414744085139-Connect-Slackbot-to-other-apps-with-MCP">connecting apps and admin controls</a>, <a href="https://slack.com/help/articles/52462803708819-Use-Slackbot-to-work-with-other-apps-from-Slack">approval settings</a>, and <a href="https://docs.slack.dev/ai/slackbot-mcp-client/">what it asks before a tool call</a>.</li>
           <li>Agents on Slack plans: <a href="https://slack.com/help/articles/33076000248851-Work-with-AI-agents-in-Slack">Slack help, Work with AI agents in Slack</a>.</li>
+          <li>Claude: <a href="https://support.claude.com/en/articles/15594475-what-is-claude-tag">what Claude Tag is</a>, <a href="https://claude.com/docs/claude-tag/admins/setup-overview">setup</a>, <a href="https://claude.com/docs/claude-tag/concepts/how-it-works">how it works</a>, <a href="https://claude.com/docs/claude-tag/admins/add-connections">connecting tools</a>, <a href="https://claude.com/docs/claude-tag/concepts/personal-connectors">personal connectors and approvals</a>, <a href="https://claude.com/docs/claude-tag/admins/set-spend-limit">billing</a> and <a href="https://claude.com/pricing">plan prices</a>. Slack's help page, <a href="https://slack.com/help/articles/53532192117267-Use-Claude-in-Slack">Use Claude in Slack</a>, notes the change to Claude Tag.</li>
+          <li>ChatGPT: <a href="https://help.openai.com/en/articles/20001537-using-chatgpt-in-slack-and-microsoft-teams">using it in Slack</a>, <a href="https://help.openai.com/en/articles/20001538-setting-up-and-managing-chatgpt-in-slack-and-microsoft-teams">setup and management</a>, <a href="https://chatgpt.com/features/chatgpt-in-slack-and-teams/">approvals and plans</a> and <a href="https://openai.com/business/pricing/">Business prices</a>.</li>
           <li>Viktor: <a href="https://viktor.com/pricing">pricing</a>, <a href="https://viktor.com/docs/add-viktor-to-slack">adding it to Slack</a>, <a href="https://viktor.com/docs/integration-permissions">integration permissions</a>, <a href="https://viktor.com/docs/approvals">approvals</a>, <a href="https://viktor.com/docs/custom-integrations">custom integrations</a>, and <a href="https://viktor.com/docs/mcp-server">its MCP server</a>.</li>
           <li>Building your own: Slack's <a href="https://docs.slack.dev/ai/agent-quickstart/">agent quickstart</a>, <a href="https://docs.slack.dev/ai/developing-agents/">developing an agent</a> and <a href="https://docs.slack.dev/ai/agent-governance/">governance guide</a>, and <a href="https://github.com/slackapi/bolt-js/">Bolt for JavaScript</a>.</li>
         </ul>
