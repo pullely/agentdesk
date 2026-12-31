@@ -1,9 +1,10 @@
 import { untrusted } from "@saas/agent-core/prompt";
 import { normalizeOnly, normalizeOptions, promptBlocks, promptExpiry, PromptInputError, PROMPT_MAX_MINUTES } from "@saas/agent-core/prompts";
-import { createPromptsRepository, type AgentMcpRepository, type AgentPrompt, type AgentsRepository, type McpCapability, type McpClient } from "@saas/db/agents";
+import { createPromptsRepository, createRelaysRepository, type AgentMcpRepository, type AgentPrompt, type AgentsRepository, type McpCapability, type McpClient } from "@saas/db/agents";
 import { createSqlExecutor, type SqlExecutor } from "@saas/db/d1";
 import { parsePublicId, toPublicId } from "@saas/worker-kit";
 import type { Env } from "./env.js";
+import { RELAY_ASKER } from "./relays.js";
 import { slackCall, voiceFor } from "./slack.js";
 import { isMcpStoreTool, runStoreTool } from "./store.js";
 import { isWatchTool, runWatchTool } from "./watches.js";
@@ -283,11 +284,18 @@ export const promptAsker = (client: McpClient) => `mcp:${client.id}`;
 const publicAnswer = (p: AgentPrompt) =>
   p.status === "answered" ? { status: "answered", answer: { label: p.answerLabel, value: p.answerValue }, answered_by: p.answeredBy, answered_at: p.answeredAt } : { status: p.status === "open" && Date.parse(p.expiresAt) <= Date.now() ? "expired" : p.status };
 
-/** A question this connection posted, or null — never another connection's. */
+/**
+ * A question this connection posted, or null — never another connection's. A
+ * relay's question (relay_ask) is asked by the relay, so it is this
+ * connection's when the relay is (open or ended).
+ */
 async function ownPrompt(db: SqlExecutor, orgId: string, client: McpClient, id: unknown): Promise<AgentPrompt | null> {
   const uuid = typeof id === "string" ? parsePublicId(id, "mpr") : null;
   const p = uuid ? await createPromptsRepository(db).getPrompt(uuid) : null;
-  return p && p.orgId === orgId && p.askedBy === promptAsker(client) ? p : null;
+  if (!p || p.orgId !== orgId) return null;
+  if (p.askedBy === promptAsker(client)) return p;
+  if (!p.askedBy.startsWith(RELAY_ASKER)) return null;
+  return (await createRelaysRepository(db).getRelay(orgId, client.id, p.askedBy.slice(RELAY_ASKER.length))) ? p : null;
 }
 
 /** prompt_status: the answer, waiting up to 25 s for a click (MCP has no push here). */
@@ -309,7 +317,7 @@ export async function promptStatus(db: SqlExecutor, orgId: string, client: McpCl
 export async function promptCancel(env: Env, db: SqlExecutor, repo: AgentsRepository, orgId: string, client: McpClient, args: Record<string, unknown>): Promise<unknown> {
   const p = await ownPrompt(db, orgId, client, args.id);
   if (!p) throw new ToolError("No such question for this connection.");
-  const cancelled = await createPromptsRepository(db).cancelPrompt(orgId, p.id, promptAsker(client));
+  const cancelled = await createPromptsRepository(db).cancelPrompt(orgId, p.id, p.askedBy);
   if (!cancelled) return { id: toPublicId("mpr", p.id), ...publicAnswer(p), note: "It was no longer open." };
   if (p.messageTs) {
     const voice = await voiceFor(env, repo, orgId, p.projectId, p.teamId);

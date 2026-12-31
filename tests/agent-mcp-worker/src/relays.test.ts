@@ -178,6 +178,34 @@ describe("SR-5: relays", () => {
     }
   });
 
+  it("prompt_status and prompt_cancel work on this connection's relay questions, never another's", async () => {
+    const t = await setup();
+    try {
+      const key = await t.connect("Claude");
+      const other = await t.connect("Other");
+      const started = await t.call(key, "relay_start", { channel: "C1", title: "Deploy" });
+      const ask = async (question: string) => (await t.call(key, "relay_ask", { relay: started.value.relay, question, buttons: ["Approve", "Skip"] })).value.prompt as string;
+      const first = await ask("Post v1?");
+      expect((await t.call(key, "prompt_status", { id: first, wait_seconds: 0 })).value).toMatchObject({ id: first, status: "open" });
+      await t.click((t.db.prepare("SELECT id FROM agent_prompts WHERE question = 'Post v1?'").get() as { id: string }).id, 0);
+      const answered = { id: first, status: "answered", answer: { label: "Approve" }, answered_by: "UPERSON" };
+      expect((await t.call(key, "prompt_status", { id: first, wait_seconds: 0 })).value).toMatchObject(answered);
+
+      const second = await ask("Post v2?");
+      for (const tool of ["prompt_status", "prompt_cancel"]) {
+        expect((await t.call(other, tool, { id: second, wait_seconds: 0 })).value).toBe("No such question for this connection.");
+      }
+      expect((await t.call(key, "prompt_cancel", { id: second })).value).toMatchObject({ id: second, status: "cancelled" });
+      expect((await t.call(key, "prompt_status", { id: second, wait_seconds: 0 })).value).toMatchObject({ status: "cancelled" });
+
+      // The answer can still be read after the relay ended.
+      await t.call(key, "relay_end", { relay: started.value.relay, summary: "Done." });
+      expect((await t.call(key, "prompt_status", { id: first, wait_seconds: 0 })).value).toMatchObject(answered);
+    } finally {
+      t.restore();
+    }
+  });
+
   it("ending posts the summary, withdraws open questions, marks the header and refuses later posts", async () => {
     const t = await setup();
     try {
