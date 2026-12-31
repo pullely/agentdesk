@@ -48,7 +48,8 @@ const ALLOWED_ORIGINS = ["https://desky.work", "https://app.desky.work", "https:
 const CITED_ORIGINS = [
   "https://modelcontextprotocol.io", "https://www.anthropic.com", "https://docs.slack.dev", "https://slack.com",
   "https://code.claude.com", "https://linear.app", "https://github.com/github/github-mcp-server",
-  "https://viktor.com", "https://github.com/slackapi",
+  "https://viktor.com", "https://github.com/slackapi", "https://claude.com", "https://support.claude.com",
+  "https://help.openai.com", "https://openai.com", "https://chatgpt.com",
 ];
 // Every HTML page in public/, as a path (cli/index.html).
 const walk = (dir) => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((e) => {
