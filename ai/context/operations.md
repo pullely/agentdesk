@@ -161,6 +161,7 @@ stands in:
 |---|---|
 | `intent.yaml` | `BASE_DOMAIN`, and `CONSOLE_CUSTOM_DOMAIN` per environment (`stage.`/`prod.` + the domain) — what `infra/terraform/cloudflare-domain` attaches once it is wired |
 | `apps/api-edge/wrangler.template.jsonc` | `CONSOLE_CUSTOM_DOMAIN` — the console origin CORS allows beside the workers.dev one |
+| `apps/web-console-next/wrangler.jsonc` | `CONSOLE_CUSTOM_HOSTS` — which environment each console domain serves, so the console signs people in to that one |
 | `apps/identity-worker/wrangler.template.jsonc` | `OAUTH_ALLOWED_CONSOLE_ORIGINS` — the custom console origin, listed beside the workers.dev one, so sign-in works meanwhile |
 | `apps/notifications-worker/wrangler.template.jsonc` | `EMAIL_FROM_ADDRESS` (`no-reply@mail.<domain>`) — mail from the placeholder does not deliver until a real, verified domain replaces it |
 | `apps/billing-worker/wrangler.template.jsonc` | `POLAR_SUCCESS_URL` — where a checkout returns |
