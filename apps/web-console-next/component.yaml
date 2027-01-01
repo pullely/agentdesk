@@ -119,9 +119,10 @@ spec:
     workersDevSubdomain: openproduct
 
     # No environmentBuildVar (saas-console-artifact CA2): the console learns its
-    # environment at runtime — CONSOLE_DEPLOY_ENV if set, else the `-<env>` its
-    # workers.dev host carries — so the build is the same for every environment
-    # and a build made anywhere can be deployed to any of them.
+    # environment at runtime — CONSOLE_DEPLOY_ENV if set, else the one
+    # CONSOLE_CUSTOM_HOSTS (wrangler.jsonc) gives its custom domain, else the
+    # `-<env>` its workers.dev host carries — so the build is the same for every
+    # environment and a build made anywhere can be deployed to any of them.
 
     installCommand: pnpm install --frozen-lockfile
     # saas-console-artifact CA4: with a console-artifact.pin.json (written by

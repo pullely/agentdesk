@@ -63,13 +63,37 @@ export const RUNTIME_KEYS: Record<keyof AppConfig, string> = {
 export const DEPLOY_ENVIRONMENTS = ["stage", "prod"] as const;
 
 /**
- * The environment a request's host names, by the Worker naming every console
- * deploy follows (`<worker>-<env>.<subdomain>.workers.dev`): the first label's
- * last `-` segment, when that is a known environment. A custom domain names
- * none, and its deploy sets CONSOLE_DEPLOY_ENV instead.
+ * The Worker var that says which environment each custom domain serves, as
+ * `<host>=<env>` pairs separated by commas. One wrangler.jsonc deploys every
+ * environment, so the console is told all of them and picks by its own host.
  */
-export function environmentFromHost(host: string | null | undefined): string | undefined {
-  const label = (host ?? "").toLowerCase().split(":")[0]!.split(".")[0]!;
+export const CUSTOM_HOSTS_KEY = "CONSOLE_CUSTOM_HOSTS";
+
+/** Parse CONSOLE_CUSTOM_HOSTS. A pair that names no known environment is skipped. */
+export function parseCustomHosts(value: string | undefined): Map<string, string> {
+  const hosts = new Map<string, string>();
+  for (const pair of (value ?? "").split(",")) {
+    const [host, env] = pair.split("=").map((part) => part.trim().toLowerCase());
+    if (host && env && (DEPLOY_ENVIRONMENTS as readonly string[]).includes(env)) hosts.set(host, env);
+  }
+  return hosts;
+}
+
+/**
+ * The environment a request's host names: the one `customHosts` gives for it,
+ * else by the Worker naming every console deploy follows
+ * (`<worker>-<env>.<subdomain>.workers.dev`), the first label's last `-`
+ * segment when that is a known environment. Any other host names none, and the
+ * console then offers every target, the first of which is stage.
+ */
+export function environmentFromHost(
+  host: string | null | undefined,
+  customHosts: ReadonlyMap<string, string> = new Map(),
+): string | undefined {
+  const name = (host ?? "").toLowerCase().split(":")[0]!;
+  const custom = customHosts.get(name);
+  if (custom) return custom;
+  const label = name.split(".")[0]!;
   const suffix = label.slice(label.lastIndexOf("-") + 1);
   return label.includes("-") && (DEPLOY_ENVIRONMENTS as readonly string[]).includes(suffix) ? suffix : undefined;
 }
@@ -97,7 +121,7 @@ export function resolveAppConfig(
     apiWorkerPrefix: pick("apiWorkerPrefix") ?? defaults.apiWorkerPrefix,
     storagePrefix: pick("storagePrefix") ?? defaults.storagePrefix,
     salesEmail: pick("salesEmail") ?? defaults.salesEmail,
-    deployEnv: pick("deployEnv") ?? defaults.deployEnv ?? environmentFromHost(host),
+    deployEnv: pick("deployEnv") ?? defaults.deployEnv ?? environmentFromHost(host, parseCustomHosts(env[CUSTOM_HOSTS_KEY])),
   };
 }
 
@@ -116,17 +140,19 @@ export function rememberRequestHost(host: string | null): void {
 /**
  * The config in force. On the server it is resolved from the request's
  * environment (and the host the layout recorded) on every call, so a server
- * component never depends on the root layout having rendered first. In the
- * browser it is what <Providers> installed from the layout's resolution.
+ * component never depends on the root layout having rendered first. Client
+ * components render on the server in a bundle with its own copy of this module,
+ * which never hears the host: there the environment comes from what <Providers>
+ * installed. In the browser everything does.
  */
 export function appConfig(): AppConfig {
   if (typeof window === "undefined" && typeof process !== "undefined") {
-    return resolveAppConfig(process.env, DEFAULT_APP_CONFIG, serverHost);
+    return resolveAppConfig(process.env, current, serverHost);
   }
   return current;
 }
 
-/** Install the resolved config in the browser. Idempotent; called by <Providers> on render. */
+/** Install the resolved config. Idempotent; called by <Providers> on render, on the server and in the browser. */
 export function setAppConfig(config: AppConfig): void {
   current = config;
 }

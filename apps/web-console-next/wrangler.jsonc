@@ -16,6 +16,10 @@
     "CONSOLE_WORKERS_DEV_SUBDOMAIN": "openproduct",
     "CONSOLE_API_WORKER_PREFIX": "agentdesk-api-edge",
     "CONSOLE_STORAGE_PREFIX": "agentdesk.next",
-    "CONSOLE_SALES_EMAIL": "sales@sourceplane.ai"
+    "CONSOLE_SALES_EMAIL": "sales@sourceplane.ai",
+    // Which environment each custom domain serves. These are the
+    // CONSOLE_CUSTOM_DOMAIN values of intent.yaml; without them the console on
+    // a custom domain is not locked and a first visit is pointed at stage.
+    "CONSOLE_CUSTOM_HOSTS": "app.desky.work=prod,stage.desky.work=stage"
   }
 }

@@ -4,6 +4,7 @@ import {
   apiEdgeWorkersDevUrl,
   consoleTitle,
   environmentFromHost,
+  parseCustomHosts,
   resolveAppConfig,
   type AppConfig,
 } from "@web-console-next/lib/app-config";
@@ -95,5 +96,39 @@ describe("environmentFromHost", () => {
     expect(resolveAppConfig({}, { ...unbuilt, deployEnv: "stage" }, host).deployEnv).toBe("stage");
     expect(isLocked(resolveAppConfig({}, unbuilt, host))).toBe(true);
     expect(isLocked(resolveAppConfig({}, unbuilt, "console.acme.dev"))).toBe(false);
+  });
+});
+
+// A custom domain carries no `-<env>`, so the console is told which environment
+// it serves. Without that, app.desky.work offered both APIs with stage first,
+// and stage refuses calls from app.desky.work: a first visit could not sign up.
+describe("custom domains", () => {
+  const hosts = "app.acme.dev=prod, stage.acme.dev=stage";
+  const unbuilt = { ...DEFAULT_APP_CONFIG, deployEnv: undefined };
+
+  it("locks each custom domain to the environment it serves", () => {
+    const at = (host: string) => resolveAppConfig({ ...acme, CONSOLE_CUSTOM_HOSTS: hosts }, unbuilt, host);
+    expect(apiTargets(at("app.acme.dev")).map((t) => t.name)).toEqual(["prod"]);
+    expect(apiTargets(at("APP.acme.dev:443")).map((t) => t.name)).toEqual(["prod"]);
+    expect(apiTargets(at("stage.acme.dev")).map((t) => t.name)).toEqual(["stage"]);
+    expect(isLocked(at("app.acme.dev"))).toBe(true);
+    expect(isLocked(at("other.acme.dev"))).toBe(false);
+  });
+
+  it("keeps CONSOLE_DEPLOY_ENV above the host", () => {
+    const env = { CONSOLE_CUSTOM_HOSTS: hosts, CONSOLE_DEPLOY_ENV: "stage" };
+    expect(resolveAppConfig(env, unbuilt, "app.acme.dev").deployEnv).toBe("stage");
+  });
+
+  it("skips a pair that is malformed or names no known environment", () => {
+    expect([...parseCustomHosts("a.dev=prod,b.dev=qa,c.dev,=stage,")]).toEqual([["a.dev", "prod"]]);
+    expect(parseCustomHosts(undefined).size).toBe(0);
+  });
+
+  // The values of wrangler.jsonc, whose domains intent.yaml attaches.
+  it("signs Desky's visitors in on prod, and the team's test console on stage", () => {
+    const env = { CONSOLE_CUSTOM_HOSTS: "app.desky.work=prod,stage.desky.work=stage" };
+    expect(apiTargets(resolveAppConfig(env, unbuilt, "app.desky.work"))[0]!.url).toBe(apiEdgeWorkersDevUrl("prod"));
+    expect(apiTargets(resolveAppConfig(env, unbuilt, "stage.desky.work"))[0]!.url).toBe(apiEdgeWorkersDevUrl("stage"));
   });
 });
