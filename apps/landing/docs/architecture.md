@@ -12,7 +12,7 @@ never run, so the CSP stays as it is.
 |---|---|
 | `public/index.html`, `public/styles.css` | The page: hero, features, how it works, connect over MCP, the CLI, footer. Light and dark follow `prefers-color-scheme`. |
 | `public/cli/index.html` | The CLI guide at `/cli/`: install, sign in, commands, the relay wait, settings. |
-| `public/use-cases/`, `public/guides/` | Use-case pages and guides (articles), each an `index.html` in its own directory, with an index page for each section. They share the home page's header and footer and the `.article` styles in `styles.css`. |
+| `public/use-cases/`, `public/guides/` | Use-case pages and guides (articles), each an `index.html` in its own directory, with an index page for each section. They share the home page's header and footer and the `.article` styles in `styles.css`, and each article carries the sign-up block (`.start`) under its introduction and before its sources; the build checks both. |
 | `public/install.sh`, `public/install.ps1` | The desky CLI installers (`curl -fsSL https://desky.work/install.sh \| sh`, `irm https://desky.work/install.ps1 \| iex`). They download `desky-<target>` archives from the `pullely/agentdesk` GitHub releases that `.github/workflows/desky-cli.yml` publishes, and check them against `SHA256SUMS`. |
 | `public/404.html` | Served for any path that matches no file (`not_found_handling: 404-page`). |
 | `public/favicon.svg` | The Desky mark: a speech bubble standing on desk legs. |
