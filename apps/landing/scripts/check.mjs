@@ -147,6 +147,13 @@ for (const file of PAGES) {
     : ["BreadcrumbList"];
   checkPage(file, { full: true, wantTypes });
 }
+// Every guide and use case offers the sign-up twice: under its introduction and before its sources.
+for (const file of PAGES.filter((f) => /^(guides|use-cases)\/.+\/index\.html$/.test(f))) {
+  const html = read(file);
+  const at = [...html.matchAll(/<a class="button primary" href="https:\/\/app\.desky\.work">/g)].map((m) => m.index);
+  const firstH2 = html.indexOf("<h2"), sources = html.indexOf('<h2 id="sources">');
+  if (at.length !== 2 || at[0] > firstH2 || at[1] < firstH2 || at[1] > sources) fail(`${file}: want one sign-up button before the first <h2> and one before Sources`);
+}
 if (!read("index.html").includes("https://mcp.desky.work/mcp")) fail("index.html: missing the MCP endpoint");
 
 // ---- the CLI installers (CLI-1): they fetch release assets by these names

@@ -138,6 +138,11 @@ nav a:hover { color: var(--text); }
 .table-scroll table.wider { min-width: 1080px; }
 .note { background: var(--bg-alt); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; margin: 0 0 20px; }
 .note p:last-child { margin-bottom: 0; }
+/* The sign-up offer, under each article's introduction and again before its sources. */
+.start { display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; margin: 24px 0 32px; padding: 16px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.start p { margin: 0; }
+.start .button { flex: none; text-align: center; }
+@media (max-width: 560px) { .start { flex-direction: column; align-items: stretch; } }
 .sources { font-size: 0.95rem; color: var(--muted); }
 .sources a { overflow-wrap: anywhere; }
 .cards a.card-link { color: var(--text); text-decoration: none; display: block; height: 100%; }
